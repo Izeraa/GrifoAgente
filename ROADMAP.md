@@ -1,79 +1,29 @@
-# Roadmap evolutivo do Grifo Agent
+# Roadmap
 
-Este arquivo descreve planejamento, não funcionalidades prontas.
+Estados: **Existe** (código presente) · **Planejado** (nada implementado).
 
-## Fase 0 — preservar e inventariar
+## Etapa 0 — Estabilizar (próxima)
+- Compilar: `cargo fmt -- --check`, `cargo check`, `cargo test` (hoje não há testes). Corrigir o que aparecer.
+- Teste real com Llamafile e, depois, Ollama; registrar o resultado em `docs/PROVIDERS.md`.
+- Tirar do Git os arquivos de runtime (ver `docs/RELATORIO-INTEGRACAO.md`).
 
-- [ ] Comparar branch remota com ZIPs/cópias anteriores.
-- [ ] Reconciliar a Grifo Tree existente, se estiver na cópia local.
-- [ ] Mapear tabelas SQLite antes de qualquer migração.
-- [ ] Criar testes de regressão para configuração, histórico, rotas e ferramentas.
-- [ ] Registrar contratos e APIs atuais.
-- [ ] Fazer backup antes de alterar bancos ou arquivos locais versionados.
+## Etapa 1 — Consolidar o núcleo
+- Camada única de acesso ao SQLite (sem fundir os bancos automaticamente).
+- Tree híbrida: a varredura já não apaga notas manuais; falta registrar **origem e data** de cada informação.
+- Testes automatizados de `tree.rs` (varredura, numeração, `parse_decl`, `apply_analysis`) e de bloqueio de caminhos.
+- Perfil de contexto por modelo, em vez da constante `CONTEXT_TOKENS`.
 
-Saída: inventário reconciliado e baseline reproduzível.
+## Etapa 2 — Handoff (Planejado)
+Estado operacional de uma tarefa, separado da Tree: tarefa pedida, passos concluídos, arquivos alterados, decisões, pendências e próximo passo, para retomar com outro modelo. Esboço de schema a validar antes de implementar (`handoff/<tarefa>.sqlite`):
+`tasks(id, goal, status, created_at)` · `steps(id, task_id, role, status, evidence, created_at)` · `files(task_id, path, change)` · `decisions(task_id, text, at)`.
 
-## Fase 1 — conhecimento e continuidade
+## Etapa 3 — Grifo Bridge e MCP (Planejado)
+Extensão local para VS Code/VSCodium e, depois, servidor MCP expondo as ferramentas do Grifo. Ver [docs/VSCODE-INTEGRATION.md](docs/VSCODE-INTEGRATION.md).
 
-- [ ] Consolidar SQLite atual como base única.
-- [ ] Criar migrações versionadas e reversíveis.
-- [ ] Integrar Tree sem duplicar conhecimento.
-- [ ] Implementar Handoff com checkpoints, tarefas, decisões, tentativas, erros e resumos.
-- [ ] Distinguir conhecimento automático e conteúdo manual do usuário.
-- [ ] Criar páginas de instruções do projeto ligadas à Tree/memória.
-- [ ] Testar reinício e retomada de tarefas.
+## Etapa 4 — Mascarados (Planejado)
+Personas de prompt sobre a IA do Grifo: Analista de Sistemas, Implementador, Revisor/QA.
 
-Critério: nova sessão/modelo recupera o estado sem inventar progresso nem duplicar Tree.
+## Etapa 5 — Professores (Planejado)
+Os mesmos três papéis como módulos reais, com ferramentas e processos próprios, e um **orquestrador em Rust determinístico** (não precisa ser um modelo). Regra: sucesso só com evidência (diff, compilação, teste ou relatório verificável).
 
-## Fase 2 — provedores e limites
-
-- [ ] Definir contrato comum de provedor.
-- [ ] Manter Llamafile como adaptador testado.
-- [ ] Adicionar provedores apenas com configuração e testes reais.
-- [ ] Testar erros HTTP, timeout, resposta inválida, modelo indisponível e limites.
-- [ ] Configurar contexto e tokens por provedor/modelo.
-- [ ] Separar limites de leitura HTTP, ferramenta e contexto.
-- [ ] Dividir/resumir arquivos grandes.
-- [ ] Perfis conservadores para modelos pequenos.
-
-Critério: provedor só é declarado suportado após integração testada.
-
-## Fase 3 — Mascarados 🎭
-
-- [ ] Personas de prompt editáveis/versionadas.
-- [ ] Explicitar que são papéis sobre modelos, não especialistas estruturais.
-- [ ] Compartilhar Knowledge Core.
-- [ ] Registrar modelo/persona de cada resultado.
-
-## Fase 4 — Professores 👨‍🏫
-
-Construir módulos reais, um por vez:
-1. Analista: inspeção de estrutura, dependências, requisitos e especificações.
-2. Implementador: alterações controladas, diff, arquivos tocados e execução autorizada.
-3. Revisor/QA: revisão independente, testes e possibilidade de reprovar.
-
-Cada Professor exige código, lógica, ferramentas, processos, acesso controlado à memória e resultados verificáveis. Prompt diferente não basta.
-
-## Fase 5 — Orquestrador
-
-- [ ] Distribuir tarefas e coordenar módulos.
-- [ ] Controlar checkpoints, tentativas, interrupções e retomadas.
-- [ ] Evitar alterações simultâneas conflitantes.
-- [ ] Impedir ciclos infinitos.
-- [ ] Exigir evidências antes de concluir tarefa.
-
-Pode começar como controlador Rust determinístico; não precisa ser outro modelo caro.
-
-## Fase 6 — VS Code local
-
-- [ ] Extensão fina para conversar com Grifo local.
-- [ ] Estado de conexão e pasta autorizada.
-- [ ] Contexto enviado apenas sob ação do usuário.
-- [ ] Diffs revisáveis antes de aplicar mudanças.
-- [ ] Integrar Tree/Handoff quando contratos estiverem estáveis.
-
-Detalhes em docs/VSCODE-INTEGRATION.md.
-
-## Critérios gerais
-
-Funcionalidade ligada ao código; testes com evidências; SQLite e dados anteriores preservados; sandbox mantido; modelos pequenos respeitados; documentação e changelog atualizados.
+Não implementar um sistema grande de agentes antes de concluir as etapas 0 e 1.

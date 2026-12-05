@@ -1,92 +1,57 @@
 # Grifo Agent 🦅
 
-> Um agente local em evolução: Rust coordena interface, modelo, ferramentas autorizadas e persistência.
+> Um agente local em Rust: interface web, modelo de IA de sua escolha, ferramentas restritas a uma pasta autorizada e memória em SQLite.
 
-**Fotografia documental da branch main em 05/12/2026.** Consulte IMPLEMENTATION_STATUS.md para distinguir código existente de planejamento.
+**Versão integrada de 05/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). **O Rust desta versão ainda não foi compilado por quem a montou: rode `cargo check` antes de qualquer coisa.**
 
-## O que existe hoje
+> O Grifo não deve ser poderoso porque utiliza o maior modelo de IA. Deve ser poderoso porque sabe aproveitar a IA que tem, o conhecimento que acumulou e as ferramentas que construiu.
 
-- Backend Rust 2021 com Tokio e Axum.
-- Interface web servida pelo backend.
-- Integração com Llamafile via API compatível com OpenAI (/v1).
-- Teste de conexão consultando /v1/models.
-- Conversa transmitida por Server-Sent Events (SSE).
-- Ferramentas Yoagent para listar, ler, pesquisar, escrever e editar arquivos dentro da pasta autorizada.
-- SQLite para persistir até 60 mensagens recentes do chat.
-- Rotas locais para listar e ler arquivos da pasta autorizada.
+## O que existe
 
-Isso é uma base funcional, mas ainda não é toda a arquitetura planejada.
+- Backend Rust 2021 (Tokio + Axum), servindo a interface web em `127.0.0.1:3000`.
+- Duas interfaces de chat: **Modo Grifo** (conversa e planejamento, sem ferramentas) e **Modo Yoagent** (ferramentas de arquivo ativas).
+- **Fonte do modelo** configurável: Llamafile, Ollama, ChatGPT/OpenAI, Claude (Anthropic), DeepSeek, NVIDIA NIM e outro endpoint compatível com OpenAI. Ver [docs/PROVIDERS.md](docs/PROVIDERS.md).
+- **Árvore do projeto** (módulo Tree): editor visual, um `.sqlite` por subprojeto, numeração § (Indice1–5), funções por arquivo, estado e % de conclusão, importação/exportação de estrutura `.txt`, análise de funções pela IA e o `SendSqlite` (prompt de contexto). Ver [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md).
+- Edição de arquivo por IA no Yoagent: `/editar` + `/aplicar` (com confirmação e `.bak`).
+- Histórico de conversa em SQLite (últimas 60 mensagens).
 
-## O que ainda não está pronto nesta branch
+## O que ainda NÃO existe
 
-- Não foi encontrado src/tree.rs na branch main consultada.
-- Não foi encontrado src/handoff.rs.
-- Não foi encontrado src/llamafile.rs dedicado; a integração está em runner.rs e server.rs.
-- Não há seleção de múltiplos provedores: o código usa ModelConfig::local para Llamafile.
-- Não há extensão VS Code.
-- Não há módulos Professores ou sistema de Mascarados implementados como arquitetura modular.
+Handoff, Mascarados e Professores como módulos, extensão para VS Code/VSCodium (Grifo Bridge), integração MCP. Estão no [ROADMAP.md](ROADMAP.md) como planejados.
 
-Você informou que outras cópias/ZIPs podem conter tree.rs. Não descarte essas cópias: compare-as com a branch remota antes de sincronizar. Esta documentação descreve somente o estado remoto consultado.
+## Requisitos e execução (Linux / Kubuntu)
 
-## Requisitos e execução
+- Rust e Cargo; um servidor de modelo acessível (Llamafile, Ollama ou API remota) e uma pasta de projeto para autorizar.
+- Na raiz: `chmod +x run.sh && ./run.sh` — menu: 1 iniciar, 2 fechar, 3 `cargo build`, 4 `cargo run`. (`./run.sh 1` inicia direto.)
+- Abra `http://127.0.0.1:3000`.
 
-Recomendado: Linux, Rust/Cargo, um servidor Llamafile acessível e uma pasta de projeto para autorizar.
-
-Na raiz:
-
-```bash
-chmod +x run.sh
-./run.sh
-```
-
-O menu permite iniciar/parar o servidor, executar cargo build ou cargo run. Também é possível iniciar diretamente com ./run.sh 1.
-
-Interface: http://127.0.0.1:3000
-
-Observação: o antigo readme.txt menciona cargo.sh, mas o script versionado nesta branch é run.sh.
+| Página | Endereço |
+|---|---|
+| Portal | `/` |
+| Modo Grifo | `/grifo/grifo.html` |
+| Árvore | `/grifo/arvore.html` |
+| Modo Yoagent | `/yoagent/yoagent.html` |
 
 ## Configuração
 
-Na interface, informe:
-- URL do Llamafile terminando em /v1. Exemplo: http://127.0.0.1:8080/v1 se estiver na mesma máquina.
-- Caminho absoluto de uma pasta existente que será autorizada.
+Em **Configurações** (ícone de engrenagem): escolha a fonte do modelo, o endereço, a API Key e o modelo quando a fonte exigir, e a pasta autorizada. Existe um modelo em `grifo-config.example.json`. O arquivo real `grifo-config.json` **não deve ser versionado**.
 
-Se o modelo estiver no celular, use o IP atual do celular na rede local e a porta configurada. Não reutilize cegamente IPs de configurações antigas.
+## Segurança
 
-## Ferramentas e segurança
+- O servidor escuta só em `127.0.0.1`. **Não há autenticação nas rotas `/api/*`**: não exponha em rede nem troque para `0.0.0.0` sem implementar autenticação, autorização, CORS e limites.
+- Ferramentas e rotas de arquivo ficam dentro da pasta autorizada (caminho canonicalizado, bloqueio de `../` e de links simbólicos externos).
+- Escrita: `/api/fs/write` só sobrescreve arquivo existente, exige a opção de escrita ligada e cria `<arquivo>.bak`.
+- API Keys ficam apenas em `grifo-config.json` (permissão 600 em Linux), nunca voltam ao navegador e não são registradas em log.
+- Dados locais ignorados pelo Git: ver `.gitignore`.
 
-Ferramentas disponíveis no fluxo do agente: list_files, read_file, search, write_file e edit_file. A escrita depende da opção correspondente. A ferramenta bash do Yoagent não é disponibilizada.
+## Limites
 
-Os caminhos são limitados à pasta autorizada; a resolução canonicalizada bloqueia tentativas comuns de escapar com ../ e links simbólicos externos.
-
-O servidor escuta em 127.0.0.1:3000. Não o exponha na rede nem altere para 0.0.0.0 sem implementar autenticação, autorização e revisar CORS e limites de requisição.
-
-## Limites fixos observados
-
-| Limite | Valor | Arquivo |
-|---|---:|---|
-| Contexto informado ao Yoagent | 8.192 tokens | src/runner.rs |
-| Tokens máximos de resposta | 1.024 | src/runner.rs |
-| Saída de ferramenta | 6.000 caracteres | src/runner.rs |
-| Rodadas de ferramentas | 6 | src/runner.rs |
-| Timeout sem evento | 120 segundos | src/runner.rs |
-| Leitura da rota /api/fs/read | 200.000 bytes | src/server.rs |
-| Histórico | 60 mensagens | src/database.rs |
-
-O limite de 200.000 bytes é da rota HTTP /api/fs/read; não é prova do limite interno de ReadFileTool. Testar esses caminhos separadamente. Não aumentar contexto sem conferir o contexto real do servidor e os recursos do modelo. Modelos pequenos precisam de perfis conservadores.
+Resumo em [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md). O PC alvo é modesto (Celeron N4020, 4 GB de RAM): não aumente limites sem testar.
 
 ## Documentação
 
-- ARCHITECTURE.md — arquitetura observada e arquitetura desejada.
-- IMPLEMENTATION_STATUS.md — pronto, parcial, ausente e não verificado.
-- ROADMAP.md — etapas futuras.
-- docs/VSCODE-INTEGRATION.md — integração local planejada.
-- CHANGELOG.md — histórico documental.
+[ARCHITECTURE.md](ARCHITECTURE.md) · [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) · [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md) · [docs/PROVIDERS.md](docs/PROVIDERS.md) · [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md) · [docs/VSCODE-INTEGRATION.md](docs/VSCODE-INTEGRATION.md) · [docs/RELATORIO-INTEGRACAO.md](docs/RELATORIO-INTEGRACAO.md)
 
-## Mascarados 🎭 e Professores 👨‍🏫
+## Mascarados 🎭 e Professores 👨‍🏫 (planejado)
 
-Mascarados são personas de prompt sobre um modelo; são simples e econômicos, mas não especialistas estruturais. Professores são módulos de software reais, com código, lógica, ferramentas, processos e resultados verificáveis. Analista, Implementador e Revisor/QA são planejados, não implementados nesta branch.
-
-Princípios: inventariar antes de alterar; preservar dados e funcionalidades; não substituir módulos sem análise; não chamar planejamento de implementação; exigir testes e evidências, não apenas compilação.
-
-> O Grifo não deve ser poderoso porque utiliza o maior modelo de IA. Deve ser poderoso porque sabe aproveitar a IA que tem, o conhecimento que acumulou e as ferramentas que construiu.
+Mascarados são personas de prompt sobre a IA do Grifo (Analista de Sistemas, Implementador, Revisor/QA): simples e econômicos, mas não especialistas estruturais. Professores são os mesmos papéis como módulos de software reais, com ferramentas e processos próprios e resultados verificáveis. Nenhum dos dois está implementado. Regra: nenhum módulo declara sucesso só porque o modelo disse que terminou; é preciso evidência (diff, compilação, teste, relatório).

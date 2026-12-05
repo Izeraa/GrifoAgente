@@ -2,7 +2,9 @@
 mod config;
 mod database;
 mod runner;
+mod llm;
 mod server;
+mod tree;
 
 use config::AgentConfig;
 use server::{create_router, SharedConfig};

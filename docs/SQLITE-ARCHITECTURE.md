@@ -1,0 +1,33 @@
+# Arquitetura SQLite
+
+## Bancos existentes
+
+| Banco | Onde | Responsável | Conteúdo |
+|---|---|---|---|
+| `grifo.sqlite3` | raiz | `database.rs` | `chat_history(id, role, content, …)`; só as últimas 60 mensagens são lidas |
+| `trees/<nome>.sqlite` | pasta `trees/` | `tree.rs` | Um banco por **subprojeto** (cada aba/página do editor) |
+| `handoff/` | — | — | **Planejado**, não existe |
+
+Não há dados duplicados entre o histórico e a Árvore. **Os bancos não foram fundidos**, e nenhuma fusão é recomendada agora.
+
+## Esquema de `trees/<nome>.sqlite`
+
+- `tree_nodes`: `id`, `name`, `path` (único, pode ser nulo), `node_type` (`file`/`directory`), `emoji`, `parent_id`, `shape`, `x y w h` (posição e tamanho no editor), `color`, `idx` (JSON com Indice1–5, o código §), `link` (subprojeto vinculado), `status` (`em andamento`/`concluido`), `percent`, `note` (descrição).
+- `tree_arrows`: `id`, `from_node_id`, `to_node_id`, `arrow_type` (`contains`, `includes`, `calls`, `depends_on`), `label`; único por (origem, destino, tipo).
+- `tree_functions`: `id`, `node_id`, `name`, `signature`, `language`, `status` (`exists`/`missing`), `summary`; único por (nó, nome). A layer **Text** do desenho é a vista em texto desta tabela (uma linha por função; `✗` no início = `missing`).
+- `tree_meta`: `key`/`value`; a chave `meta` guarda JSON com traçado das setas, zoom/posição, `prefix` (código do subprojeto pai) e `parent` (nome da página pai).
+
+## Níveis e páginas
+
+Indice1 = projeto, Indice2 = subprojeto, e assim até Indice5. Um nó de pasta pode ter `link` para outro `.sqlite`; a página vinculada continua a numeração a partir do `prefix`.
+
+## Inicialização e migração
+
+- Cada abertura usa WAL, `foreign_keys=ON`, `busy_timeout` de 5 s e `CREATE TABLE IF NOT EXISTS`.
+- Bancos criados antes das colunas `link`, `status`, `percent`, `note` e `summary` ganham-nas por `ALTER TABLE` automático em `open()`. **Esta migração não foi testada em cópias reais de banco.** Faça backup antes.
+- Gravar a árvore (`PUT`) é transacional: nós que continuam existindo mantêm as funções; nós removidos levam as suas junto (`ON DELETE CASCADE`).
+- A varredura de pasta só cria nós novos e atualiza `parent_id` dos existentes: **não apaga notas, descrições nem funções**.
+
+## Backup
+
+Com o servidor parado, copie `grifo.sqlite3` e `trees/*.sqlite` (os arquivos `-wal`/`-shm` vêm junto se existirem), ou use `sqlite3 arquivo ".backup destino"`. Não há rotina automática de backup.

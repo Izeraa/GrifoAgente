@@ -1,54 +1,33 @@
-# Estado de implementação — Grifo Agent
+# Status de implementação
 
-Referência: branch main, commit 649bb64324cf7ab54cc9d01f24dd317003e2346a, consultado em 05/12/2026.
+Legenda: **Código** = existe no repositório · **Testado** = executado com evidência · **NÃO EXECUTADO** = ninguém rodou.
 
-Legenda: **Implementado no código** significa que há implementação identificável, não que todos os cenários foram testados nesta revisão. **Parcial** indica capacidades incompletas. **Ausente nesta branch** significa que não foi encontrado no inventário remoto. **Não verificado** significa que requer execução/teste não realizado aqui.
+## Resumo honesto
 
-| Área | Estado | Evidência / observação |
-|---|---|---|
-| Backend Rust 2021 | Implementado no código | Cargo.toml, main.rs |
-| Servidor Axum local | Implementado no código | main.rs/server.rs, loopback |
-| Interface web | Implementado no código | web/ |
-| Configuração | Implementado no código | config.rs/server.rs |
-| Llamafile | Parcial | ModelConfig::local e teste /models; sem adaptador dedicado |
-| Outros provedores | Ausente nesta branch | Sem seleção/adaptadores identificados |
-| Streaming SSE | Implementado no código | runner.rs |
-| Ferramentas de arquivos | Implementado no código | Yoagent e pasta autorizada |
-| Bash do agente | Não disponibilizado | runner.rs |
-| Escrita/edição | Parcial | Ferramentas existem, dependem da opção write |
-| SQLite | Implementado no código | database.rs, chat_history |
-| Memória semântica | Ausente nesta branch | Histórico não equivale a memória semântica |
-| Grifo Tree | Ausente nesta branch | src/tree.rs não consta no inventário remoto |
-| Handoff dedicado | Ausente nesta branch | src/handoff.rs não consta no inventário |
-| llamafile.rs dedicado | Ausente nesta branch | Responsabilidade em runner.rs/server.rs |
-| Mascarados | Planejado | Não há sistema modular implementado |
-| Professores | Planejado | Não há módulos especialistas implementados |
-| Orquestrador | Planejado | Não há controlador dedicado |
-| Extensão VS Code | Planejado | Não há extensão no repositório |
-| Testes automatizados | Não verificado | cargo test não executado nesta revisão |
-| Compilação atual | Não verificado | cargo check não executado nesta revisão |
+O Rust desta versão **nunca foi compilado** por quem a integrou (sem `cargo` no ambiente). Foram feitas apenas conferências estáticas (balanceamento de chaves/parênteses). O frontend foi testado em navegador automatizado contra um **servidor de teste em Python** que imita a API usando o mesmo SQL do `tree.rs`, não contra o backend Rust real.
 
-## Divergência entre cópias
+## Tabela
 
-Você informou que uma cópia/ZIP contém database.rs e tree.rs. Porém, a branch remota main consultada lista config.rs, database.rs, main.rs, runner.rs e server.rs em src/, sem tree.rs.
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| Servidor Axum, rotas, estáticos | Sim | NÃO EXECUTADO | |
+| Chat com ferramentas (runner/yoagent) | Sim | NÃO EXECUTADO | Herdado do repositório; só a criação do `ModelConfig` mudou |
+| Histórico SQLite | Sim | NÃO EXECUTADO | Inalterado |
+| Fontes de modelo (6 + genérica) | Sim | Só a tela de configuração | Nenhum provedor foi testado com servidor real |
+| Teste de conexão por fonte | Sim | NÃO EXECUTADO | Claude usa cabeçalhos `x-api-key` e `anthropic-version` |
+| Árvore: salvar/carregar/renomear/excluir | Sim | Parcial (SQL e UI via servidor de teste) | Rust NÃO EXECUTADO |
+| Varredura de pasta + numeração § | Sim | NÃO EXECUTADO | Preserva nós existentes (só atualiza `parent_id`) |
+| Análise de funções pela IA (em partes) | Sim | Só o lado web, com resposta simulada | Chamada real à IA e `llm.rs`: NÃO EXECUTADO |
+| Manifesto e `SendSqlite` (prompt) | Sim | Só o botão e o preenchimento do chat | Montagem do texto no Rust: NÃO EXECUTADO |
+| Importar/gerar estrutura `.txt` | Sim | Sim (navegador, exemplo do usuário) | Lógica em JavaScript |
+| `/editar` + `/aplicar` + `/api/fs/write` | Sim | NÃO EXECUTADO | |
+| Bloqueio de `../` e symlinks | Herdado | NÃO EXECUTADO | |
+| Handoff | **Não** | — | Planejado |
+| Mascarados / Professores / Orquestrador | **Não** | — | Planejados |
+| Grifo Bridge (VS Code/VSCodium), MCP | **Não** | — | Planejados |
+| Autenticação das rotas | **Não** | — | Só `127.0.0.1` |
+| Registro de origem/data na Árvore | **Não** | — | Planejado |
 
-Isso não prova que o trabalho da Tree foi perdido: mostra que as fontes divergem. Compare o ZIP/cópia local com o GitHub e integre cuidadosamente. Não descarte a cópia que contém trabalho adicional.
+## Verificações realizadas
 
-## Testes exigidos antes de declarar validação
-
-- [ ] cargo fmt -- --check
-- [ ] cargo check
-- [ ] cargo test
-- [ ] Iniciar servidor e abrir interface.
-- [ ] Salvar/reiniciar/recarregar configuração.
-- [ ] Conectar a um Llamafile real e listar modelos.
-- [ ] Enviar conversa e validar SSE.
-- [ ] Salvar/carregar histórico SQLite e conferir limite de 60.
-- [ ] Testar leitura/listagem dentro da pasta autorizada.
-- [ ] Testar ../ e links simbólicos que apontem para fora.
-- [ ] Testar escrita/edição desligada e ligada.
-- [ ] Testar arquivo grande na rota HTTP e separadamente na ferramenta Yoagent.
-- [ ] Testar modelo pequeno com janela compatível com o servidor.
-- [ ] Registrar versão do Llamafile, modelo, parâmetros e resultados.
-
-Atualize o estado somente com evidência: caminho/linha, teste executado, resultado e limitações. Compilar não prova integração funcional.
+`node --check` em todos os `.js`; navegador automatizado (Playwright) nas telas de Árvore, painel do item, importação `.txt`, `SendSqlite` e configurações; conferência estática de chaves/parênteses nos `.rs`; busca de segredos e de referências ao `_antigos` no frontend.

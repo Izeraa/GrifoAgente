@@ -255,13 +255,14 @@ pub async fn chat(
         .collect();
 
     // Llamafile fala o protocolo OpenAI; o endereço já termina em /v1
-    let mut model = ModelConfig::local(config.llamafile_url.clone(), "local");
+    let mut model = ModelConfig::local(config.base_url.clone(), config.model_id());
     model.context_window = CONTEXT_TOKENS;
     model.max_tokens = MAX_OUTPUT_TOKENS;
 
     let use_tools = input.tools || input.write;
     let write = input.write;
     let folder = config.agent_folder.clone();
+    let api_key = config.api_key_or_dummy();
 
     let (tx, rx) = mpsc::unbounded_channel::<String>();
 
@@ -278,8 +279,8 @@ pub async fn chat(
         let known: Vec<String> = tools.iter().map(|t| t.name().to_string()).collect();
 
         let mut agent = Agent::from_config(model)
-            // O Llamafile ignora a chave, mas o Yoagent não gosta de chave vazia
-            .with_api_key("llamafile")
+            // Llamafile/Ollama ignoram a chave, mas o Yoagent não gosta de chave vazia
+            .with_api_key(api_key)
             .with_system_prompt(system_prompt(&folder, &tools))
             .with_messages(history);
 

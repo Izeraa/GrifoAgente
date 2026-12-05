@@ -1,8 +1,7 @@
-
 use axum::{
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::StatusCode,
-    response::IntoResponse,
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
@@ -15,6 +14,7 @@ use tokio::sync::RwLock;
 use tower_http::services::ServeDir;
 
 use crate::config::AgentConfig;
+use crate::tree;
 
 pub type SharedConfig = Arc<RwLock<Option<AgentConfig>>>;
 
@@ -35,6 +35,20 @@ pub fn create_router(config: SharedConfig) -> Router {
     .route("/api/history", get(get_history).post(save_history))
     .route("/api/fs/list", get(fs_list))
     .route("/api/fs/read", get(fs_read))
+    .route("/api/fs/write", post(fs_write))
+    // Árvore: um .sqlite por subprojeto (pasta ./trees)
+    .route("/api/trees", get(trees_list).post(trees_create))
+    .route("/api/trees/{name}", get(trees_get).put(trees_put).delete(trees_delete))
+    .route("/api/trees/{name}/rename", post(trees_rename))
+    .route("/api/trees/{name}/manifest", get(trees_manifest))
+    .route("/api/trees/{name}/analyze", post(trees_analyze))
+    .route("/api/trees/{name}/prompt", get(trees_prompt))
+    .route("/api/trees/{name}/scan", post(trees_scan))
+    // Compatível com os comandos /arvore, /ver-arvore e /ver-funcoes (?tree=nome, padrão "principal")
+    .route("/api/tree/scan", post(tree_scan))
+    .route("/api/tree/view", get(tree_view))
+    .route("/api/tree/manifest", get(tree_manifest))
+    .route("/api/tree/functions", get(tree_functions))
     .fallback_service(
         ServeDir::new(web_directory)
         .append_index_html_on_directories(true)
@@ -45,8 +59,16 @@ pub fn create_router(config: SharedConfig) -> Router {
 
 async fn save_config(
     State(state): State<SharedConfig>,
-                     Json(input): Json<AgentConfig>,
+                     Json(mut input): Json<AgentConfig>,
 ) -> impl IntoResponse {
+    // Campo da chave vazio = manter a chave já salva (ela nunca volta para o navegador)
+    if input.api_key.trim().is_empty() {
+        if let Some(old) = state.read().await.as_ref() {
+            if old.provider == input.provider.trim().to_lowercase() {
+                input.api_key = old.api_key.clone();
+            }
+        }
+    }
     let config = match input.validate() {
         Ok(config) => config,
         Err(error) => {
@@ -84,6 +106,13 @@ async fn save_config(
         );
     }
 
+    // A config pode conter API Key: só o dono do arquivo lê/escreve (Linux/macOS)
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = tokio::fs::set_permissions("grifo-config.json", std::fs::Permissions::from_mode(0o600)).await;
+    }
+
     *state.write().await = Some(config.clone());
 
     (
@@ -91,7 +120,7 @@ async fn save_config(
      Json(json!({
          "success": true,
          "message": "Configurações salvas.",
-         "config": config
+         "config": config.public()
      })),
     )
 }
@@ -102,7 +131,7 @@ async fn get_config(
     match state.read().await.as_ref() {
         Some(config) => Json(json!({
             "success": true,
-            "config": config
+            "config": config.public()
         })),
         None => Json(json!({
             "success": false,
@@ -127,17 +156,20 @@ async fn test_connection(
         }
     };
 
-    let url = format!(
-        "{}/models",
-        config.llamafile_url.trim_end_matches('/')
-    );
+    let url = format!("{}/models", config.base_url.trim_end_matches('/'));
 
-    let response = match reqwest::Client::new()
-    .get(&url)
-    .timeout(std::time::Duration::from_secs(10))
-    .send()
-    .await
-    {
+    let mut request = reqwest::Client::new()
+        .get(&url)
+        .timeout(std::time::Duration::from_secs(10));
+    if !config.api_key.trim().is_empty() {
+        request = request.bearer_auth(config.api_key.trim());
+        if config.provider == "anthropic" {
+            request = request
+                .header("x-api-key", config.api_key.trim())
+                .header("anthropic-version", "2023-06-01");
+        }
+    }
+    let response = match request.send().await {
         Ok(response) => response,
         Err(error) => {
             return (
@@ -186,7 +218,7 @@ async fn test_connection(
         StatusCode::OK,
         Json(json!({
             "success": true,
-            "message": "Conexão com Llamafile estabelecida!",
+            "message": format!("Conexão com {} estabelecida!", config.label()),
             "models": models
         })),
     )
@@ -368,4 +400,304 @@ async fn save_history(Json(input): Json<HistoryPayload>) -> impl IntoResponse {
         Ok(()) => (StatusCode::OK, Json(json!({"success": true}))).into_response(),
         Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     }
+}
+
+
+// ==========================================================
+// Árvore (módulo tree.rs): um .sqlite por subprojeto
+// ==========================================================
+
+#[derive(Deserialize)]
+struct NameBody { name: String }
+#[derive(Deserialize)]
+struct RenameBody { to: String }
+#[derive(Deserialize)]
+struct TreeQuery { tree: Option<String>, path: Option<String> }
+
+fn tree_name(q: &Option<String>) -> String {
+    q.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "principal".to_string())
+}
+
+/// Roda a tarefa de banco fora do loop async e monta a resposta JSON.
+async fn run(f: impl FnOnce() -> Result<Value, String> + Send + 'static) -> Response {
+    match tokio::task::spawn_blocking(f).await {
+        Ok(Ok(mut v)) => {
+            v["success"] = json!(true);
+            (StatusCode::OK, Json(v)).into_response()
+        }
+        Ok(Err(e)) => error_response(StatusCode::BAD_REQUEST, e).into_response(),
+        Err(e) => error_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn trees_list() -> Response { run(tree::list).await }
+async fn trees_create(Json(b): Json<NameBody>) -> Response { run(move || tree::create(&b.name)).await }
+async fn trees_get(Path(name): Path<String>) -> Response { run(move || tree::load(&name)).await }
+async fn trees_put(Path(name): Path<String>, Json(g): Json<tree::Graph>) -> Response {
+    run(move || tree::save(&name, &g)).await
+}
+async fn trees_delete(Path(name): Path<String>) -> Response { run(move || tree::delete(&name)).await }
+async fn trees_rename(Path(name): Path<String>, Json(b): Json<RenameBody>) -> Response {
+    run(move || tree::rename(&name, &b.to)).await
+}
+
+/// Varre a pasta autorizada (ou uma subpasta dela) e grava no .sqlite do subprojeto.
+async fn scan_into(state: SharedConfig, name: String, sub: Option<String>) -> Response {
+    let config = match state.read().await.clone() {
+        Some(config) => config,
+        None => return error_response(StatusCode::BAD_REQUEST, "Configuração não carregada.").into_response(),
+    };
+    let root = match resolve_inside(&config.agent_folder, sub.as_deref().unwrap_or("")) {
+        Ok(p) => p,
+        Err(e) => return error_response(StatusCode::BAD_REQUEST, e).into_response(),
+    };
+    run(move || tree::scan(&name, &root)).await
+}
+async fn trees_scan(State(state): State<SharedConfig>, Path(name): Path<String>, Query(q): Query<TreeQuery>) -> Response {
+    scan_into(state, name, q.path).await
+}
+async fn tree_scan(State(state): State<SharedConfig>, Query(q): Query<TreeQuery>) -> Response {
+    scan_into(state, tree_name(&q.tree), q.path).await
+}
+async fn tree_view(Query(q): Query<TreeQuery>) -> Response {
+    let name = tree_name(&q.tree);
+    run(move || Ok(json!({ "tree": tree::load(&name)? }))).await
+}
+async fn tree_functions(Query(q): Query<TreeQuery>) -> Response {
+    let (name, file) = (tree_name(&q.tree), q.path.unwrap_or_default());
+    run(move || tree::functions(&name, &file)).await
+}
+
+async fn trees_manifest(Path(name): Path<String>) -> Response { run(move || tree::manifest(&name)).await }
+async fn tree_manifest(Query(q): Query<TreeQuery>) -> Response {
+    let name = tree_name(&q.tree);
+    run(move || tree::manifest(&name)).await
+}
+
+// ==========================================================
+// Gravação de arquivo (Yoagent: IA analisa e muda um arquivo)
+// Só sobrescreve arquivo que já existe, dentro da pasta autorizada,
+// e sempre guarda uma cópia <arquivo>.bak antes.
+// ==========================================================
+
+#[derive(Deserialize)]
+struct WriteBody {
+    path: String,
+    content: String,
+    #[serde(default)]
+    write: bool,
+}
+
+async fn fs_write(
+    State(state): State<SharedConfig>,
+    Json(body): Json<WriteBody>,
+) -> impl IntoResponse {
+    if !body.write {
+        return error_response(StatusCode::FORBIDDEN, "A escrita de arquivos está desligada nas configurações.");
+    }
+    let config = match state.read().await.clone() {
+        Some(config) => config,
+        None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro."),
+    };
+    if body.content.len() as u64 > MAX_READ_BYTES {
+        return error_response(StatusCode::BAD_REQUEST, "Conteúdo grande demais (limite de 200 KB).");
+    }
+    let file = match resolve_inside(&config.agent_folder, &body.path) {
+        Ok(path) => path,
+        Err(error) => return error_response(StatusCode::BAD_REQUEST, error),
+    };
+    match tokio::fs::metadata(&file).await {
+        Ok(m) if m.is_file() => {}
+        _ => return error_response(StatusCode::BAD_REQUEST, "O arquivo precisa existir."),
+    }
+    let backup = format!("{}.bak", file.to_string_lossy());
+    if let Err(error) = tokio::fs::copy(&file, &backup).await {
+        return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Não consegui criar o backup: {}", error));
+    }
+    if let Err(error) = tokio::fs::write(&file, &body.content).await {
+        return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Erro ao gravar: {}", error));
+    }
+    (
+        StatusCode::OK,
+        Json(json!({ "success": true, "path": file.to_string_lossy(), "backup": backup })),
+    )
+}
+
+// ==========================================================
+// Análise de um arquivo pela IA: só as DECLARAÇÕES das funções
+// (assinatura + resumo curto), gravadas no .sqlite do subprojeto.
+// ==========================================================
+
+#[derive(Deserialize)]
+struct AnalyzeBody {
+    node_id: i64,
+    path: String,
+}
+
+const ANALYZE_SYSTEM: &str = "Você analisa código-fonte. Liste SOMENTE as funções e métodos declarados no arquivo, \
+uma por linha, neste formato exato:\nassinatura — resumo de até 10 palavras\n\
+Regras: escreva apenas a assinatura (sem corpo, sem código); não explique nada; \
+não use markdown, numeração nem marcadores. Se não houver funções, responda apenas: (nenhuma função)";
+
+async fn trees_analyze(
+    State(state): State<SharedConfig>,
+    Path(name): Path<String>,
+    Json(body): Json<AnalyzeBody>,
+) -> Response {
+    let config = match state.read().await.clone() {
+        Some(config) => config,
+        None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.").into_response(),
+    };
+    if body.path.trim().is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, "Informe o local e o nome do arquivo.").into_response();
+    }
+    let file = match resolve_inside(&config.agent_folder, &body.path) {
+        Ok(path) => path,
+        Err(error) => return error_response(StatusCode::BAD_REQUEST, error).into_response(),
+    };
+    let size = match tokio::fs::metadata(&file).await {
+        Ok(m) if m.is_file() => m.len(),
+        _ => return error_response(StatusCode::BAD_REQUEST, "Isso não é um arquivo que exista.").into_response(),
+    };
+    if size > MAX_READ_BYTES {
+        return error_response(StatusCode::BAD_REQUEST, "Arquivo grande demais (limite de 200 KB).").into_response();
+    }
+    let content = match tokio::fs::read_to_string(&file).await {
+        Ok(text) => text,
+        Err(_) => return error_response(StatusCode::BAD_REQUEST, "O arquivo não é texto (ou não está em UTF-8).").into_response(),
+    };
+    let file_name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let node_id = body.node_id;
+
+    // Modelos pequenos têm contexto curto: o arquivo vai em PARTES que cabem no contexto.
+    // Começa supondo 4096 tokens; se o servidor reclamar, lê o tamanho real da mensagem e refaz.
+    let mut ctx: usize = 4096;
+    let mut retried = false;
+    loop {
+        let (parts, cut) = split_for_context(&content, ctx);
+        if parts.is_empty() {
+            return error_response(StatusCode::BAD_REQUEST, "O arquivo está vazio.").into_response();
+        }
+        let mut answers = String::new();
+        let mut failure: Option<String> = None;
+        for (i, part) in parts.iter().enumerate() {
+            let user = format!(
+                "Arquivo: {} (parte {} de {})\n\n```\n{}\n```",
+                file_name, i + 1, parts.len(), part
+            );
+            match crate::llm::complete(&config, ANALYZE_SYSTEM, &user, out_tokens(ctx)).await {
+                Ok(text) => {
+                    answers.push_str(&text);
+                    answers.push('\n');
+                }
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
+            }
+        }
+        match failure {
+            None => {
+                return run(move || {
+                    let mut result = tree::apply_analysis(&name, node_id, &answers)?;
+                    result["truncated"] = json!(cut);
+                    Ok(result)
+                })
+                .await;
+            }
+            Some(error) => {
+                if !retried {
+                    if let Some(real) = context_from_error(&error) {
+                        if real < ctx {
+                            ctx = real;
+                            retried = true;
+                            continue;
+                        }
+                    }
+                }
+                let hint = if error.to_lowercase().contains("context size") {
+                    " Dica: reinicie o Llamafile com um contexto maior (opção -c 4096 ou mais)."
+                } else {
+                    ""
+                };
+                return error_response(StatusCode::BAD_GATEWAY, format!("{}{}", error, hint)).into_response();
+            }
+        }
+    }
+}
+
+fn out_tokens(ctx: usize) -> u32 {
+    (ctx / 4).clamp(128, 1200) as u32
+}
+
+/// Divide o texto em partes que cabem no contexto (código ≈ 2,5 caracteres por token).
+/// Devolve as partes (no máximo 10) e se sobrou arquivo sem analisar.
+fn split_for_context(text: &str, ctx: usize) -> (Vec<String>, bool) {
+    const MAX_PARTS: usize = 10;
+    let budget = ctx.saturating_sub(out_tokens(ctx) as usize + 300);
+    let max_chars = (budget * 5 / 2).max(400);
+    let mut parts: Vec<String> = vec![];
+    let mut cur = String::new();
+    for raw in text.lines() {
+        let mut line = raw.to_string();
+        while line.len() > max_chars {
+            let head: String = line.chars().take(max_chars).collect();
+            let rest: String = line.chars().skip(max_chars).collect();
+            if !cur.is_empty() {
+                parts.push(std::mem::take(&mut cur));
+            }
+            parts.push(head);
+            line = rest;
+        }
+        if !cur.is_empty() && cur.len() + line.len() + 1 > max_chars {
+            parts.push(std::mem::take(&mut cur));
+        }
+        cur.push_str(&line);
+        cur.push('\n');
+    }
+    if !cur.trim().is_empty() {
+        parts.push(cur);
+    }
+    let cut = parts.len() > MAX_PARTS;
+    parts.truncate(MAX_PARTS);
+    (parts, cut)
+}
+
+/// Lê o tamanho real do contexto da mensagem de erro do servidor:
+/// "Context size: 1.024" ou "available context size (1024 tokens)".
+fn context_from_error(error: &str) -> Option<usize> {
+    let low = error.to_lowercase();
+    for key in ["context size:", "context size ("] {
+        if let Some(at) = low.rfind(key) {
+            if let Some(tail) = error.get(at + key.len()..) {
+                let digits: String = tail
+                    .chars()
+                    .skip_while(|c| !c.is_ascii_digit())
+                    .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',')
+                    .filter(|c| c.is_ascii_digit())
+                    .collect();
+                if let Ok(n) = digits.parse::<usize>() {
+                    return Some(n);
+                }
+            }
+        }
+    }
+    None
+}
+
+// ==========================================================
+// SendSqlite: prompt de contexto de uma árvore (e dos seus subprojetos)
+// ==========================================================
+
+#[derive(Deserialize)]
+struct PromptQuery {
+    goal: Option<String>,
+    /// "0" = só esta árvore; qualquer outro valor = inclui os subprojetos vinculados
+    sub: Option<String>,
+}
+
+async fn trees_prompt(Path(name): Path<String>, Query(q): Query<PromptQuery>) -> Response {
+    let goal: String = q.goal.unwrap_or_default().chars().take(4000).collect();
+    let with_sub = q.sub.as_deref() != Some("0");
+    run(move || tree::prompt(&name, &goal, with_sub)).await
 }

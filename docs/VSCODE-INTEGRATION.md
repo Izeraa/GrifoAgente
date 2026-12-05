@@ -1,64 +1,16 @@
-# Integração local do Grifo Agent com VS Code
+# Integração com VS Code / VSCodium (Grifo Bridge)
 
-## Objetivo e estado
+> **Estado: proposta. Não existe extensão nem código dela neste repositório.**
 
-A meta é usar VS Code como interface local do Grifo, mantendo agente, modelos e SQLite no computador. **Ainda não existe extensão VS Code neste repositório.**
+## Direção
+- Extensão local que fala com o Grifo em `127.0.0.1` (o editor é só mais uma interface; o cérebro continua sendo o Grifo Agent em Rust).
+- Painel de conversa, status da tarefa e pasta autorizada.
+- Contexto enviado ao modelo só por ação do usuário.
+- **Diff antes de aplicar** qualquer mudança; terminal controlado, com confirmação para operações perigosas.
+- Compatibilidade planejada com VS Code e VSCodium.
 
-O backend já oferece POST /api/chat (SSE), GET/POST /api/config, GET/POST /api/history, GET /api/fs/list e GET /api/fs/read. O servidor escuta em 127.0.0.1:3000 e a configuração autoriza uma pasta por vez.
+## Pré-requisitos de segurança (hoje ausentes)
+Autenticação local das rotas (token), sandbox de comandos, confirmação de operações destrutivas, registro auditável das ações. Sem isso, **não** exponha o servidor além de `127.0.0.1`.
 
-## Arquitetura recomendada
-
-```text
-VS Code
-  | extensão Grifo (TypeScript)
-  | HTTP local + SSE
-  v
-Grifo Agent (Rust / Axum)
-  | adaptador de modelo
-  | ferramentas autorizadas
-  | SQLite / histórico
-  | Tree e Handoff (quando integrados)
-  v
-Llamafile local ou provedor configurado
-```
-
-A extensão deve ser um cliente fino. Não deve duplicar agentes, ferramentas ou memória, nem conectar diretamente ao modelo.
-
-## Primeira versão
-
-1. Comando “Grifo: Abrir painel”.
-2. Campo de conversa com streaming.
-3. Indicador de backend conectado/desconectado.
-4. Mostrar pasta autorizada.
-5. Solicitar autorização explícita para uma pasta.
-6. Enviar arquivo selecionado somente após ação do usuário.
-7. Mostrar diff antes de aplicar alteração.
-8. Não executar comandos de terminal automaticamente.
-
-## Segurança e contrato
-
-Antes de implementar, estabilizar formatos da API e adicionar testes. A extensão deve:
-
-- Conectar somente a http://127.0.0.1:3000 por padrão.
-- Não expor API em interfaces de rede.
-- Não enviar todo o workspace automaticamente.
-- Não enviar segredos, arquivos ignorados ou binários por padrão.
-- Exigir confirmação para escrita e apresentar diffs.
-- Tratar desconexão, timeout, SSE interrompido e erros.
-- Não guardar chaves de provedores em texto claro.
-
-A API atual não tem autenticação. Loopback reduz exposição à rede, mas não substitui autenticação se o servidor aceitar conexões externas.
-
-## MCP como opção futura
-
-Um servidor MCP local pode ser avaliado se trouxer interoperabilidade útil. Não é pré-requisito para a primeira extensão. Não implemente dois protocolos antes de estabilizar contratos e testes do backend.
-
-## Testes de aceite
-
-- [ ] Detecta Grifo parado e instrui como iniciar.
-- [ ] Conecta ao backend local.
-- [ ] Streaming sem truncamento.
-- [ ] Erros aparecem sem travar painel.
-- [ ] Não lê fora da pasta autorizada.
-- [ ] Nenhum arquivo muda sem revisão/consentimento.
-- [ ] Funciona offline quando o modelo local está disponível.
+## Etapa seguinte possível
+Servidor MCP expondo as ferramentas do Grifo a outros clientes compatíveis (também planejado).

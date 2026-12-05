@@ -1,21 +1,17 @@
-# Artefatos de compilação Rust
-/target/
+# Build
+/target
 
-# Estado/runtime local do Grifo
-/.grifo.pid
-/grifo.log
-
-# Banco local: não adicionar novas cópias
-/grifo.sqlite3
-/grifo.sqlite3-shm
-/grifo.sqlite3-wal
-
-# Configuração específica da máquina
+# Dados locais (nunca publicar)
+/grifo.sqlite3*
 /grifo-config.json
+/grifo.log
+/.grifo.pid
+.env
+.env.*
 
-# Editor e sistema
-.vscode/
-.idea/
-*.swp
-*~
-.DS_Store
+# Bancos gerados pela Árvore e (futuro) Handoff — mantém só os bancos fora do Git
+/trees/*.sqlite*
+/handoff/*.sqlite*
+
+# Cópias de segurança criadas pelo /aplicar
+*.bak

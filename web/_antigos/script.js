@@ -754,3 +754,69 @@ renderCommands();
 renderChips();
 restoreHistory();
 loadConfig();
+
+
+// Adicionar no array COMMANDS
+{
+    name: "/arvore",
+    group: "Árvore Genealógica",
+    arg: "",
+    desc: "Gera a árvore de arquivos da pasta autorizada",
+    run: async () => {
+        const data = await api("/api/tree/scan", { method: "POST" });
+        return `**Árvore gerada!**\n\n- ${data.nodes} arquivos/pastas\n- ${data.arrows} relacionamentos\n\nUse /ver-arvore para visualizar.`;
+    },
+},
+{
+    name: "/ver-arvore",
+    group: "Árvore Genealógica",
+    arg: "",
+    desc: "Mostra a árvore visual com emojis",
+    run: async () => {
+        const data = await api("/api/tree/view");
+        const tree = data.tree;
+
+        // Construir árvore visual em texto
+        let output = "**Árvore do Projeto:**\n\n```\n";
+
+        const nodes = tree.nodes;
+        const arrows = tree.arrows;
+
+        // Encontrar raiz (sem parent_id)
+        const root = nodes.find(n => !n.parent_id);
+        if (!root) return "Árvore vazia. Use /arvore primeiro.";
+
+        function buildTree(nodeId, prefix = "", isLast = true) {
+            const node = nodes.find(n => n.id === nodeId);
+            if (!node) return "";
+
+            const connector = isLast ? "└── " : "├── ";
+            let result = `${prefix}${connector}${node.emoji} ${node.name}\n`;
+
+            const children = arrows
+            .filter(a => a.from_node_id === nodeId && a.arrow_type === "contains")
+            .map(a => a.to_node_id);
+
+            for (let i = 0; i < children.length; i++) {
+                const isLastChild = i === children.length - 1;
+                const newPrefix = prefix + (isLast ? "    " : "│   ");
+                result += buildTree(children[i], newPrefix, isLastChild);
+            }
+
+            return result;
+        }
+
+        output += `📁 ${root.name}/\n`;
+        const rootChildren = arrows
+        .filter(a => a.from_node_id === root.id && a.arrow_type === "contains")
+        .map(a => a.to_node_id);
+
+        for (let i = 0; i < rootChildren.length; i++) {
+            const isLast = i === rootChildren.length - 1;
+            output += buildTree(rootChildren[i], "", isLast);
+        }
+
+        output += "```";
+        return output;
+    },
+},
