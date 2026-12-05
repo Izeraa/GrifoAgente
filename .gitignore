@@ -1,0 +1,21 @@
+# Artefatos de compilação Rust
+/target/
+
+# Estado/runtime local do Grifo
+/.grifo.pid
+/grifo.log
+
+# Banco local: não adicionar novas cópias
+/grifo.sqlite3
+/grifo.sqlite3-shm
+/grifo.sqlite3-wal
+
+# Configuração específica da máquina
+/grifo-config.json
+
+# Editor e sistema
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
