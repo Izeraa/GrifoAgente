@@ -1,5 +1,7 @@
 # Status de implementação
 
+> **Atualização de continuidade (06/12/2026):** este arquivo contém registros históricos de etapas anteriores e algumas tabelas abaixo podem anteceder integrações posteriores. Para o estado atual do snapshot, consulte primeiro [AI-HANDOFF.md](AI-HANDOFF.md) e confira o HEAD/CI. Desde os registros antigos, foram integrados os módulos de cadastro/descoberta e roteamento multi-provedor (PRs #2, #3 e #11), arquitetura modular e executor/persistência de tarefas (PRs #4, #5, #8 e #9), dados locais (PR #6), Gerenciador de Projetos (PR #10) e correções associadas. O PR #11 ativou roteamento em runtime, mas **não** implementou fallback automático entre provedores, métricas reais de cotas/uso ou seleção dinâmica pelo catálogo. No snapshot de referência, o CI da main associado ao PR #11 passou; confirme sempre o resultado do commit que estiver sendo usado.
+
 Legenda: **Código** = existe no repositório · **Testado** = executado com evidência · **NÃO EXECUTADO** = ninguém rodou.
 
 ## Resumo honesto
