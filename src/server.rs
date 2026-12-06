@@ -43,8 +43,14 @@ async fn get_background_task(
 ) -> Response {
     match scheduler.get(id).await {
         Some(task) => (StatusCode::OK, Json(json!({"success":true,"task":task}))).into_response(),
-        None => error_response(StatusCode::NOT_FOUND, "Tarefa não encontrada ou já removida do histórico em memória.").into_response(),
+        None => error_response(StatusCode::NOT_FOUND, "Tarefa não encontrada.").into_response(),
     }
+}
+
+async fn list_background_tasks(
+    Extension(scheduler): Extension<Arc<crate::core::scheduler::TaskScheduler>>,
+) -> Response {
+    (StatusCode::OK, Json(json!({"success":true,"tasks":scheduler.list().await}))).into_response()
 }
 
 
@@ -233,7 +239,7 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
     };
 
     let task_routes = Router::<SharedConfig>::new()
-        .route("/api/tasks", post(submit_background_task))
+        .route("/api/tasks", get(list_background_tasks).post(submit_background_task))
         .route("/api/tasks/{id}", get(get_background_task))
         .layer(Extension(scheduler));
 
