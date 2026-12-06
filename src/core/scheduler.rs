@@ -217,4 +217,41 @@ mod tests {
         let task = completed.expect("worker should finish the task");
         assert_eq!(task.result, Some(json!({"ok":true})));
     }
+    struct BarrierHandler(Arc<tokio::sync::Barrier>);
+
+    #[async_trait]
+    impl TaskHandler for BarrierHandler {
+        async fn execute(&self, _payload: Value) -> Result<Value, String> {
+            self.0.wait().await;
+            Ok(json!({"passed":true}))
+        }
+    }
+
+    #[tokio::test]
+    async fn independent_resource_classes_run_in_parallel() {
+        let scheduler = TaskScheduler::new(ResourceBudget {
+            io_workers: 1, cpu_workers: 1, network_workers: 1, queue_capacity: 4,
+        });
+        let barrier = Arc::new(tokio::sync::Barrier::new(2));
+        scheduler.register("io_gate", TaskClass::Io, Arc::new(BarrierHandler(barrier.clone()))).unwrap();
+        scheduler.register("network_gate", TaskClass::Network, Arc::new(BarrierHandler(barrier))).unwrap();
+
+        let (io, network) = tokio::join!(
+            scheduler.submit("io_gate", json!({})),
+            scheduler.submit("network_gate", json!({}))
+        );
+        let io = io.unwrap();
+        let network = network.unwrap();
+
+        for _ in 0..100 {
+            let a = scheduler.get(io.id).await.unwrap();
+            let b = scheduler.get(network.id).await.unwrap();
+            if a.status == TaskStatus::Succeeded && b.status == TaskStatus::Succeeded {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+        panic!("independent workers should reach the barrier and finish together");
+    }
+
 }
