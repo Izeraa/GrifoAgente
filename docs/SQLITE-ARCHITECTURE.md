@@ -17,7 +17,7 @@ Não há dados duplicados entre o histórico e a Árvore. **Os bancos não foram
 - `tree_functions`: `id`, `node_id`, `name`, `signature`, `language`, `status` (`exists`/`missing`), `summary`; único por (nó, nome). A layer **Text** do desenho é a vista em texto desta tabela (uma linha por função; `✗` no início = `missing`).
 - `tree_meta`: `key`/`value`; a chave `meta` guarda JSON com traçado das setas, zoom/posição, `prefix` (código do subprojeto pai) e `parent` (nome da página pai).
 
-## Níveis e páginas
+## Representações visuais\n\nA interface oferece duas vistas sobre os mesmos registros: a árvore preserva a disposição hierárquica e a visão de grafo organiza temporariamente os nós conforme as conexões registradas em `tree_arrows`. A alternância não cria tabelas ou bancos adicionais e restaura a disposição anterior ao voltar para a árvore. Os comandos de entrada e saída destacam as arestas direcionais relacionadas ao nó selecionado; `coexists` aparece nos dois sentidos.\n\n## Níveis e páginas
 
 Indice1 = projeto, Indice2 = subprojeto, e assim até Indice5. Cada elemento guarda no máximo cinco posições de índice (`idx` é persistido como JSON), preservando a estrutura de índices e subíndices sem ultrapassar os cinco níveis disponíveis no elemento. Um nó de pasta pode ter `link` para outro `.sqlite`; a página vinculada continua a numeração a partir do `prefix`.
 
