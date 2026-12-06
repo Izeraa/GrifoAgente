@@ -42,6 +42,7 @@ pub fn create_router(config: SharedConfig) -> Router {
     .route("/api/git/{operation}", get(git_inspect))
     .route("/api/git/sync", post(git_sync))
     .route("/api/git/history", get(git_history))
+    .route("/api/git/impact", get(git_tree_impact))
     // Árvore: um .sqlite por subprojeto (pasta ./trees)
     .route("/api/trees", get(trees_list).post(trees_create))
     .route("/api/trees/{name}", get(trees_get).put(trees_put).delete(trees_delete))
@@ -415,6 +416,24 @@ async fn git_history(
         config.agent_folder,
         query.q.unwrap_or_default(),
         query.limit.unwrap_or(20).clamp(1, 100),
+    ).await {
+        Ok(result) => (StatusCode::OK, Json(result)).into_response(),
+        Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
+    }
+}
+
+async fn git_tree_impact(
+    State(state): State<SharedConfig>,
+    Query(query): Query<GitHistoryQuery>,
+) -> Response {
+    let config = match state.read().await.clone() {
+        Some(config) => config,
+        None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.").into_response(),
+    };
+    match crate::knowledge::impact_map_async(
+        config.agent_folder,
+        query.q.unwrap_or_default(),
+        query.limit.unwrap_or(10).clamp(1, 30),
     ).await {
         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
