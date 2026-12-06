@@ -190,7 +190,7 @@ fn symbols_for(path: &str, content: &str) -> Vec<(String,String,i64,String)> {
 }
 
 fn scan(id: i64, root: PathBuf) -> Result<Value, String> {
-    let conn = connect()?;
+    let mut conn = connect()?;
     let mut pending = vec![(root.clone(), 0usize)];
     let mut seen = HashSet::new();
     let mut entries = Vec::new();
@@ -219,7 +219,7 @@ fn scan(id: i64, root: PathBuf) -> Result<Value, String> {
                     _ => None,
                 }
             } else { None };
-            if let Some(ref text) = content { total = total.saturating_add(size); }
+            if content.is_some() { total = total.saturating_add(size); }
             let hash = if let Some(ref text) = content { sha256(text.as_bytes()) } else {
                 fs::read(&path).map(|b| sha256(&b)).unwrap_or_default()
             };
