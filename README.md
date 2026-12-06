@@ -2,13 +2,13 @@
 
 > Um agente local em Rust: interface web, modelo de IA de sua escolha, ferramentas restritas a uma pasta autorizada e memória em SQLite.
 
-**Versão integrada de 05/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). **O Rust desta versão ainda não foi compilado por quem a montou: rode `cargo check` antes de qualquer coisa.**
+**Versão em evolução de 06/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). **O Rust desta versão ainda não foi compilado por quem a montou: rode `cargo check` antes de qualquer coisa.**
 
 > **Inteligência não é fazer mais. É fazer melhor.**
 >
 > **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**
 >
-> O Grifo trabalha para que qualquer IA consiga produzir mais com os recursos que possui.
+> O Grifo trabalha para que qualquer IA consiga produzir mais com os recursos que possui. **O objetivo não é ser o agente mais pesado ou o modelo mais famoso: é ser eficiente, inclusive em computadores com pouca memória.**
 
 ## O que existe
 
@@ -34,7 +34,7 @@ A interface agora permite alternar entre a disposição hierárquica e uma visã
 
 ## O que ainda NÃO existe
 
-Handoff, Mascarados e Professores como módulos, extensão para VS Code/VSCodium (Grifo Bridge), integração MCP. Estão no [ROADMAP.md](ROADMAP.md) como planejados.
+Handoff, Mascarados e Professores como módulos especializados, integração MCP e o scheduler completo com persistência ainda estão em evolução. A visão de longo prazo inclui uma API local segura acessível pelo celular, integração com VS Code/VSCodium, tradução assistida de Rust para Kotlin e um editor próprio mais poderoso. Essas ideias ficam registradas para o futuro distante: não desviam as etapas atuais de fazer os modelos funcionarem e consolidar o núcleo.
 
 ## Requisitos e execução (Linux / Kubuntu)
 
