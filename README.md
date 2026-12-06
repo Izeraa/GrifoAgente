@@ -11,7 +11,7 @@
 - Backend Rust 2021 (Tokio + Axum), servindo a interface web em `127.0.0.1:3000`.
 - Duas interfaces de chat: **Modo Grifo** (conversa e planejamento, sem ferramentas) e **Modo Yoagent** (ferramentas de arquivo ativas).
 - **Fonte do modelo** configurável: Llamafile, Ollama, ChatGPT/OpenAI, Claude (Anthropic), DeepSeek, NVIDIA NIM e outro endpoint compatível com OpenAI. Ver [docs/PROVIDERS.md](docs/PROVIDERS.md).
-- **Árvore do projeto** (módulo Tree): editor visual, um `.sqlite` por subprojeto, numeração § (Indice1–5), funções por arquivo, estado e % de conclusão, importação/exportação de estrutura `.txt`, análise de funções pela IA e o `SendSqlite` (prompt de contexto). Ver [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md).
+- **Árvore do projeto** (módulo Tree): editor visual, um `.sqlite` por subprojeto, numeração § (Indice1–5), funções por arquivo, estado e % de conclusão, importação/exportação de estrutura `.txt`, análise de funções pela IA e o `SendSqlite` (prompt de contexto). As setas registram relações direcionais e a relação mútua `coexiste com`, com índices de entrada e saída no SQLite. Ver [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md).
 - Edição de arquivo por IA no Yoagent: `/editar` + `/aplicar` (com confirmação e `.bak`).
 - Histórico de conversa em SQLite (últimas 60 mensagens).
 
@@ -23,7 +23,7 @@ Essa relação é importante para a arquitetura do conhecimento: cada informaç�
 
 A própria interface das árvores utiliza controles de **entrada e saída**, identificados visualmente pelos botões verde e vermelho, para mostrar as relações do elemento com o restante da estrutura. Eles tornam visível o fluxo das conexões: de onde uma relação chega e para onde ela segue.
 
-A proposta é tratar a árvore como uma representação navegável do conhecimento e o grafo como a visão das relações que atravessam essa estrutura. As duas perspectivas trabalham juntas, conectadas à memória SQLite e ao contexto utilizado pelos modelos de IA.
+A proposta é tratar a árvore como uma representação navegável do conhecimento e o grafo como a visão das relações que atravessam essa estrutura. As duas perspectivas trabalham juntas, conectadas à memória SQLite e ao contexto utilizado pelos modelos de IA. A relação especial **coexiste com** é simétrica e representa elementos que existem ou atuam em conjunto, sem afirmar que um depende do outro. Cada elemento mantém até cinco posições de índice/subíndice, e as relações são consultáveis pelos sentidos de entrada e saída.
 
 > **Princípio do Grifo:** uma IA não deve apenas armazenar informações. Deve preservar e explorar a origem, as relações, as dependências e a evolução de cada conhecimento.
 
