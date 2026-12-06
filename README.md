@@ -4,7 +4,7 @@
 
 **Versão integrada de 05/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). **O Rust desta versão ainda não foi compilado por quem a montou: rode `cargo check` antes de qualquer coisa.**
 
-> O Grifo não deve ser poderoso porque utiliza o maior modelo de IA. Deve ser poderoso porque sabe aproveitar a IA que tem, o conhecimento que acumulou e as ferramentas que construiu.
+> **Inteligência não é fazer mais. É fazer melhor.**\n>\n> **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**\n>\n> O Grifo trabalha para que qualquer IA consiga produzir mais com os recursos que possui.
 
 ## O que existe
 
@@ -62,7 +62,7 @@ Resumo em [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md). O PC alvo é modesto (
 
 ## Documentação
 
-[ARCHITECTURE.md](ARCHITECTURE.md) · [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) · [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md) · [docs/PROVIDERS.md](docs/PROVIDERS.md) · [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md) · [docs/VSCODE-INTEGRATION.md](docs/VSCODE-INTEGRATION.md) · [docs/RELATORIO-INTEGRACAO.md](docs/RELATORIO-INTEGRACAO.md)
+[ARCHITECTURE.md](ARCHITECTURE.md) · [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) · [ROADMAP.md](ROADMAP.md) · [docs/PLANO-EVOLUCAO.md](docs/PLANO-EVOLUCAO.md) · [CHANGELOG.md](CHANGELOG.md) · [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md) · [docs/PROVIDERS.md](docs/PROVIDERS.md) · [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md) · [docs/VSCODE-INTEGRATION.md](docs/VSCODE-INTEGRATION.md) · [docs/RELATORIO-INTEGRACAO.md](docs/RELATORIO-INTEGRACAO.md)
 
 ## Mascarados 🎭 e Professores 👨‍🏫 (planejado)
 
@@ -71,7 +71,7 @@ Mascarados são personas de prompt sobre a IA do Grifo (Analista de Sistemas, Im
 
 ## Filosofia e arquitetura evolutiva
 
-A filosofia do projeto está em [docs/FILOSOFIA.md](docs/FILOSOFIA.md). Em resumo: simplicidade e robustez se complementam; ideias, análises, QA, implementação e validação são etapas distintas; modelos devem pensar e o Grifo deve executar operações mecânicas com eficiência; a memória deve fornecer contexto catalogado sob demanda; o projeto deve permanecer independente de provedor de IA.
+A filosofia do projeto está em [docs/FILOSOFIA.md](docs/FILOSOFIA.md), e o plano técnico em [docs/PLANO-EVOLUCAO.md](docs/PLANO-EVOLUCAO.md). O lema é: **Inteligência não é fazer mais. É fazer melhor.** A evolução prioriza eficácia, eficiência e adaptabilidade; simplicidade e robustez se complementam. Modelos raciocinam e planejam; o Grifo executa operações determinísticas, recupera contexto sob demanda e registra evidências.
 
 ### Operações de edição localizada
 
