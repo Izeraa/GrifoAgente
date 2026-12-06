@@ -2,6 +2,7 @@
 mod config;
 mod git;
 mod knowledge;
+mod symbols;
 mod database;
 mod runner;
 mod llm;
