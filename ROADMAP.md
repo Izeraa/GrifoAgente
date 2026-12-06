@@ -19,7 +19,8 @@ Fundação presente no backend, ainda sem validação Rust registrada:
 - `POST /api/fs/patch`: substituição literal única, com confirmação e backup.
 
 Próximas entregas:
-- Integrar leitura parcial, patch e busca como ferramentas nativas do runner.
+- [x] Integrar leitura parcial (`read_range`) e patch (`patch_file`) ao conjunto de ferramentas do runner. **Código presente; validação automatizada pendente.**
+- Integrar busca de arquivos e símbolos com resultados compactos (caminho, linha, assinatura e resumo).
 - Adicionar operações de criar/mover/renomear arquivo com política explícita e trilha de auditoria.
 - Usar hash/versão esperada para impedir sobrescrita de alterações concorrentes.
 - Retornar resultados compactos: caminho relativo, linhas, resumo, diff e evidência.
