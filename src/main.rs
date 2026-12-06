@@ -6,6 +6,7 @@ mod knowledge;
 mod llm;
 mod modules;
 mod provider_catalog;
+mod provider_runtime;
 mod providers;
 mod runner;
 mod server;

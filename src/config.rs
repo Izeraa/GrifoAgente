@@ -49,7 +49,8 @@ impl AgentConfig {
             "deepseek" => "o DeepSeek",
             "nvidia" => "a NVIDIA",
             "remote" => "o modelo remoto",
-            _ => "o Llamafile",
+            "llamafile" => "o Llamafile",
+            _ => "o provedor configurado",
         }
     }
 
