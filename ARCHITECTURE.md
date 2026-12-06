@@ -6,7 +6,7 @@ Descreve o que o código contém hoje. Itens planejados estão no [ROADMAP.md](R
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `main.rs` | Carrega `grifo-config.json`, inicializa o histórico e sobe o servidor em `127.0.0.1:3000`. Declara os módulos `config`, `database`, `llm`, `runner`, `server`, `tree`. |
+| `main.rs` | Carrega `grifo-config.json`, inicializa o histórico e sobe o servidor em `127.0.0.1:3000`. Declara os módulos `config`, `database`, `git`, `llm`, `runner`, `server`, `tree`. |
 | `config.rs` | `AgentConfig`: fonte do modelo (`provider`), `base_url`, `api_key`, `model`, `agent_folder`. Validação por fonte; aceita o campo antigo `llamafile_url`; `public()` remove a chave antes de enviar ao navegador. |
 | `database.rs` | Histórico de conversa e memória Git em `grifo.sqlite3` (`chat_history`, `git_repositories`, `git_commits`, `git_commit_files`). |
 | `llm.rs` | Chamada simples (sem streaming) a `{base_url}/chat/completions`, com Bearer opcional e timeout de 300 s. Usada pela análise de arquivos da Árvore. |
