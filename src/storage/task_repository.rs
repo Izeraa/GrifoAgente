@@ -117,11 +117,11 @@ pub fn create_task(
 }
 
 pub fn update_task(snapshot: &TaskSnapshot) -> rusqlite::Result<()> {
-    initialize()?;
-    let conn = connect()?;
+    let mut conn = connect()?;
+    let tx = conn.transaction()?;
     let result_json = snapshot.result.as_ref().map(serde_json::to_string).transpose()
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-    let changed = conn.execute(
+    let changed = tx.execute(
         "UPDATE tasks SET status=?1, started_at=?2, finished_at=?3, result_json=?4, error=?5
          WHERE id=?6",
         params![
@@ -140,7 +140,7 @@ pub fn update_task(snapshot: &TaskSnapshot) -> rusqlite::Result<()> {
     if let Some(result) = &snapshot.result {
         let content = serde_json::to_string(result)
             .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-        conn.execute(
+        tx.execute(
             "INSERT INTO task_evidence(task_id,evidence_type,content_json)
              VALUES (?1,'result',?2)
              ON CONFLICT(task_id,evidence_type) DO UPDATE SET content_json=excluded.content_json",
@@ -150,14 +150,14 @@ pub fn update_task(snapshot: &TaskSnapshot) -> rusqlite::Result<()> {
     if let Some(error) = &snapshot.error {
         let content = serde_json::to_string(&serde_json::json!({"error":error}))
             .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-        conn.execute(
+        tx.execute(
             "INSERT INTO task_evidence(task_id,evidence_type,content_json)
              VALUES (?1,'error',?2)
              ON CONFLICT(task_id,evidence_type) DO UPDATE SET content_json=excluded.content_json",
             params![snapshot.id as i64, content],
         )?;
     }
-    Ok(())
+    tx.commit()
 }
 
 pub fn load_recent(limit: usize) -> rusqlite::Result<Vec<StoredTask>> {
