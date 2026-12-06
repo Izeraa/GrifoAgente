@@ -2,7 +2,7 @@ name: Rust CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/persistent-task-storage-clean]
   pull_request:
     branches: [main, feat/modular-core-architecture, feat/lightweight-task-orchestrator]
 
