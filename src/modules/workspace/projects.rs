@@ -125,7 +125,8 @@ pub fn files(id: i64, directory: &str) -> Result<Value, String> {
         if let Some((folder, _)) = rest.split_once('/') { folders.insert(folder.to_string()); }
         else { items.push(item); }
     }
-    Ok(json!({"success":true,"files":items,"folders":folders,"directory":directory,"truncated":items.len()>=500}))
+    let truncated = items.len() >= 500;
+    Ok(json!({"success":true,"files":items,"folders":folders,"directory":directory,"truncated":truncated}))
 }
 
 pub fn read_file(id: i64, relative: &str) -> Result<Value, String> {
@@ -222,9 +223,7 @@ fn scan(id: i64, root: PathBuf) -> Result<Value, String> {
                 }
             } else { None };
             if content.is_some() { total = total.saturating_add(size); }
-            let hash = if let Some(ref text) = content { sha256(text.as_bytes()) } else {
-                fs::read(&path).map(|b| sha256(&b)).unwrap_or_default()
-            };
+            let hash = if let Some(ref text) = content { sha256(text.as_bytes()) } else { String::new() };
             let lines = content.as_ref().map(|s| s.lines().count() as i64).unwrap_or(0);
             let symbols = content.as_ref().map(|s| symbols_for(&rel,s)).unwrap_or_default();
             entries.push((rel,ext,size as i64,lines,hash,content,symbols));
@@ -280,4 +279,26 @@ pub fn read_symbols(id: i64, path: Option<&str>) -> Result<Value,String> {
     let rows=stmt.query_map(params![id,path],|r|Ok(json!({"path":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"kind":r.get::<_,String>(2)?,"line":r.get::<_,i64>(3)?,"signature":r.get::<_,String>(4)?}))).map_err(|e|e.to_string())?;
     let mut out=Vec::new(); for row in rows { out.push(row.map_err(|e|e.to_string())?); }
     Ok(json!({"success":true,"symbols":out}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_common_function_declarations() {
+        let rust = "pub fn hello() {}\npub struct World {}\n";
+        let found = symbols_for("src/lib.rs", rust);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].0, "hello");
+        assert_eq!(found[1].1, "struct");
+        let python = symbols_for("app.py", "def run():\n    pass\n");
+        assert_eq!(python[0].0, "run");
+    }
+
+    #[test]
+    fn ignores_non_declaration_lines() {
+        let found = symbols_for("src/lib.rs", "let value = call();\n// fn comment() {}\n");
+        assert!(found.is_empty());
+    }
 }
