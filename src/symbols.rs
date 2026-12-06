@@ -1,0 +1,163 @@
+//! Índice leve de símbolos Rust e referências entre funções.
+//! Parser lexical conservador: não executa código e não altera arquivos do projeto.
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}};
+
+const DB: &str = "grifo.sqlite3";
+const MAX_FILES: usize = 3000;
+const MAX_BYTES: u64 = 1_000_000;
+
+#[derive(Clone, Debug)]
+struct Token { text: String, line: usize }
+
+#[derive(Clone, Debug)]
+struct Symbol { name: String, kind: String, line_start: usize, line_end: usize }
+
+fn tokenize(src: &str) -> Vec<Token> {
+    let b=src.as_bytes(); let mut i=0; let mut line=1; let mut out=Vec::new();
+    while i<b.len() {
+        let c=b[i];
+        if c==b'\n' { line+=1; i+=1; continue; }
+        if c.is_ascii_whitespace() { i+=1; continue; }
+        if c==b'/' && i+1<b.len() && b[i+1]==b'/' {
+            i+=2; while i<b.len() && b[i]!=b'\n' { i+=1; } continue;
+        }
+        if c==b'/' && i+1<b.len() && b[i+1]==b'*' {
+            i+=2; let mut depth=1;
+            while i<b.len() && depth>0 {
+                if i+1<b.len() && b[i]==b'/' && b[i+1]==b'*' { depth+=1; i+=2; }
+                else if i+1<b.len() && b[i]==b'*' && b[i+1]==b'/' { depth-=1; i+=2; }
+                else { if b[i]==b'\n' {line+=1;} i+=1; }
+            } continue;
+        }
+        if c==b'"' || c==b'\'' {
+            let quote=c; i+=1;
+            while i<b.len() {
+                if b[i]==b'\\' { i=(i+2).min(b.len()); continue; }
+                if b[i]==quote { i+=1; break; }
+                if b[i]==b'\n' {line+=1;} i+=1;
+            } continue;
+        }
+        if c.is_ascii_alphanumeric() || c==b'_' {
+            let start=i; i+=1;
+            while i<b.len() && (b[i].is_ascii_alphanumeric() || b[i]==b'_') {i+=1;}
+            out.push(Token{text:String::from_utf8_lossy(&b[start..i]).into_owned(),line}); continue;
+        }
+        out.push(Token{text:(c as char).to_string(),line}); i+=1;
+    }
+    out
+}
+
+fn parse_symbols(src:&str)->(Vec<Symbol>,Vec<(String,usize)>) {
+    let t=tokenize(src); let mut syms=Vec::new(); let mut calls=Vec::new();
+    let mut i=0;
+    while i<t.len() {
+        let mut j=i;
+        if t[i].text=="pub" { j+=1; if j<t.len() && t[j].text=="(" { while j<t.len() && t[j].text!=")" {j+=1;} j+=1; } }
+        if j<t.len() && t[j].text=="async" {j+=1;}
+        if j<t.len() && t[j].text=="unsafe" {j+=1;}
+        if j<t.len() && t[j].text=="fn" && j+1<t.len() {
+            let name=t[j+1].text.clone();
+            if name.chars().next().map_or(false,|c|c.is_ascii_alphabetic()||c=='_') {
+                let start=t[i].line; let mut end=start; let mut brace=0i32; let mut opened=false; let mut k=j+2;
+                while k<t.len() {
+                    end=t[k].line;
+                    if t[k].text=="{" {brace+=1;opened=true;}
+                    if t[k].text=="}" {brace-=1;if opened && brace==0 {break;}}
+                    if !opened && t[k].text==";" {break;}
+                    k+=1;
+                }
+                syms.push(Symbol{name:name.clone(),kind:"function".into(),line_start:start,line_end:end});
+                i=j+2;
+            }
+        } else if j<t.len() && ["struct","enum","trait","type","const","static","mod"].contains(&t[j].text.as_str()) && j+1<t.len() {
+            let name=t[j+1].text.clone();
+            if name.chars().next().map_or(false,|c|c.is_ascii_alphabetic()||c=='_') {
+                syms.push(Symbol{name,kind:t[j].text.clone(),line_start:t[i].line,line_end:t[j+1].line});
+            }
+        }
+        i+=1;
+    }
+    let excluded:HashSet<&str>=["if","while","for","match","loop","fn","Some","Ok","Err","format","vec","print","println","eprintln","assert","assert_eq","debug_assert","return","sizeof"].into_iter().collect();
+    for w in t.windows(2) {
+        if w[1].text=="(" && w[0].text.chars().next().map_or(false,|c|c.is_ascii_alphabetic()||c=='_') && !excluded.contains(w[0].text.as_str()) {
+            calls.push((w[0].text.clone(),w[0].line));
+        }
+    }
+    (syms,calls)
+}
+
+fn collect_rs(root:&Path, dir:&Path, out:&mut Vec<PathBuf>) {
+    if out.len()>=MAX_FILES {return;}
+    let Ok(rd)=fs::read_dir(dir) else{return};
+    for e in rd.flatten() {
+        let p=e.path(); let Some(n)=p.file_name().and_then(|x|x.to_str()) else{continue};
+        if n=="target"||n==".git"||n=="node_modules"||n=="vendor" {continue;}
+        if p.is_dir(){collect_rs(root,&p,out);}
+        else if p.extension().and_then(|x|x.to_str())==Some("rs") && p.starts_with(root) {out.push(p);if out.len()>=MAX_FILES{return;}}
+    }
+}
+
+fn connect()->Result<Connection,String>{
+    let c=Connection::open(DB).map_err(|e|e.to_string())?;
+    c.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e|e.to_string())?;
+    c.execute_batch("CREATE TABLE IF NOT EXISTS code_symbols(repo_id TEXT NOT NULL,path TEXT NOT NULL,name TEXT NOT NULL,kind TEXT NOT NULL,line_start INTEGER NOT NULL,line_end INTEGER NOT NULL,PRIMARY KEY(repo_id,path,name,kind)); CREATE INDEX IF NOT EXISTS idx_code_symbols_name ON code_symbols(repo_id,name); CREATE TABLE IF NOT EXISTS code_calls(repo_id TEXT NOT NULL,caller_path TEXT NOT NULL,caller_name TEXT NOT NULL,target_name TEXT NOT NULL,line INTEGER NOT NULL,PRIMARY KEY(repo_id,caller_path,caller_name,target_name,line)); CREATE INDEX IF NOT EXISTS idx_code_calls_target ON code_calls(repo_id,target_name);").map_err(|e|e.to_string())?;
+    Ok(c)
+}
+fn repo_id(root:&Path)->String {Sha256::digest(root.to_string_lossy().as_bytes()).iter().map(|b|format!("{b:02x}")).collect()}
+
+pub fn index(workspace:&str)->Result<Value,String>{
+    let root=PathBuf::from(workspace).canonicalize().map_err(|e|e.to_string())?;
+    let id=repo_id(&root); let mut files=Vec::new(); collect_rs(&root,&root,&mut files);
+    let db=connect()?; let tx=db.unchecked_transaction().map_err(|e|e.to_string())?;
+    tx.execute("DELETE FROM code_symbols WHERE repo_id=?1",[&id]).map_err(|e|e.to_string())?;
+    tx.execute("DELETE FROM code_calls WHERE repo_id=?1",[&id]).map_err(|e|e.to_string())?;
+    let mut file_count=0;let mut symbol_count=0;let mut call_count=0;let mut skipped=Vec::new();
+    for p in files {
+        let meta=match fs::metadata(&p){Ok(m)=>m,Err(_)=>continue};
+        if meta.len()>MAX_BYTES {skipped.push(p.strip_prefix(&root).unwrap_or(&p).to_string_lossy().to_string());continue;}
+        let src=match fs::read_to_string(&p){Ok(s)=>s,Err(_)=>continue};
+        let (symbols,calls)=parse_symbols(&src);
+        let rel=p.strip_prefix(&root).unwrap_or(&p).to_string_lossy().to_string();
+        let mut fn_names=Vec::new();
+        for s in &symbols {
+            tx.execute("INSERT OR REPLACE INTO code_symbols(repo_id,path,name,kind,line_start,line_end) VALUES(?1,?2,?3,?4,?5,?6)",params![id,rel,s.name,s.kind,s.line_start as i64,s.line_end as i64]).map_err(|e|e.to_string())?;
+            if s.kind=="function" {fn_names.push(s.name.clone());}
+            symbol_count+=1;
+        }
+        for (target,line) in calls {
+            let caller= symbols.iter().filter(|s|s.kind=="function"&&s.line_start<=line&&s.line_end>=line).min_by_key(|s|s.line_end-s.line_start);
+            if let Some(caller)=caller {
+                tx.execute("INSERT OR IGNORE INTO code_calls(repo_id,caller_path,caller_name,target_name,line) VALUES(?1,?2,?3,?4,?5)",params![id,rel,caller.name,target,line as i64]).map_err(|e|e.to_string())?;
+                call_count+=1;
+            }
+        }
+        file_count+=1;
+    }
+    tx.commit().map_err(|e|e.to_string())?;
+    Ok(json!({"success":true,"repo_id":id,"files_indexed":file_count,"symbols_indexed":symbol_count,"call_references_indexed":call_count,"skipped_large_files":skipped,"language":"Rust","note":"Análise lexical conservadora. Chamadas são referências por nome, não resolução semântica completa; macros e métodos podem gerar ambiguidades."}))
+}
+
+pub fn impact(workspace:&str,path:&str)->Result<Value,String>{
+    let root=PathBuf::from(workspace).canonicalize().map_err(|e|e.to_string())?;
+    let id=repo_id(&root); let db=connect()?;
+    let target=Path::new(path);
+    let abs=if target.is_absolute(){target.to_path_buf()}else{root.join(target)};
+    let abs=abs.canonicalize().map_err(|e|format!("Arquivo não encontrado: {e}"))?;
+    if !abs.starts_with(&root)||abs.extension().and_then(|x|x.to_str())!=Some("rs"){return Err("Informe um arquivo .rs dentro da pasta autorizada.".into());}
+    let rel=abs.strip_prefix(&root).unwrap().to_string_lossy().to_string();
+    let mut st=db.prepare("SELECT name,kind,line_start,line_end FROM code_symbols WHERE repo_id=?1 AND path=?2 ORDER BY line_start").map_err(|e|e.to_string())?;
+    let symbols=st.query_map(params![id,rel],|r|Ok(json!({"name":r.get::<_,String>(0)?,"kind":r.get::<_,String>(1)?,"line_start":r.get::<_,i64>(2)?,"line_end":r.get::<_,i64>(3)?}))).map_err(|e|e.to_string())?.collect::<rusqlite::Result<Vec<_>>>().map_err(|e|e.to_string())?;
+    let mut callers=Vec::new();
+    let mut names=HashSet::new();for s in &symbols {if s["kind"]=="function"{if let Some(n)=s["name"].as_str(){names.insert(n.to_string());}}}
+    for name in names {
+        let mut q=db.prepare("SELECT caller_path,caller_name,target_name,line FROM code_calls WHERE repo_id=?1 AND target_name=?2 AND caller_path<>?3 ORDER BY caller_path,caller_name LIMIT 300").map_err(|e|e.to_string())?;
+        let rows=q.query_map(params![id,name,rel],|r|Ok(json!({"caller_path":r.get::<_,String>(0)?,"caller":r.get::<_,String>(1)?,"target":r.get::<_,String>(2)?,"line":r.get::<_,i64>(3)?}))).map_err(|e|e.to_string())?;
+        callers.extend(rows.flatten());
+    }
+    Ok(json!({"success":true,"path":rel,"symbols":symbols,"external_callers":callers,"caller_count":callers.len(),"note":"Índice precisa ser atualizado após alterações no código. Referências por nome podem ser ambíguas; confirme os locais antes de editar."}))
+}
+pub async fn index_async(workspace:String)->Result<Value,String>{tokio::task::spawn_blocking(move||index(&workspace)).await.map_err(|e|e.to_string())?}
+pub async fn impact_async(workspace:String,path:String)->Result<Value,String>{tokio::task::spawn_blocking(move||impact(&workspace,&path)).await.map_err(|e|e.to_string())?}
