@@ -81,6 +81,10 @@ O patch recusa hashes desatualizados e trechos que não apareçam exatamente uma
 O módulo `git.rs` usa o executável Git do sistema por meio de argumentos fixos (sem shell), com paginação e locks opcionais desativados. Disponibiliza status, resumo de diff, diff completo, diff staged, histórico limitado a 30 commits e branches. O diretório raiz retornado por `git rev-parse` deve ser exatamente a pasta autorizada em `agent_folder`; assim o Grifo não atravessa o limite do workspace para um repositório pai. A API expõe `GET /api/git/{operation}` e o runner oferece `git_inspect`. Nenhuma operação mutável é oferecida nesta etapa.
 
 
+## Diff Git ligado a símbolos Rust
+
+symbols::changed_symbols executa git diff --unified=0 HEAD^ HEAD -- <arquivo> sem shell, remove variáveis de ambiente Git externas e limita o diff a 1 MB. Os hunks do lado novo são cruzados com line_start/line_end de code_symbols para destacar declarações atingidas. A operação exige arquivo .rs existente dentro da pasta autorizada e repositório Git. Restrição deliberada: apenas o último commit e linhas novas/modificadas; remoções puras e símbolos apagados não são listados. O índice deve representar o HEAD atual; para descobrir chamadores, use symbol_impact. Não há resolução semântica de Rust.
+
 ## Símbolos e referências Rust
 
 `symbols.rs` percorre arquivos `.rs` na pasta autorizada (ignorando `.git`, `target`, `node_modules` e `vendor`), extrai declarações e referências de chamadas por análise lexical e persiste em `code_symbols` e `code_calls` no `grifo.sqlite3`. A reindexação substitui o índice do repositório numa transação. `symbol_impact` retorna declarações do arquivo e referências externas que usam os nomes das funções encontradas. Isso é um mapa aproximado: não resolve namespaces, traits, dispatch dinâmico, macros ou sobrecargas, e não prova uma dependência semântica. O índice só cobre Rust nesta versão. Limites: 3.000 arquivos e 1 MB por arquivo.
