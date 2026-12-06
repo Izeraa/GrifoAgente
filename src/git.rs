@@ -5,6 +5,7 @@
 //! exatamente a pasta autorizada pelo usuário.
 
 use serde_json::{json, Value};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -33,19 +34,40 @@ fn canonical_repo_root(workspace: &str) -> Result<PathBuf, String> {
 }
 
 fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
-    let output = Command::new("git")
+    let mut child = Command::new("git")
         .arg("-C").arg(root).args(args)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_PAGER", "cat")
         .env("PAGER", "cat")
-        .stdin(Stdio::null()).output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("Falha ao executar Git: {e}"))?;
-    if !output.status.success() {
+
+    let mut stdout = child.stdout.take()
+        .ok_or_else(|| "Não foi possível capturar a saída do Git.".to_string())?;
+    let mut bytes = Vec::with_capacity(MAX_OUTPUT + 1);
+    let read_result = stdout.by_ref().take((MAX_OUTPUT + 1) as u64).read_to_end(&mut bytes);
+    drop(stdout);
+    if let Err(error) = read_result {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!("Falha ao ler a saída do Git: {error}"));
+    }
+
+    let truncated = bytes.len() > MAX_OUTPUT;
+    if truncated {
+        let _ = child.kill();
+    }
+    let output = child.wait_with_output()
+        .map_err(|e| format!("Falha ao aguardar Git: {e}"))?;
+    if !truncated && !output.status.success() {
         let error = String::from_utf8_lossy(&output.stderr);
         return Err(format!("Git recusou a operação: {}", error.chars().take(1200).collect::<String>()));
     }
-    let text = String::from_utf8_lossy(&output.stdout).to_string();
-    Ok(text.chars().take(MAX_OUTPUT).collect())
+
+    Ok(String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_OUTPUT)]).to_string())
 }
 
 pub fn inspect(workspace: &str, operation: &str, limit: usize) -> Result<Value, String> {
