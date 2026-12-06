@@ -142,6 +142,10 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
     };
 
     let final_ref = format!("provider:{saved_id}");
+    let ref_for_db = final_ref.clone();
+    if tokio::task::spawn_blocking(move || crate::database::set_provider_secret_ref(saved_id, &ref_for_db)).await.is_err() {
+        return error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível associar a credencial à conexão.").into_response();
+    }
     if let Some(key) = key { secrets.insert(final_ref.clone(), key); }
     else { secrets.remove(&final_ref); }
     if let Err(error) = write_provider_secrets(&secrets).await {
