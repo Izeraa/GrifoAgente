@@ -38,7 +38,7 @@ A interface agora permite alternar entre a disposição hierárquica e uma visã
 
 ## O que ainda NÃO existe
 
-Handoff, Mascarados e Professores como módulos especializados, integração MCP e o scheduler completo com persistência ainda estão em evolução. A visão de longo prazo inclui uma API local segura acessível pelo celular, integração com VS Code/VSCodium, tradução assistida de Rust para Kotlin e um editor próprio mais poderoso. Essas ideias ficam registradas para o futuro distante: não desviam as etapas atuais de fazer os modelos funcionarem e consolidar o núcleo.
+Handoff, Mascarados e Professores como módulos especializados, integração MCP e o scheduler completo continuam em evolução. A persistência inicial de tarefas já está implementada; dependências, cancelamento e deduplicação ainda estão pendentes. A visão de longo prazo inclui uma API local segura acessível pelo celular, integração com VS Code/VSCodium, tradução assistida de Rust para Kotlin e um editor próprio mais poderoso. Essas ideias ficam registradas para o futuro distante: não desviam as etapas atuais de fazer os modelos funcionarem e consolidar o núcleo.
 
 ## Requisitos e execução (Linux / Kubuntu)
 
