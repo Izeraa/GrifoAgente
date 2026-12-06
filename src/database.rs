@@ -264,3 +264,14 @@ pub fn delete_provider_connection(id: i64) -> rusqlite::Result<bool> {
     let conn = connect()?;
     Ok(conn.execute("DELETE FROM provider_connections WHERE id=?1", [id])? > 0)
 }
+
+pub fn set_provider_secret_ref(id: i64, secret_ref: &str) -> rusqlite::Result<()> {
+    initialize()?;
+    let conn = connect()?;
+    let changed = conn.execute(
+        "UPDATE provider_connections SET secret_ref=?1, updated_at=datetime('now') WHERE id=?2",
+        params![secret_ref, id],
+    )?;
+    if changed == 0 { return Err(rusqlite::Error::QueryReturnedNoRows); }
+    Ok(())
+}
