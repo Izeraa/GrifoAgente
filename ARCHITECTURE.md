@@ -62,3 +62,12 @@ Essas rotas não substituem ainda o mecanismo de ferramentas do Yoagent nem faze
 A arquitetura não impõe um único SQLite global. O histórico, a árvore de cada subprojeto e futuros módulos podem manter bancos próprios quando isso reduzir acoplamento. Se houver múltiplos bancos, relações entre eles devem usar IDs estáveis, contratos documentados e referências verificáveis. Um catálogo central opcional pode apontar para projetos, bancos, arquivos e entidades sem duplicar desnecessariamente todo o conteúdo.
 
 A meta é uma memória compartilhável entre modelos e módulos, não uma dependência de um modelo específico.
+
+
+## Ferramentas de workspace do runner
+
+Quando as ferramentas de leitura estão habilitadas, o runner oferece `read_range`: leitura de um intervalo de até 501 linhas em arquivos textuais de até 200 KB. Quando a escrita está habilitada, oferece `patch_file`: alteração literal única em arquivo existente, com SHA-256 obrigatório, backup, revalidação do conteúdo e substituição preparada em arquivo temporário.
+
+Essas ferramentas usam o contrato `AgentTool` do Yoagent, mas são executadas pelo adaptador do runner que mantém compatibilidade com modelos locais que solicitam ferramentas pelo formato JSON textual. O modelo recebe as descrições e parâmetros das ferramentas no prompt. Isso não significa que todos os provedores estejam usando chamadas nativas de função da API.
+
+O patch recusa hashes desatualizados e trechos que não apareçam exatamente uma vez. As ferramentas não substituem ainda uma camada de bloqueio entre processos externos; a validação de concorrência é feita por hash antes da gravação. Os testes unitários cobrem as funções puras auxiliares, enquanto testes de integração e HTTP permanecem pendentes.
