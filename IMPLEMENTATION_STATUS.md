@@ -44,3 +44,15 @@ O Rust desta versão **nunca foi compilado** por quem a integrou (sem `cargo` no
 | Catálogo central multi-banco e contratos entre módulos | Não | — | Decisão arquitetural documentada; implementação futura. |
 
 **Importante:** `read_range` e `patch_file` foram adicionadas ao conjunto de ferramentas que o runner apresenta e executa pelo mecanismo de ferramentas existente. A rota HTTP de patch também exige SHA-256. Foram adicionados testes unitários para substituição única, recusa de trechos ausentes/ambíguos, intervalo de linhas e hash. Foi criado GitHub Actions em `.github/workflows/rust.yml` para executar `cargo fmt --all -- --check`, `cargo check --locked` e `cargo test --locked`. A criação do workflow não prova que ele passou: aguarde a execução e confira o resultado. Ainda não houve teste HTTP real nem integração com Llamafile/Ollama.
+
+
+## Git — inspeção inicial (06/12/2026)
+
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| Módulo `src/git.rs` | Sim | NÃO EXECUTADO | Usa Git do sistema por argumentos fixos; sem shell e somente leitura. |
+| Ferramenta `git_inspect` no runner | Sim | NÃO EXECUTADO | Status, diff, diff staged, diff completo, histórico e branches. |
+| Rotas `GET /api/git/{operation}` | Sim | NÃO EXECUTADO | Rejeita repositórios cuja raiz não seja exatamente a pasta autorizada. |
+| Commit/checkpoint aprovado | Não | — | Próxima etapa; exige diff e aprovação explícita. |
+
+A integração não executa `add`, `commit`, `reset`, `clean`, `pull`, `push` ou comandos arbitrários. Requer Git instalado no sistema. A saída é limitada a 20.000 caracteres e o histórico a 30 commits.
