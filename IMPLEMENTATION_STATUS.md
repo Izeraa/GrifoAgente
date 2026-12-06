@@ -26,8 +26,8 @@ O Rust desta versão **nunca foi compilado** por quem a integrou (sem `cargo` no
 | Mascarados / Professores / Orquestrador | **Não** | — | Planejados |
 | Grifo Bridge (VS Code/VSCodium), MCP | **Não** | — | Planejados |
 | Autenticação das rotas | **Não** | — | Só `127.0.0.1` |
-| Registro de origem/data na Árvore | **Não** | — | Planejado |
+| Registro de origem/data na Árvore | **Não** | — | Planejado |\n| Alternância Árvore/Grafo e layout por conexões | Sim | NÃO EXECUTADO | Layout visual temporário; não cria banco nem altera a hierarquia salva |\n| Destaque de relações de entrada/saída | Sim | NÃO EXECUTADO | Realça nós e setas ligados ao item selecionado |
 
-## Verificações realizadas
+## Alterações recentes\n\nA interface da Árvore agora possui uma visão de grafo, com organização temporária dos nós pelas conexões existentes, alternância de volta para a disposição anterior e realce das relações de entrada e saída. A relação simétrica `coexists` é considerada nos dois sentidos. O layout do grafo não é gravado como nova hierarquia nem cria outro banco.\n\n## Verificações realizadas
 
 `node --check` em todos os `.js`; navegador automatizado (Playwright) nas telas de Árvore, painel do item, importação `.txt`, `SendSqlite` e configurações; conferência estática de chaves/parênteses nos `.rs`; busca de segredos e de referências ao `_antigos` no frontend.
