@@ -139,8 +139,8 @@ async fn list(Path(id): Path<i64>) -> Response {
     (StatusCode::OK, Json(json!({"success":true,"models":models}))).into_response()
 }
 
-pub fn routes() -> Router {
-    Router::new()
+pub fn routes() -> Router<crate::server::SharedConfig> {
+    Router::<crate::server::SharedConfig>::new()
         .route("/api/providers/{id}/discover", post(discover))
         .route("/api/providers/{id}/models", get(list))
 }
