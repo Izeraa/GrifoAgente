@@ -22,9 +22,12 @@ jobs:
         run: |
           cargo fmt --all
           cargo fmt --all -- --check
-      - name: Compile
+      - name: Compile and inspect lockfile resolution
         run: |
+          set +e
           cargo check
+          result=$?
           git diff -- Cargo.lock
+          exit $result
       - name: Run tests
         run: cargo test
