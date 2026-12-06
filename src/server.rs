@@ -40,6 +40,8 @@ pub fn create_router(config: SharedConfig) -> Router {
     .route("/api/fs/read-range", get(fs_read_range))
     .route("/api/fs/patch", post(fs_patch))
     .route("/api/git/{operation}", get(git_inspect))
+    .route("/api/git/sync", post(git_sync))
+    .route("/api/git/history", get(git_history))
     // Árvore: um .sqlite por subprojeto (pasta ./trees)
     .route("/api/trees", get(trees_list).post(trees_create))
     .route("/api/trees/{name}", get(trees_get).put(trees_put).delete(trees_delete))
@@ -380,6 +382,44 @@ async fn fs_read(
 
 #[derive(Debug, Deserialize)]
 struct GitQuery { limit: Option<usize> }
+
+#[derive(Debug, Deserialize)]
+struct GitSyncBody { limit: Option<usize> }
+
+#[derive(Debug, Deserialize)]
+struct GitHistoryQuery { q: Option<String>, limit: Option<usize> }
+
+async fn git_sync(
+    State(state): State<SharedConfig>,
+    Json(body): Json<GitSyncBody>,
+) -> Response {
+    let config = match state.read().await.clone() {
+        Some(config) => config,
+        None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.").into_response(),
+    };
+    match crate::git::sync_history_async(config.agent_folder, body.limit.unwrap_or(30).clamp(1, 100)).await {
+        Ok(result) => (StatusCode::OK, Json(result)).into_response(),
+        Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
+    }
+}
+
+async fn git_history(
+    State(state): State<SharedConfig>,
+    Query(query): Query<GitHistoryQuery>,
+) -> Response {
+    let config = match state.read().await.clone() {
+        Some(config) => config,
+        None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.").into_response(),
+    };
+    match crate::git::search_history_async(
+        config.agent_folder,
+        query.q.unwrap_or_default(),
+        query.limit.unwrap_or(20).clamp(1, 100),
+    ).await {
+        Ok(result) => (StatusCode::OK, Json(result)).into_response(),
+        Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
+    }
+}
 
 async fn git_inspect(
     State(state): State<SharedConfig>,
