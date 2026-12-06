@@ -658,3 +658,34 @@ pub async fn chat(
         .keep_alive(KeepAlive::default())
         .into_response()
 }
+
+
+#[cfg(test)]
+mod workspace_tool_tests {
+    use super::{apply_unique_patch, line_excerpt, sha256_hex};
+
+    #[test]
+    fn patch_replaces_exactly_one_occurrence() {
+        let result = apply_unique_patch("alpha\nbeta\n", "beta", "gamma").unwrap();
+        assert_eq!(result, "alpha\ngamma\n");
+    }
+
+    #[test]
+    fn patch_refuses_missing_or_ambiguous_text() {
+        assert!(apply_unique_patch("alpha\n", "beta", "x").is_err());
+        assert!(apply_unique_patch("same same", "same", "x").is_err());
+    }
+
+    #[test]
+    fn line_excerpt_returns_requested_inclusive_range() {
+        let (excerpt, total) = line_excerpt("one\ntwo\nthree\nfour", 2, 3).unwrap();
+        assert_eq!(excerpt, "two\nthree");
+        assert_eq!(total, 4);
+    }
+
+    #[test]
+    fn sha256_is_stable_for_same_content() {
+        assert_eq!(sha256_hex(b"grifo"), sha256_hex(b"grifo"));
+        assert_ne!(sha256_hex(b"grifo"), sha256_hex(b"grifo!"));
+    }
+}
