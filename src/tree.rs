@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const DIR: &str = "trees";
+const DIR: &str = "GrifoAgente/trees";
 const IGNORE: [&str; 4] = ["target", ".git", "__pycache__", "node_modules"];
 const MAX_NODES: usize = 2000;
 const ARROWS: [&str; 5] = ["contains", "includes", "calls", "depends_on", "coexists"];
