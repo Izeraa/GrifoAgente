@@ -34,7 +34,18 @@ A interface agora permite alternar entre a disposição hierárquica e uma visã
 
 ## O que ainda NÃO existe
 
-Handoff, Mascarados e Professores como módulos, extensão para VS Code/VSCodium (Grifo Bridge), integração MCP. Estão no [ROADMAP.md](ROADMAP.md) como planejados.
+Handoff, Mascarados e Professores como módulos e integração MCP ainda não estão implementados. Consulte o [ROADMAP.md](ROADMAP.md) para as etapas de evolução. As ideias de longo prazo abaixo não fazem parte das prioridades atuais.
+
+## Visão de longo prazo — além das etapas atuais
+
+O Grifo deve primeiro consolidar sua fundação: provedores e modelos funcionando, seleção e orquestração, ferramentas confiáveis, memória compartilhada e validação por evidências. Só depois dessas etapas queremos explorar possibilidades maiores:
+
+- **API e integração com editores:** uma API estável do Grifo, independente de qualquer editor, que no futuro permita criar integrações para VS Code, VSCodium e outros ambientes. O editor será uma porta de entrada; a inteligência, as ferramentas e a memória continuarão no Grifo.
+- **Painel web acessível pelo celular:** evoluir o Grifo para funcionar como um serviço hospedado no computador, com acesso pelo navegador do celular. O servidor atual escuta somente em `127.0.0.1`; acesso pela rede local ou pela internet exigirá antes autenticação, autorização, proteção de transporte e limites de segurança.
+- **Tradução Rust → Kotlin:** pesquisar e desenvolver, no futuro, um tradutor que compreenda estruturas e diferenças semânticas entre as linguagens, acompanhado de ferramentas de análise e validação.
+- **Ambiente de desenvolvimento próprio:** explorar um editor mais completo e poderoso, integrado a modelos locais e remotos, compilação, análise e ferramentas de programação.
+
+Essas ideias representam uma direção possível, não funcionalidades existentes, compromissos de entrega ou tarefas da fase atual. **Sonhar sem limitar as possibilidades; construir sem perder o foco.**
 
 ## Requisitos e execução (Linux / Kubuntu)
 
