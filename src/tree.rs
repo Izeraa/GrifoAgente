@@ -11,7 +11,7 @@ use std::time::Duration;
 const DIR: &str = "trees";
 const IGNORE: [&str; 4] = ["target", ".git", "__pycache__", "node_modules"];
 const MAX_NODES: usize = 2000;
-const ARROWS: [&str; 4] = ["contains", "includes", "calls", "depends_on"];
+const ARROWS: [&str; 5] = ["contains", "includes", "calls", "depends_on", "coexists"];
 
 type R<T> = Result<T, String>;
 fn s<E: ToString>(e: E) -> String {
@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS tree_arrows (
     from_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
     to_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
     arrow_type TEXT NOT NULL DEFAULT 'depends_on'
-        CHECK(arrow_type IN ('contains','includes','calls','depends_on')),
+        CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists')),
     label TEXT,
     UNIQUE(from_node_id, to_node_id, arrow_type)
 );
@@ -124,6 +124,39 @@ fn open(name: &str, create: bool) -> R<Connection> {
             c.execute_batch(&format!("ALTER TABLE {} ADD COLUMN {} {}", table, col, ddl)).map_err(s)?;
         }
     }
+
+    // Migra bancos antigos sem perder relações já cadastradas.
+    // SQLite não permite ampliar diretamente um CHECK: recriamos a tabela
+    // preservando IDs, endpoints, tipos e rótulos.
+    let arrow_sql: String = c
+        .query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='tree_arrows'", [], |r| r.get(0))
+        .map_err(s)?;
+    if !arrow_sql.contains("'coexists'") {
+        c.execute_batch("
+            BEGIN IMMEDIATE;
+            CREATE TABLE tree_arrows_new (
+                id INTEGER PRIMARY KEY,
+                from_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
+                to_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
+                arrow_type TEXT NOT NULL DEFAULT 'depends_on'
+                    CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists')),
+                label TEXT,
+                UNIQUE(from_node_id, to_node_id, arrow_type)
+            );
+            INSERT INTO tree_arrows_new(id,from_node_id,to_node_id,arrow_type,label)
+                SELECT id,from_node_id,to_node_id,arrow_type,label FROM tree_arrows;
+            DROP TABLE tree_arrows;
+            ALTER TABLE tree_arrows_new RENAME TO tree_arrows;
+            COMMIT;
+        ").map_err(s)?;
+    }
+    // Índices separados aceleram a consulta de relações que entram e saem de cada nó.
+    c.execute_batch("
+        CREATE INDEX IF NOT EXISTS idx_tree_arrows_from ON tree_arrows(from_node_id);
+        CREATE INDEX IF NOT EXISTS idx_tree_arrows_to ON tree_arrows(to_node_id);
+        CREATE INDEX IF NOT EXISTS idx_tree_functions_node ON tree_functions(node_id);
+        CREATE INDEX IF NOT EXISTS idx_tree_nodes_parent ON tree_nodes(parent_id);
+    ").map_err(s)?;
     Ok(c)
 }
 
@@ -279,7 +312,8 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
         let path = n.path.as_deref().filter(|p| !p.is_empty());
         let kind = if n.node_type == "directory" { "directory" } else { "file" };
         let shape = if n.shape.is_empty() { "Archives" } else { n.shape.as_str() };
-        let idx = serde_json::to_string(&n.idx).unwrap_or_else(|_| "[]".into());
+        let idx_values: Vec<String> = n.idx.iter().take(5).cloned().collect();
+        let idx = serde_json::to_string(&idx_values).unwrap_or_else(|_| "[]".into());
         let link = n.link.as_deref().filter(|l| !l.is_empty());
         let status = if n.status.trim() == "concluido" { "concluido" } else { "em andamento" };
         let percent = n.percent.clamp(0, 100);
@@ -308,10 +342,18 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
             continue;
         }
         let t = if ARROWS.contains(&a.arrow_type.as_str()) { a.arrow_type.as_str() } else { "depends_on" };
+        if a.from_node_id == a.to_node_id { continue; }
+        // Coexistência é uma relação simétrica: armazenamos sempre o menor ID
+        // como origem para impedir duplicatas A↔B / B↔A.
+        let (from, to) = if t == "coexists" && a.from_node_id > a.to_node_id {
+            (a.to_node_id, a.from_node_id)
+        } else {
+            (a.from_node_id, a.to_node_id)
+        };
         total_arrows += tx
             .execute(
                 "INSERT OR IGNORE INTO tree_arrows(id,from_node_id,to_node_id,arrow_type,label) VALUES(?1,?2,?3,?4,?5)",
-                params![a.id, a.from_node_id, a.to_node_id, t, a.label],
+                params![a.id, from, to, t, a.label],
             )
             .map_err(s)?;
     }
