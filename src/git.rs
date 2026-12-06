@@ -11,11 +11,24 @@ use std::process::{Command, Stdio};
 
 const MAX_OUTPUT: usize = 20_000;
 
+fn git_command() -> Command {
+    let mut command = Command::new("git");
+    for key in [
+        "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG",
+        "GIT_CONFIG_PARAMETERS", "GIT_PREFIX",
+    ] {
+        command.env_remove(key);
+    }
+    command.env("GIT_TERMINAL_PROMPT", "0");
+    command
+}
+
 fn canonical_repo_root(workspace: &str) -> Result<PathBuf, String> {
     let root = Path::new(workspace).canonicalize()
         .map_err(|e| format!("Pasta autorizada indisponível: {e}"))?;
     if !root.is_dir() { return Err("A pasta autorizada não é um diretório.".into()); }
-    let output = Command::new("git")
+    let output = git_command()
         .arg("-C").arg(&root)
         .args(["rev-parse", "--show-toplevel"])
         .env("GIT_OPTIONAL_LOCKS", "0")
@@ -34,7 +47,7 @@ fn canonical_repo_root(workspace: &str) -> Result<PathBuf, String> {
 }
 
 fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
-    let mut child = Command::new("git")
+    let mut child = git_command()
         .arg("-C").arg(root).args(args)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_PAGER", "cat")
