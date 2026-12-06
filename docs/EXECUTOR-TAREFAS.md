@@ -27,6 +27,7 @@ Enviar uma tarefa:
 
 A resposta é HTTP 202 e contém um identificador e o estado inicial. Consultar o estado:
 
+    GET /api/tasks
     GET /api/tasks/{id}
 
 Estados atuais: queued, running, succeeded e failed.
@@ -46,7 +47,6 @@ A retomada pode repetir uma tarefa interrompida depois de um efeito externo e an
 
 - A recuperação carrega no máximo 256 tarefas recentes para a memória; o histórico completo permanece no SQLite.
 - Ainda não há cancelamento, dependências DAG, deduplicação ou prioridade interativa.
-- Ainda não há cancelamento, dependências DAG, retomada, deduplicação ou prioridade interativa.
 - A fila é limitada, mas o controle adaptativo por pressão de memória ainda não existe.
 - Só workspace.inventory está registrado; Git, indexação, contexto, provedores e validação ainda serão migrados para handlers especializados.
 - O inventário retorna metadados e extensões; não lê o conteúdo dos arquivos nem faz indexação semântica.
