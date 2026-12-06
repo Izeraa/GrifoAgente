@@ -4,7 +4,11 @@
 
 **Versão integrada de 05/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). **O Rust desta versão ainda não foi compilado por quem a montou: rode `cargo check` antes de qualquer coisa.**
 
-> **Inteligência não é fazer mais. É fazer melhor.**\n>\n> **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**\n>\n> O Grifo trabalha para que qualquer IA consiga produzir mais com os recursos que possui.
+> **Inteligência não é fazer mais. É fazer melhor.**
+>
+> **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**
+>
+> O Grifo trabalha para que qualquer IA consiga produzir mais com os recursos que possui.
 
 ## O que existe
 
