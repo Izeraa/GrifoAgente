@@ -1,6 +1,7 @@
 
 mod config;
 mod git;
+mod knowledge;
 mod database;
 mod runner;
 mod llm;
