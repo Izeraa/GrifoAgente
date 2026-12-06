@@ -73,7 +73,7 @@ fn default_enabled() -> bool { true }
 static PROVIDER_SECRET_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn read_provider_secrets() -> Result<std::collections::HashMap<String, String>, String> {
-    match tokio::fs::read_to_string("grifo-secrets.json").await {
+    match tokio::fs::read_to_string(crate::storage::paths::data_file("grifo-secrets.json")).await {
         Ok(data) => serde_json::from_str(&data).map_err(|_| "Arquivo de segredos inválido.".to_string()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(std::collections::HashMap::new()),
         Err(_) => Err("Não foi possível ler o arquivo de segredos.".to_string()),
@@ -82,15 +82,16 @@ async fn read_provider_secrets() -> Result<std::collections::HashMap<String, Str
 
 async fn write_provider_secrets(secrets: &std::collections::HashMap<String, String>) -> Result<(), String> {
     let data = serde_json::to_vec_pretty(secrets).map_err(|_| "Não foi possível serializar segredos.".to_string())?;
-    let temporary = "grifo-secrets.json.tmp";
-    tokio::fs::write(temporary, data).await.map_err(|_| "Não foi possível gravar segredos.".to_string())?;
+    let temporary = crate::storage::paths::data_file("grifo-secrets.json.tmp");
+    let destination = crate::storage::paths::data_file("grifo-secrets.json");
+    tokio::fs::write(&temporary, data).await.map_err(|_| "Não foi possível gravar segredos.".to_string())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        tokio::fs::set_permissions(temporary, std::fs::Permissions::from_mode(0o600)).await
+        tokio::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600)).await
             .map_err(|_| "Não foi possível proteger o arquivo de segredos.".to_string())?;
     }
-    tokio::fs::rename(temporary, "grifo-secrets.json").await
+    tokio::fs::rename(temporary, destination).await
         .map_err(|_| "Não foi possível substituir o arquivo de segredos.".to_string())
 }
 
@@ -317,7 +318,8 @@ async fn save_config(
         }
     };
 
-    if let Err(error) = tokio::fs::write("grifo-config.json", serialized).await {
+    let config_path = crate::storage::paths::data_file("grifo-config.json");
+    if let Err(error) = tokio::fs::write(&config_path, serialized).await {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({
@@ -331,7 +333,7 @@ async fn save_config(
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = tokio::fs::set_permissions("grifo-config.json", std::fs::Permissions::from_mode(0o600)).await;
+        let _ = tokio::fs::set_permissions(&config_path, std::fs::Permissions::from_mode(0o600)).await;
     }
 
     *state.write().await = Some(config.clone());
