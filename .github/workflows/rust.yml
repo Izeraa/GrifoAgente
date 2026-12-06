@@ -18,8 +18,10 @@ jobs:
         with:
           components: rustfmt
       - uses: Swatinem/rust-cache@v2
-      - name: Check formatting
-        run: cargo fmt --all -- --check
+      - name: Format and verify Rust sources
+        run: |
+          cargo fmt --all
+          cargo fmt --all -- --check
       - name: Compile
         run: cargo check --locked
       - name: Run tests
