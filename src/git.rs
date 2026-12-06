@@ -1,0 +1,74 @@
+//! Integração controlada com o Git do sistema.
+//!
+//! Somente inspeção: status, diff, histórico e branches. Não executa comandos
+//! arbitrários nem altera o repositório. Por segurança, a raiz Git precisa ser
+//! exatamente a pasta autorizada pelo usuário.
+
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+const MAX_OUTPUT: usize = 20_000;
+
+fn canonical_repo_root(workspace: &str) -> Result<PathBuf, String> {
+    let root = Path::new(workspace).canonicalize()
+        .map_err(|e| format!("Pasta autorizada indisponível: {e}"))?;
+    if !root.is_dir() { return Err("A pasta autorizada não é um diretório.".into()); }
+    let output = Command::new("git")
+        .arg("-C").arg(&root)
+        .args(["rev-parse", "--show-toplevel"])
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .stdin(Stdio::null()).output()
+        .map_err(|e| format!("Não foi possível iniciar Git. Instale o Git e tente novamente: {e}"))?;
+    if !output.status.success() {
+        return Err("A pasta autorizada não é um repositório Git.".into());
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let git_root = Path::new(text.trim()).canonicalize()
+        .map_err(|e| format!("Não foi possível resolver a raiz Git: {e}"))?;
+    if git_root != root {
+        return Err("Por segurança, a raiz do repositório Git precisa ser exatamente a pasta autorizada. O Grifo não acessará um repositório pai ou externo.".into());
+    }
+    Ok(root)
+}
+
+fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
+    let output = Command::new("git")
+        .arg("-C").arg(root).args(args)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_PAGER", "cat")
+        .env("PAGER", "cat")
+        .stdin(Stdio::null()).output()
+        .map_err(|e| format!("Falha ao executar Git: {e}"))?;
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Git recusou a operação: {}", error.chars().take(1200).collect::<String>()));
+    }
+    let text = String::from_utf8_lossy(&output.stdout).to_string();
+    Ok(text.chars().take(MAX_OUTPUT).collect())
+}
+
+pub fn inspect(workspace: &str, operation: &str, limit: usize) -> Result<Value, String> {
+    let root = canonical_repo_root(workspace)?;
+    let args = match operation {
+        "status" => vec!["status", "--short", "--branch", "--untracked-files=normal"],
+        "diff" => vec!["diff", "--no-ext-diff", "--no-color", "--stat", "--"],
+        "diff_full" => vec!["diff", "--no-ext-diff", "--no-color", "--"],
+        "diff_staged" => vec!["diff", "--cached", "--no-ext-diff", "--no-color", "--"],
+        "branches" => vec!["branch", "--list", "--no-color"],
+        "log" => {
+            let n = limit.clamp(1, 30).to_string();
+            let out = run_git(&root, &["log", "--date=iso-strict", "--pretty=format:%h%x09%ad%x09%an%x09%s", "-n", &n])?;
+            return Ok(json!({"success":true,"root":root.to_string_lossy(),"operation":"log","commits":out,"truncated":out.len() >= MAX_OUTPUT}));
+        }
+        _ => return Err("Operação Git desconhecida. Use status, diff, diff_full, diff_staged, log ou branches.".into()),
+    };
+    let out = run_git(&root, &args)?;
+    Ok(json!({"success":true,"root":root.to_string_lossy(),"operation":operation,"output":out,"truncated":out.len() >= MAX_OUTPUT}))
+}
+
+pub async fn inspect_async(workspace: String, operation: String, limit: usize) -> Result<Value, String> {
+    tokio::task::spawn_blocking(move || inspect(&workspace, &operation, limit))
+        .await.map_err(|e| format!("Falha na tarefa Git: {e}"))?
+}
+
