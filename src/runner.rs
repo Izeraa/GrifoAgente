@@ -26,6 +26,10 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::convert::Infallible;
+use std::path::{Path, PathBuf};
+use sha2::{Digest, Sha256};
+use yoagent::types::{ToolError, ToolResult};
+use async_trait::async_trait;
 use tokio::sync::mpsc;
 use tokio_stream::{wrappers::UnboundedReceiverStream, StreamExt};
 
@@ -93,7 +97,10 @@ fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
         ),
     ];
 
+    tools.push(Box::new(ReadRangeTool { root: PathBuf::from(folder) }));
+
     if write {
+        tools.push(Box::new(PatchFileTool { root: PathBuf::from(folder) }));
         tools.push(Box::new(
             WriteFileTool::new().with_allowed_paths(allowed.clone()),
         ));
@@ -101,6 +108,199 @@ fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
     }
 
     tools
+}
+
+const MAX_WORKSPACE_FILE_BYTES: u64 = 200_000;
+
+fn resolve_workspace_file(root: &Path, requested: &str) -> Result<PathBuf, ToolError> {
+    let canonical_root = root.canonicalize()
+        .map_err(|e| ToolError::Failed(format!("Pasta autorizada indisponível: {e}")))?;
+    let requested_path = Path::new(requested.trim());
+    if requested.trim().is_empty() {
+        return Err(ToolError::InvalidArgs("Informe o caminho do arquivo.".into()));
+    }
+    let candidate = if requested_path.is_absolute() {
+        requested_path.to_path_buf()
+    } else {
+        canonical_root.join(requested_path)
+    };
+    let canonical = candidate.canonicalize()
+        .map_err(|e| ToolError::NotFound(format!("Arquivo não encontrado: {e}")))?;
+    if !canonical.starts_with(&canonical_root) {
+        return Err(ToolError::InvalidArgs("Caminho fora da pasta autorizada.".into()));
+    }
+    let metadata = std::fs::metadata(&canonical)
+        .map_err(|e| ToolError::Failed(format!("Não foi possível consultar o arquivo: {e}")))?;
+    if !metadata.is_file() {
+        return Err(ToolError::InvalidArgs("O caminho não é um arquivo regular.".into()));
+    }
+    if metadata.len() > MAX_WORKSPACE_FILE_BYTES {
+        return Err(ToolError::InvalidArgs("Arquivo excede o limite de 200 KB.".into()));
+    }
+    Ok(canonical)
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn apply_unique_patch(original: &str, expected: &str, replacement: &str) -> Result<String, ToolError> {
+    if expected.is_empty() {
+        return Err(ToolError::InvalidArgs("O trecho esperado não pode ser vazio.".into()));
+    }
+    let count = original.matches(expected).count();
+    if count != 1 {
+        return Err(ToolError::Failed(format!(
+            "Patch recusado: trecho encontrado {count} vezes; era necessária exatamente 1 ocorrência."
+        )));
+    }
+    let updated = original.replacen(expected, replacement, 1);
+    if updated.len() as u64 > MAX_WORKSPACE_FILE_BYTES {
+        return Err(ToolError::InvalidArgs("O resultado ultrapassa 200 KB.".into()));
+    }
+    Ok(updated)
+}
+
+fn line_excerpt(content: &str, start: usize, end: usize) -> Result<(String, usize), ToolError> {
+    let total = content.lines().count();
+    let start = start.max(1);
+    let end = end.min(total.max(1));
+    if end < start || end - start > 500 {
+        return Err(ToolError::InvalidArgs(
+            "Intervalo inválido: informe até 501 linhas.".into(),
+        ));
+    }
+    let excerpt = content.lines().skip(start - 1).take(end - start + 1)
+        .collect::<Vec<_>>().join("\n");
+    Ok((excerpt, total))
+}
+
+struct ReadRangeTool { root: PathBuf }
+
+#[async_trait]
+impl AgentTool for ReadRangeTool {
+    fn name(&self) -> &str { "read_range" }
+    fn label(&self) -> &str { "Ler trecho de arquivo" }
+    fn description(&self) -> &str {
+        "Lê um intervalo de até 501 linhas de um arquivo textual dentro da pasta autorizada. Prefira esta ferramenta para inspecionar partes de arquivos grandes."
+    }
+    fn parameters_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "path": {"type":"string","description":"Caminho absoluto ou relativo dentro da pasta autorizada."},
+                "start": {"type":"integer","minimum":1,"description":"Primeira linha (começa em 1)."},
+                "end": {"type":"integer","minimum":1,"description":"Última linha inclusiva; no máximo 501 linhas por chamada."}
+            },
+            "required":["path","start","end"]
+        })
+    }
+    async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
+        let path = params["path"].as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Parâmetro 'path' obrigatório.".into()))?;
+        let start = params["start"].as_u64().unwrap_or(1) as usize;
+        let end = params["end"].as_u64().unwrap_or(start.saturating_add(79) as u64) as usize;
+        let file = resolve_workspace_file(&self.root, path)?;
+        let content = tokio::fs::read_to_string(&file).await
+            .map_err(|e| ToolError::Failed(format!("Arquivo não é texto UTF-8 ou não pôde ser lido: {e}")))?;
+        let (excerpt, total) = line_excerpt(&content, start, end)?;
+        let output = json!({
+            "path": file.to_string_lossy(),
+            "start": start.max(1),
+            "end": end.min(total.max(1)),
+            "total_lines": total,
+            "content": excerpt
+        });
+        Ok(ToolResult {
+            content: vec![Content::Text { text: output.to_string() }],
+            details: output,
+        })
+    }
+}
+
+struct PatchFileTool { root: PathBuf }
+
+#[async_trait]
+impl AgentTool for PatchFileTool {
+    fn name(&self) -> &str { "patch_file" }
+    fn label(&self) -> &str { "Aplicar patch seguro" }
+    fn description(&self) -> &str {
+        "Altera um trecho literal único de um arquivo existente. Exige SHA-256 atual do arquivo (obtido lendo o conteúdo), cria backup, recusa trechos ausentes/duplicados e verifica novamente a versão antes de substituir. Só funciona dentro da pasta autorizada."
+    }
+    fn parameters_schema(&self) -> Value {
+        json!({
+            "type":"object",
+            "properties":{
+                "path":{"type":"string","description":"Caminho do arquivo existente."},
+                "expected_hash":{"type":"string","description":"SHA-256 do conteúdo atual completo do arquivo."},
+                "expected":{"type":"string","description":"Trecho literal que deve aparecer exatamente uma vez."},
+                "replacement":{"type":"string","description":"Novo trecho literal."}
+            },
+            "required":["path","expected_hash","expected","replacement"]
+        })
+    }
+    async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
+        let path = params["path"].as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Parâmetro 'path' obrigatório.".into()))?;
+        let expected_hash = params["expected_hash"].as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Informe expected_hash (SHA-256 atual).".into()))?;
+        let expected = params["expected"].as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Parâmetro 'expected' obrigatório.".into()))?;
+        let replacement = params["replacement"].as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Parâmetro 'replacement' obrigatório.".into()))?;
+        if expected.len() > 100_000 || replacement.len() > 100_000 {
+            return Err(ToolError::InvalidArgs("Trechos limitados a 100 KB.".into()));
+        }
+        let file = resolve_workspace_file(&self.root, path)?;
+        let metadata = tokio::fs::metadata(&file).await
+            .map_err(|e| ToolError::Failed(format!("Falha ao consultar arquivo: {e}")))?;
+        let original = tokio::fs::read_to_string(&file).await
+            .map_err(|e| ToolError::Failed(format!("Arquivo não é texto UTF-8: {e}")))?;
+        if sha256_hex(original.as_bytes()) != expected_hash {
+            return Err(ToolError::Failed("Conflito: o arquivo mudou desde a leitura. Leia novamente antes de tentar o patch.".into()));
+        }
+        let updated = apply_unique_patch(&original, expected, replacement)?;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos()).unwrap_or(0);
+        let backup = PathBuf::from(format!("{}.bak.{}", file.to_string_lossy(), stamp));
+        tokio::fs::copy(&file, &backup).await
+            .map_err(|e| ToolError::Failed(format!("Falha ao criar backup: {e}")))?;
+        let current = tokio::fs::read(&file).await
+            .map_err(|e| ToolError::Failed(format!("Falha ao revalidar arquivo: {e}")))?;
+        if sha256_hex(&current) != expected_hash {
+            return Err(ToolError::Failed(format!(
+                "Conflito: o arquivo mudou durante a operação. O backup foi preservado em {}.",
+                backup.display()
+            )));
+        }
+        let temp = file.with_file_name(format!(
+            ".grifo-{}-{}.tmp",
+            file.file_name().and_then(|n| n.to_str()).unwrap_or("workspace"),
+            stamp
+        ));
+        tokio::fs::write(&temp, updated.as_bytes()).await
+            .map_err(|e| ToolError::Failed(format!("Falha ao preparar arquivo temporário: {e}")))?;
+        if let Err(e) = tokio::fs::set_permissions(&temp, metadata.permissions()).await {
+            let _ = tokio::fs::remove_file(&temp).await;
+            return Err(ToolError::Failed(format!("Falha ao preservar permissões: {e}")));
+        }
+        if let Err(e) = tokio::fs::rename(&temp, &file).await {
+            let _ = tokio::fs::remove_file(&temp).await;
+            return Err(ToolError::Failed(format!("Falha ao substituir arquivo: {e}")));
+        }
+        let result = json!({
+            "success":true,
+            "path":file.to_string_lossy(),
+            "backup":backup.to_string_lossy(),
+            "sha256_before":expected_hash,
+            "sha256_after":sha256_hex(updated.as_bytes()),
+            "replacements":1
+        });
+        Ok(ToolResult {
+            content: vec![Content::Text { text: result.to_string() }],
+            details: result,
+        })
+    }
 }
 
 /// Nomes dos parâmetros de uma ferramenta, tirados do JSON Schema.
@@ -135,6 +335,8 @@ fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>]) -> String {
         }
         prompt.push_str(&format!(
             "Use SEMPRE caminhos absolutos que comecem com {folder}. Você só enxerga essa pasta. \
+             Para arquivos grandes, prefira read_range. Para alterações, prefira patch_file e use o SHA-256 do conteúdo atual; se houver conflito, leia novamente. \
+             Nunca invente hashes nem declare uma alteração concluída sem o resultado da ferramenta. \
              Depois de receber o resultado de uma ferramenta, responda ao usuário normalmente, \
              em português e sem JSON."
         ));
@@ -202,7 +404,7 @@ async fn run_tool(tools: &[Box<dyn AgentTool>], name: &str, args: Value) -> (Str
 
 /// Resumo curto do argumento principal de uma ferramenta, para mostrar na tela.
 fn tool_detail(args: &Value) -> String {
-    for key in ["path", "pattern", "command"] {
+    for key in ["path", "pattern", "command", "start"] {
         if let Some(text) = args.get(key).and_then(|v| v.as_str()) {
             return text.chars().take(120).collect();
         }
