@@ -274,6 +274,11 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn init_task_db() {
+        static INIT: std::sync::Once = std::sync::Once::new();
+        INIT.call_once(|| crate::storage::task_repository::initialize().expect("task DB initializes"));
+    }
+
     struct Echo;
     #[async_trait]
     impl TaskHandler for Echo {
@@ -284,6 +289,7 @@ mod tests {
 
     #[tokio::test]
     async fn task_is_queued_and_completed() {
+        init_task_db();
         let scheduler = TaskScheduler::new(ResourceBudget {
             io_workers: 1, cpu_workers: 1, network_workers: 1, queue_capacity: 4,
         });
@@ -303,6 +309,11 @@ mod tests {
         }
         let task = completed.expect("worker should finish the task");
         assert_eq!(task.result, Some(json!({"ok":true})));
+        let persisted = tokio::task::spawn_blocking(move || {
+            crate::storage::task_repository::get_task(task.id)
+        }).await.unwrap().unwrap().expect("task should survive in SQLite");
+        assert_eq!(persisted.status, TaskStatus::Succeeded);
+        assert_eq!(persisted.result, Some(json!({"ok":true})));
     }
 
     struct BarrierHandler(Arc<tokio::sync::Barrier>);
@@ -317,6 +328,7 @@ mod tests {
 
     #[tokio::test]
     async fn independent_resource_classes_run_in_parallel() {
+        init_task_db();
         let scheduler = TaskScheduler::new(ResourceBudget {
             io_workers: 1, cpu_workers: 1, network_workers: 1, queue_capacity: 4,
         });
