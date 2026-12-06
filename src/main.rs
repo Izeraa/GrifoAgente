@@ -9,6 +9,7 @@ mod llm;
 mod server;
 mod tree;
 mod providers;
+mod provider_catalog;
 
 use config::AgentConfig;
 use server::{create_router, SharedConfig};

@@ -206,6 +206,7 @@ pub fn create_router(config: SharedConfig) -> Router {
     .route("/api/config", post(save_config).get(get_config))
     .route("/api/providers", get(list_providers).post(save_provider))
     .route("/api/providers/{id}", axum::routing::delete(delete_provider))
+    .merge(crate::provider_catalog::routes())
     .route("/api/test", post(test_connection))
     .route("/api/chat", post(crate::runner::chat))
     .route("/api/history", get(get_history).post(save_history))
