@@ -53,6 +53,9 @@ async fn main() {
     if let Err(error) = database::initialize() {
         eprintln!("Erro ao inicializar banco SQLite: {error}");
     }
+    if let Err(error) = storage::task_repository::initialize() {
+        eprintln!("Erro ao inicializar banco de tarefas: {error}");
+    }
 
     let state: SharedConfig = Arc::new(RwLock::new(saved_config));
     let budget = ResourceBudget::low_memory();
@@ -63,6 +66,12 @@ async fn main() {
         modules::workspace::inventory::handler(state.clone()),
     ) {
         eprintln!("Não foi possível registrar inventário: {error}");
+    }
+
+    match scheduler.restore().await {
+        Ok(count) if count > 0 => println!("{} tarefa(s) restaurada(s) da sessão anterior.", count),
+        Ok(_) => {}
+        Err(error) => eprintln!("Não foi possível restaurar tarefas: {error}"),
     }
 
     println!(
