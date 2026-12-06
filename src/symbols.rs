@@ -161,3 +161,34 @@ pub fn impact(workspace:&str,path:&str)->Result<Value,String>{
 }
 pub async fn index_async(workspace:String)->Result<Value,String>{tokio::task::spawn_blocking(move||index(&workspace)).await.map_err(|e|e.to_string())?}
 pub async fn impact_async(workspace:String,path:String)->Result<Value,String>{tokio::task::spawn_blocking(move||impact(&workspace,&path)).await.map_err(|e|e.to_string())?}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_function_spans_and_call_references() {
+        let source = r#"
+            // fn fake() { ignored(); }
+            fn target() { }
+            fn caller() {
+                target();
+                let _s = "not_a_call()";
+            }
+        "#;
+        let (symbols, calls) = parse_symbols(source);
+        assert!(symbols.iter().any(|s| s.name == "target" && s.kind == "function"));
+        assert!(symbols.iter().any(|s| s.name == "caller" && s.kind == "function"));
+        assert!(calls.iter().any(|(name, _)| name == "target"));
+        assert!(!calls.iter().any(|(name, _)| name == "fake" || name == "ignored" || name == "not_a_call"));
+    }
+
+    #[test]
+    fn extracts_non_function_declarations() {
+        let (symbols, _) = parse_symbols("struct Bird {} enum State { Ready } trait Fly {} type Id = u64; const LIMIT: usize = 3;");
+        for expected in ["Bird", "State", "Fly", "Id", "LIMIT"] {
+            assert!(symbols.iter().any(|s| s.name == expected), "missing {expected}");
+        }
+    }
+}
