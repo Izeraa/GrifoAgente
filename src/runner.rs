@@ -100,6 +100,8 @@ fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
 
     tools.push(Box::new(ReadRangeTool { root: PathBuf::from(folder) }));
     tools.push(Box::new(GitInspectTool { root: PathBuf::from(folder) }));
+    tools.push(Box::new(GitSyncTool { root: PathBuf::from(folder) }));
+    tools.push(Box::new(GitHistorySearchTool { root: PathBuf::from(folder) }));
 
     if write {
         tools.push(Box::new(PatchFileTool { root: PathBuf::from(folder) }));
@@ -307,6 +309,59 @@ impl AgentTool for PatchFileTool {
 }
 
 
+struct GitSyncTool { root: PathBuf }
+
+#[async_trait]
+impl AgentTool for GitSyncTool {
+    fn name(&self) -> &str { "git_sync_history" }
+    fn label(&self) -> &str { "Sincronizar memória Git" }
+    fn description(&self) -> &str {
+        "Importa até 100 commits recentes do repositório autorizado para o SQLite do Grifo, relacionando cada commit aos arquivos alterados. Atualiza somente a memória/indexação do Grifo; não modifica arquivos, branches ou commits Git."
+    }
+    fn parameters_schema(&self) -> Value {
+        json!({
+            "type":"object",
+            "properties":{"limit":{"type":"integer","minimum":1,"maximum":100}},
+            "required":[]
+        })
+    }
+    async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
+        let limit = params["limit"].as_u64().unwrap_or(30).clamp(1, 100) as usize;
+        let result = git::sync_history_async(self.root.to_string_lossy().to_string(), limit)
+            .await.map_err(ToolError::Failed)?;
+        Ok(ToolResult { content: vec![Content::Text { text: result.to_string() }], details: result })
+    }
+}
+
+struct GitHistorySearchTool { root: PathBuf }
+
+#[async_trait]
+impl AgentTool for GitHistorySearchTool {
+    fn name(&self) -> &str { "git_history_search" }
+    fn label(&self) -> &str { "Pesquisar memória Git" }
+    fn description(&self) -> &str {
+        "Pesquisa no SQLite commits já sincronizados por assunto, autor ou caminho de arquivo. Use query vazia para listar commits recentes. Se a memória estiver vazia ou desatualizada, execute git_sync_history primeiro."
+    }
+    fn parameters_schema(&self) -> Value {
+        json!({
+            "type":"object",
+            "properties":{
+                "query":{"type":"string","description":"Termo para pesquisar em assunto, autor ou caminho; vazio lista recentes."},
+                "limit":{"type":"integer","minimum":1,"maximum":100}
+            },
+            "required":["query"]
+        })
+    }
+    async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
+        let query = params["query"].as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Informe query.".into()))?;
+        let limit = params["limit"].as_u64().unwrap_or(20).clamp(1, 100) as usize;
+        let result = git::search_history_async(self.root.to_string_lossy().to_string(), query.to_string(), limit)
+            .await.map_err(ToolError::Failed)?;
+        Ok(ToolResult { content: vec![Content::Text { text: result.to_string() }], details: result })
+    }
+}
+
 struct GitInspectTool { root: PathBuf }
 
 #[async_trait]
@@ -371,7 +426,7 @@ fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>]) -> String {
         }
         prompt.push_str(&format!(
             "Use SEMPRE caminhos absolutos que comecem com {folder}. Você só enxerga essa pasta. \
-             Para consultar versionamento, use git_inspect (status, diff, diff_full, diff_staged, log, branches); é somente leitura e só funciona se a pasta autorizada for exatamente a raiz Git. Nunca tente comandos Git por outros meios. \
+             Para consultar versionamento, use git_inspect (status, diff, diff_full, diff_staged, log, branches). Para indexar o histórico e ligar commits a arquivos no SQLite, use git_sync_history; para recuperar alterações antigas por assunto, autor ou arquivo, use git_history_search. Essas operações não alteram o repositório. A pasta autorizada precisa ser exatamente a raiz Git. Nunca tente comandos Git por outros meios. \
              Para obter o hash correto, use read_range: ele retorna o SHA-256 do arquivo inteiro mesmo quando entrega só um trecho. Para alterações, prefira patch_file e copie esse hash; nunca calcule ou invente o hash. Se houver conflito, leia novamente. \
              Nunca invente hashes nem declare uma alteração concluída sem o resultado da ferramenta. \
              Depois de receber o resultado de uma ferramenta, responda ao usuário normalmente, \
