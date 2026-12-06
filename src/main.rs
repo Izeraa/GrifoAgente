@@ -8,6 +8,7 @@ mod runner;
 mod llm;
 mod server;
 mod tree;
+mod providers;
 
 use config::AgentConfig;
 use server::{create_router, SharedConfig};
