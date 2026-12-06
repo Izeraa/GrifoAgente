@@ -111,3 +111,15 @@ Limitações: somente Rust; parser lexical conservador, não resolve namespaces,
 | GET /api/symbols/changed | Sim | Aguardando CI | Endpoint de consulta por caminho. |
 
 Escopo deliberado: somente o último commit, somente linhas novas/modificadas e somente símbolos presentes no índice atual. Execute symbol_index após atualizar o projeto para o HEAD. Remoções puras e símbolos excluídos não aparecem; a resolução de chamadores permanece aproximada por nome. CI e testes de integração pendentes.
+
+
+## Orquestração multi-provedor — fundação inicial
+
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| src/providers.rs | Sim | Aguardando CI | Tipos de provedor, nível de acesso, saúde, capacidades, requisitos e política de roteamento. |
+| rank_candidates | Sim | Testes unitários adicionados; CI pendente | Ordenação determinística, gratuita-primeiro, exclusão de pagos por padrão, capacidades desconhecidas e indisponibilidade. |
+| Integração com runner e persistência | Não | — | Próxima fase; o runner ainda usa uma única configuração ativa. |
+| Cadastro simultâneo, painel, cotas e fallback | Não | — | Planejado em docs/PROVIDER-ORCHESTRATION.md. |
+
+Esta entrega é somente a fundação de domínio. Não afirma que o Grifo já alterna provedores, consulta cotas ou seleciona modelos em conversas. A configuração legada permanece intacta nesta etapa.
