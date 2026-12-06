@@ -28,9 +28,15 @@ A execução #43 do GitHub Actions concluiu com sucesso em 06/12/2026: `cargo fm
 | Mascarados / Professores / Orquestrador | **Não** | — | Planejados |
 | Grifo Bridge (VS Code/VSCodium), MCP | **Não** | — | Planejados |
 | Autenticação das rotas | **Não** | — | Só `127.0.0.1` |
-| Registro de origem/data na Árvore | **Não** | — | Planejado |\n| Alternância Árvore/Grafo e layout por conexões | Sim | NÃO EXECUTADO | Layout visual temporário; não cria banco nem altera a hierarquia salva |\n| Destaque de relações de entrada/saída | Sim | NÃO EXECUTADO | Realça nós e setas ligados ao item selecionado |
+| Registro de origem/data na Árvore | **Não** | — | Planejado |
+| Alternância Árvore/Grafo e layout por conexões | Sim | NÃO EXECUTADO | Layout visual temporário; não cria banco nem altera a hierarquia salva |
+| Destaque de relações de entrada/saída | Sim | NÃO EXECUTADO | Realça nós e setas ligados ao item selecionado |
 
-## Alterações recentes\n\nA interface da Árvore agora possui uma visão de grafo, com organização temporária dos nós pelas conexões existentes, alternância de volta para a disposição anterior e realce das relações de entrada e saída. A relação simétrica `coexists` é considerada nos dois sentidos. O layout do grafo não é gravado como nova hierarquia nem cria outro banco.\n\n## Verificações realizadas
+## Alterações recentes
+
+A interface da Árvore agora possui uma visão de grafo, com organização temporária dos nós pelas conexões existentes, alternância de volta para a disposição anterior e realce das relações de entrada e saída. A relação simétrica `coexists` é considerada nos dois sentidos. O layout do grafo não é gravado como nova hierarquia nem cria outro banco.
+
+## Verificações realizadas
 
 `node --check` em todos os `.js`; navegador automatizado (Playwright) nas telas de Árvore, painel do item, importação `.txt`, `SendSqlite` e configurações; conferência estática de chaves/parênteses nos `.rs`; busca de segredos e de referências ao `_antigos` no frontend.
 
@@ -42,7 +48,8 @@ A execução #43 do GitHub Actions concluiu com sucesso em 06/12/2026: `cargo fm
 | `GET /api/fs/read-range` | Sim | NÃO EXECUTADO | Lê intervalo de linhas; limite de 200 KB e até 501 linhas por chamada. |
 | `POST /api/fs/patch` | Sim | NÃO EXECUTADO | Exige `write: true`, SHA-256 atual e correspondência literal única; cria backup, revalida hash e preserva permissões. |
 | Busca semântica de símbolos e indexação incremental | Não | — | Roadmap. |
-| Ferramenta `read_range` no runner | Sim | NÃO EXECUTADO | Disponível quando as ferramentas de leitura estão ativadas; limita leitura a 501 linhas e 200 KB; também devolve o SHA-256 do arquivo inteiro para o patch concorrente. |\n| Ferramenta `patch_file` no runner | Sim | NÃO EXECUTADO | Disponível quando escrita está ativada; exige SHA-256 fornecido por `read_range`, trecho literal único, backup e revalidação antes de substituir. |
+| Ferramenta `read_range` no runner | Sim | NÃO EXECUTADO | Disponível quando as ferramentas de leitura estão ativadas; limita leitura a 501 linhas e 200 KB; também devolve o SHA-256 do arquivo inteiro para o patch concorrente. |
+| Ferramenta `patch_file` no runner | Sim | NÃO EXECUTADO | Disponível quando escrita está ativada; exige SHA-256 fornecido por `read_range`, trecho literal único, backup e revalidação antes de substituir. |
 | Catálogo central multi-banco e contratos entre módulos | Não | — | Decisão arquitetural documentada; implementação futura. |
 
 **Importante:** `read_range` e `patch_file` foram adicionadas ao conjunto de ferramentas que o runner apresenta e executa pelo mecanismo de ferramentas existente. A rota HTTP de patch também exige SHA-256. Foram adicionados testes unitários para substituição única, recusa de trechos ausentes/ambíguos, intervalo de linhas e hash. Foi criado GitHub Actions em `.github/workflows/rust.yml` para executar `cargo fmt --all -- --check`, `cargo check --locked` e `cargo test --locked`. A criação do workflow não prova que ele passou: aguarde a execução e confira o resultado. Ainda não houve teste HTTP real nem integração com Llamafile/Ollama.
