@@ -111,3 +111,29 @@ Limitações: somente Rust; parser lexical conservador, não resolve namespaces,
 | GET /api/symbols/changed | Sim | Aguardando CI | Endpoint de consulta por caminho. |
 
 Escopo deliberado: somente o último commit, somente linhas novas/modificadas e somente símbolos presentes no índice atual. Execute symbol_index após atualizar o projeto para o HEAD. Remoções puras e símbolos excluídos não aparecem; a resolução de chamadores permanece aproximada por nome. CI e testes de integração pendentes.
+
+
+## Orquestração multi-provedor — fundação inicial
+
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| src/providers.rs | Sim | Aguardando CI | Tipos de provedor, nível de acesso, saúde, capacidades, requisitos e política de roteamento. |
+| rank_candidates | Sim | Testes unitários adicionados; CI pendente | Ordenação determinística, gratuita-primeiro, exclusão de pagos por padrão, capacidades desconhecidas e indisponibilidade. |
+| Integração com runner e persistência | Não | — | Próxima fase; o runner ainda usa uma única configuração ativa. |
+| Cadastro simultâneo, painel, cotas e fallback | Não | — | Planejado em docs/PROVIDER-ORCHESTRATION.md. |
+
+Esta entrega é somente a fundação de domínio. Não afirma que o Grifo já alterna provedores, consulta cotas ou seleciona modelos em conversas. A configuração legada permanece intacta nesta etapa.
+
+
+## Cadastro multi-provedor — primeira etapa
+
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| Tabela provider_connections | Sim | Aguardando CI | Armazena metadados não secretos no SQLite existente. |
+| GET /api/providers | Sim | Aguardando CI | Lista conexões e apenas informa api_key_set. |
+| POST /api/providers | Sim | Aguardando CI | Cria/atualiza conexão; chave vazia mantém segredo anterior. |
+| DELETE /api/providers/{id} | Sim | Aguardando CI | Remove conexão e segredo associado. |
+| grifo-secrets.json | Sim | Aguardando CI | Segredos fora do SQLite, arquivo ignorado pelo Git e modo 0600 em Unix. |
+| Runner e catálogo de modelos | Não | — | Próxima fase; conexões ainda não são usadas para executar chat. |
+
+Limitações: ainda não há UI para gerenciar as conexões, descoberta automática de modelos, verificação real de plano/cota, armazenamento via keyring do sistema, auditoria de alterações nem transação única entre SQLite e arquivo de segredos. O campo access_tier é configurado pelo usuário e não comprova gratuidade.

@@ -96,3 +96,10 @@ symbols::changed_symbols executa git diff --unified=0 HEAD^ HEAD -- <arquivo> se
 ## Memória histórica Git/SQLite
 
 A sincronização `git_sync_history` (ou `POST /api/git/sync`) lê até 100 commits recentes e seus caminhos alterados. `database.rs` mantém três tabelas relacionadas: `git_repositories` (identidade local por SHA-256 do caminho canônico, branch, HEAD e última sincronização), `git_commits` (hash, autor, data e assunto) e `git_commit_files` (relação commit ↔ caminho). O conteúdo dos arquivos não é copiado para o banco; permanece no Git/workspace. A pesquisa `git_history_search` (ou `GET /api/git/history?q=...`) localiza commits por assunto, autor ou caminho. A sincronização usa upsert para evitar duplicações e não altera o repositório. A busca consulta somente commits já indexados.
+
+
+## Orquestração multi-provedor
+
+A evolução separa registro de conexões, catálogo de modelos, adaptadores de protocolo, roteador de tarefas, sessão de execução, métricas/saúde e armazenamento de segredos. O modelo selecionado não é dono da memória nem do estado da tarefa. A política escolhida é gratuita-primeiro, com serviços pagos apenas quando habilitados explicitamente. Capacidades e custos desconhecidos permanecem desconhecidos.
+
+O módulo providers.rs introduz os tipos de domínio e a função pura rank_candidates. Ele filtra candidatos desabilitados, indisponíveis, fora da política de custo ou incapazes de satisfazer requisitos declarados; depois ordena por nível de acesso, saúde, prioridade, latência e identificadores estáveis. Não realiza I/O, não consulta provedores, não armazena chaves e ainda não está integrado ao runner. O plano completo está em docs/PROVIDER-ORCHESTRATION.md.

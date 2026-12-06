@@ -76,3 +76,30 @@ Não construir uma estrutura grande de agentes antes de estabilizar o núcleo, o
 - Compatibilidade com modelos locais e remotos.
 - Migração segura e preservação do conhecimento útil.
 - Nenhuma alegação de validação sem evidência.
+
+
+## Prioridade 6 — Orquestração multi-provedor
+
+A arquitetura completa está em docs/PROVIDER-ORCHESTRATION.md.
+
+- [x] Definir contratos internos para tipo de provedor, nível de acesso, capacidades, saúde, requisitos de tarefa e política de roteamento.
+- [x] Implementar ranking determinístico inicial com política gratuita-primeiro e testes unitários.
+- [ ] Persistir múltiplas conexões e modelos sem quebrar grifo-config.json legado.
+- [ ] Implementar adaptadores e testes HTTP simulados para APIs próprias, agregadores e backends locais.
+- [ ] Criar catálogo de modelos com capacidades verificadas e origem dos dados.
+- [ ] Integrar roteador ao runner e às análises de llm.rs, preservando a sessão e o contexto.
+- [ ] Implementar fallback classificado, sem repetir operações com efeitos colaterais.
+- [ ] Registrar saúde, latência, uso, cotas e custos conhecidos.
+- [ ] Criar painel de conexões, modelos e política de seleção.
+
+Política do projeto: gratuitos primeiro; pagos somente quando habilitados explicitamente. Custo e capacidade desconhecidos não podem ser tratados como gratuitos ou suportados.
+
+
+## Prioridade 6 — Orquestração multi-provedor (continuação)
+
+- [x] Persistir conexões múltiplas no SQLite sem substituir a configuração legada.
+- [x] Isolar credenciais em arquivo local protegido e ignorado pelo Git.
+- [x] Expor API CRUD de conexões sem devolver chaves ao navegador.
+- [ ] Implementar descoberta de modelos e capacidades por conexão.
+- [ ] Integrar painel visual para gerenciar conexões.
+- [ ] Conectar adaptadores ao runner e habilitar roteamento/fallback seguro.

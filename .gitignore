@@ -4,6 +4,8 @@
 # Dados locais (nunca publicar)
 /grifo.sqlite3*
 /grifo-config.json
+/grifo-secrets.json
+/grifo-secrets.json.tmp
 /grifo.log
 /.grifo.pid
 .env
