@@ -378,4 +378,94 @@ $('#tgen').onclick=()=>{$('#ttxt').value=toTxt();countTxt()};
 $('#tfile').onclick=()=>$('#tpick').click();
 $('#tpick').onchange=async e=>{const f=e.target.files[0];if(f){$('#ttxt').value=await f.text();countTxt()}e.target.value=''};
 $('#tdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('#ttxt').value||toTxt()],{type:'text/plain'}));a.download=page.name+'.txt';a.click()};
+
+// ---------- Visão de grafo: mesmos nós e setas, sem outro banco ---------- 
+let displayMode='tree', graphSnapshot=null, relationFocus=null;
+function graphLayout(){
+  const ids=new Set(page.nodes.map(n=>n.id)),adj=new Map(),incoming=new Map();
+  for(const id of ids){adj.set(id,[]);incoming.set(id,0)}
+  for(const e of page.edges){if(!ids.has(e.from)||!ids.has(e.to))continue;
+    adj.get(e.from).push(e.to);adj.get(e.to).push(e.from);
+    if(e.type!=='coexists')incoming.set(e.to,(incoming.get(e.to)||0)+1);
+  }
+  const seen=new Set(),levels=new Map();let component=0;
+  const roots=page.nodes.slice().sort((a,b)=>(incoming.get(a.id)||0)-(incoming.get(b.id)||0)||a.id-b.id);
+  for(const root of roots){if(seen.has(root.id))continue;
+    const queue=[root.id];seen.add(root.id);levels.set(root.id,0);
+    while(queue.length){const id=queue.shift(),depth=levels.get(id);
+      for(const next of adj.get(id)||[])if(!seen.has(next)){seen.add(next);levels.set(next,depth+1);queue.push(next)}
+    }
+    component++;
+  }
+  const groups=new Map();
+  for(const n of page.nodes){const d=levels.get(n.id)||0;if(!groups.has(d))groups.set(d,[]);groups.get(d).push(n)}
+  const depths=[...groups.keys()].sort((a,b)=>a-b);
+  depths.forEach(d=>groups.get(d).sort((a,b)=>a.id-b.id).forEach((n,i)=>{
+    n.x=100+d*330;n.y=80+i*190;
+  }));
+  page.nodes.forEach(place);edges();
+  status('Grafo organizado por conexões ✓');
+}
+function setDisplayMode(next){
+  if(next===displayMode)return;
+  if(next==='graph'){
+    graphSnapshot=new Map(page.nodes.map(n=>[n.id,{x:n.x,y:n.y}]));
+    displayMode='graph';document.body.classList.add('graph-mode');
+    graphLayout();$('#graphMode').textContent='Voltar à árvore';
+  }else{
+    if(graphSnapshot)page.nodes.forEach(n=>{const p=graphSnapshot.get(n.id);if(p){n.x=p.x;n.y=p.y;place(n)}});
+    graphSnapshot=null;displayMode='tree';document.body.classList.remove('graph-mode');
+    edges();$('#graphMode').textContent='Ver grafo';status('Visualização em árvore ✓');
+  }
+  fitView();sv();
+}
+function fitView(){
+  if(!page.nodes.length)return;
+  const minX=Math.min(...page.nodes.map(n=>n.x)),minY=Math.min(...page.nodes.map(n=>n.y));
+  const maxX=Math.max(...page.nodes.map(n=>n.x+n.w)),maxY=Math.max(...page.nodes.map(n=>n.y+n.h));
+  const r=cv.getBoundingClientRect(),z=Math.min(1.25,Math.max(.2,Math.min((r.width-80)/(maxX-minX+120),(r.height-80)/(maxY-minY+120))));
+  page.view.z=z;page.view.x=(r.width-(maxX-minX)*z)/2-minX*z;
+  page.view.y=(r.height-(maxY-minY)*z)/2-minY*z;view();
+}
+function focusRelations(direction){
+  if(!sel||sel.k!=='n')return status('Selecione um item primeiro.');
+  const id=sel.id,related=new Set(),edgeIds=new Set();
+  for(const e of page.edges){
+    const match=direction==='in'?e.to==id:e.from==id;
+    const mutual=e.type==='coexists'&&(e.from==id||e.to==id);
+    if(match||mutual){edgeIds.add(String(e.id));related.add(match?e.from:e.to);if(mutual)related.add(e.from==id?e.to:e.from)}
+  }
+  relationFocus={node:id,nodes:related,edges:edgeIds};
+  document.body.classList.toggle('focus-in',direction==='in');
+  document.body.classList.toggle('focus-out',direction==='out');
+  edges();
+  status((direction==='in'?'Entradas':'Saídas')+': '+related.size+' conexão(ões).');
+}
+function clearRelationFocus(){
+  relationFocus=null;document.body.classList.remove('focus-in','focus-out');edges();
+}
+$('#graphMode').onclick=()=>setDisplayMode(displayMode==='tree'?'graph':'tree');
+$('#incoming').onclick=()=>focusRelations('in');
+$('#outgoing').onclick=()=>focusRelations('out');
+$('#clearRelations').onclick=clearRelationFocus;
+const originalEdges=edges;
+edges=function(){
+  originalEdges();
+  if(!relationFocus)return;
+  document.querySelectorAll('#G .ed.e').forEach(p=>{
+    const active=relationFocus.edges.has(p.dataset.id);
+    p.classList.toggle('rel-active',active);p.classList.toggle('rel-muted',!active);
+  });
+  for(const id in els){
+    const active=+id===relationFocus.node||relationFocus.nodes.has(+id);
+    els[id].classList.toggle('rel-active',active);els[id].classList.toggle('rel-muted',!active);
+  }
+};
+const originalMark=mark;
+mark=function(){
+  originalMark();
+  const enabled=!!(sel&&sel.k==='n');
+  $('#incoming').disabled=$('#outgoing').disabled=!enabled;
+  $('#clearRelations').disabled=!relationFocus;
+};
 boot();
