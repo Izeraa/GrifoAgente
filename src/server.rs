@@ -229,6 +229,80 @@ async fn delete_provider(Path(id): Path<i64>) -> Response {
 
 
 
+
+#[derive(Debug, Deserialize)]
+struct CreateProjectBody { name: String, #[serde(default)] path: String }
+
+#[derive(Debug, Deserialize)]
+struct ProjectDirectoryQuery { directory: Option<String> }
+#[derive(Debug, Deserialize)]
+struct ProjectFileQuery { path: String }
+
+async fn projects_list() -> Response {
+    match tokio::task::spawn_blocking(crate::modules::workspace::projects::list).await {
+        Ok(Ok(value)) => (StatusCode::OK, Json(value)).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::INTERNAL_SERVER_ERROR,error).into_response(),
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao consultar projetos.").into_response(),
+    }
+}
+
+async fn projects_create(State(state): State<SharedConfig>, Json(body): Json<CreateProjectBody>) -> Response {
+    let config = match state.read().await.clone() {
+        Some(config) => config,
+        None => return error_response(StatusCode::BAD_REQUEST,"Salve as configurações primeiro.").into_response(),
+    };
+    let name=body.name.trim().to_string();
+    let relative=body.path.trim().to_string();
+    let workspace=config.agent_folder;
+    match tokio::task::spawn_blocking(move || crate::modules::workspace::projects::create_under_workspace(&name,&relative,&workspace)).await {
+        Ok(Ok(value)) => (StatusCode::CREATED,Json(value)).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST,error).into_response(),
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao criar projeto.").into_response(),
+    }
+}
+
+async fn projects_get(Path(id): Path<i64>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::modules::workspace::projects::get(id)).await {
+        Ok(Ok(value)) => (StatusCode::OK,Json(value)).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::NOT_FOUND,error).into_response(),
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao consultar projeto.").into_response(),
+    }
+}
+
+async fn projects_refresh(Path(id): Path<i64>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::modules::workspace::projects::refresh(id)).await {
+        Ok(Ok(value)) => (StatusCode::OK,Json(value)).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST,error).into_response(),
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao atualizar projeto.").into_response(),
+    }
+}
+
+async fn projects_files(Path(id): Path<i64>, Query(query): Query<ProjectDirectoryQuery>) -> Response {
+    let directory=query.directory.unwrap_or_default();
+    match tokio::task::spawn_blocking(move || crate::modules::workspace::projects::files(id,&directory)).await {
+        Ok(Ok(value)) => (StatusCode::OK,Json(value)).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST,error).into_response(),
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao listar arquivos.").into_response(),
+    }
+}
+
+async fn projects_file(Path(id): Path<i64>, Query(query): Query<ProjectFileQuery>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::modules::workspace::projects::read_file(id,&query.path)).await {
+        Ok(Ok(value)) => (StatusCode::OK,Json(value)).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST,error).into_response(),
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao ler arquivo.").into_response(),
+    }
+}
+
+async fn projects_symbols(Path(id): Path<i64>, Query(query): Query<ProjectFileQuery>) -> Response {
+    let path=if query.path.trim().is_empty(){None}else{Some(query.path)};
+    match tokio::task::spawn_blocking(move || crate::modules::workspace::projects::read_symbols(id,path.as_deref())).await {
+        Ok(Ok(value)) => (StatusCode::OK,Json(value)).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST,error).into_response(),
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao consultar símbolos.").into_response(),
+    }
+}
+
 pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler::TaskScheduler>) -> Router {
     // Prefere ./web (a pasta do projeto onde o servidor roda); se não existir,
     // usa o caminho fixado na compilação.
@@ -257,6 +331,12 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
     .route("/api/fs/write", post(fs_write))
     .route("/api/fs/read-range", get(fs_read_range))
     .route("/api/fs/patch", post(fs_patch))
+    .route("/api/projects", get(projects_list).post(projects_create))
+    .route("/api/projects/{id}", get(projects_get))
+    .route("/api/projects/{id}/refresh", post(projects_refresh))
+    .route("/api/projects/{id}/files", get(projects_files))
+    .route("/api/projects/{id}/file", get(projects_file))
+    .route("/api/projects/{id}/symbols", get(projects_symbols))
     .route("/api/git/{operation}", get(git_inspect))
     .route("/api/git/sync", post(git_sync))
     .route("/api/git/history", get(git_history))
