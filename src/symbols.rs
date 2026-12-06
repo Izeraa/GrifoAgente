@@ -3,7 +3,7 @@
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}};
+use std::{collections::HashSet, fs, path::{Path, PathBuf}};
 
 const DB: &str = "grifo.sqlite3";
 const MAX_FILES: usize = 3000;
