@@ -59,3 +59,15 @@ A integração não executa `add`, `commit`, `reset`, `clean`, `pull`, `push` ou
 
 
 **Validação CI — execução #23:** `cargo fmt --all` + `cargo fmt --all -- --check`, `cargo check` e `cargo test` concluíram com sucesso. A checagem revelou a dependência transitiva `const-oid`, adicionada ao `Cargo.lock`. O workflow foi então endurecido para `cargo check --locked` e `cargo test --locked`; a nova execução ainda precisa confirmar essa validação reproduzível.
+
+
+## Memória histórica Git/SQLite — 06/12/2026
+
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| Tabelas `git_repositories`, `git_commits`, `git_commit_files` | Sim | NÃO EXECUTADO | Metadados e relações; sem cópia dos conteúdos dos arquivos. |
+| `git_sync_history` / `POST /api/git/sync` | Sim | NÃO EXECUTADO | Indexa até 100 commits recentes com upsert no SQLite. |
+| `git_history_search` / `GET /api/git/history` | Sim | NÃO EXECUTADO | Pesquisa assunto, autor e caminho dos arquivos indexados. |
+| Relação commit ↔ arquivos | Sim | NÃO EXECUTADO | Arquivos são lidos do Git com `diff-tree`; nomes são separados por NUL. |
+
+A sincronização não modifica arquivos, branches ou commits. A busca consulta apenas o histórico já indexado; sincronize novamente após novos commits. A identidade do repositório é derivada do caminho canônico local, portanto mover o projeto cria uma identidade de índice separada. Ainda faltam testes de integração Git/SQLite e HTTP.
