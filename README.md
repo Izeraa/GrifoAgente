@@ -2,7 +2,7 @@
 
 > Um agente local em Rust: interface web, modelo de IA de sua escolha, ferramentas restritas a uma pasta autorizada e memória em SQLite.
 
-**Versão em evolução de 06/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). **O Rust desta versão ainda não foi compilado por quem a montou: rode `cargo check` antes de qualquer coisa.**
+**Versão em evolução de 06/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). O CI do GitHub Actions executa `cargo fmt --all -- --check`, `cargo check --locked` e `cargo test --locked`. Confira o resultado da execução correspondente ao commit que você está usando; CI verde não substitui testes de integração e validação real.
 
 > **Inteligência não é fazer mais. É fazer melhor.**
 >
