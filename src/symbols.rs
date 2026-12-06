@@ -162,6 +162,63 @@ pub fn impact(workspace:&str,path:&str)->Result<Value,String>{
     }
     Ok(json!({"success":true,"path":rel,"symbols":symbols,"external_callers":callers,"caller_count":callers.len(),"note":"Índice precisa ser atualizado após alterações no código. Referências por nome podem ser ambíguas; confirme os locais antes de editar."}))
 }
+
+/// Relaciona as linhas novas do diff do HEAD com os símbolos do índice atual.
+/// Restrito ao HEAD para não comparar linhas históricas com posições atuais.
+pub fn changed_symbols(workspace:&str,path:&str)->Result<Value,String>{
+    use std::process::{Command,Stdio};
+    use std::io::Read;
+    let root=PathBuf::from(workspace).canonicalize().map_err(|e|e.to_string())?;
+    let abs=if Path::new(path).is_absolute(){PathBuf::from(path)}else{root.join(path)};
+    let abs=abs.canonicalize().map_err(|e|format!("Arquivo não encontrado: {e}"))?;
+    if !abs.starts_with(&root)||abs.extension().and_then(|x|x.to_str())!=Some("rs"){return Err("Informe um arquivo .rs dentro da pasta autorizada.".into());}
+    let rel=abs.strip_prefix(&root).unwrap().to_string_lossy().to_string();
+    let mut cmd=Command::new("git");
+    for key in ["GIT_DIR","GIT_WORK_TREE","GIT_INDEX_FILE","GIT_COMMON_DIR","GIT_OBJECT_DIRECTORY","GIT_ALTERNATE_OBJECT_DIRECTORIES","GIT_CONFIG","GIT_CONFIG_PARAMETERS","GIT_PREFIX"]{cmd.env_remove(key);}
+    let head=cmd.arg("-C").arg(&root).args(["rev-parse","HEAD"]).env("GIT_TERMINAL_PROMPT","0").stdin(Stdio::null()).output().map_err(|e|e.to_string())?;
+    if !head.status.success(){return Err("Pasta autorizada não é um repositório Git válido.".into());}
+    let head=String::from_utf8_lossy(&head.stdout).trim().to_string();
+    let mut cmd=Command::new("git");
+    for key in ["GIT_DIR","GIT_WORK_TREE","GIT_INDEX_FILE","GIT_COMMON_DIR","GIT_OBJECT_DIRECTORY","GIT_ALTERNATE_OBJECT_DIRECTORIES","GIT_CONFIG","GIT_CONFIG_PARAMETERS","GIT_PREFIX"]{cmd.env_remove(key);}
+    cmd.arg("-C").arg(&root).args(["diff","--no-ext-diff","--no-color","--unified=0","HEAD^","HEAD","--"]).arg(&rel)
+        .env("GIT_TERMINAL_PROMPT","0").env("GIT_PAGER","cat").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child=cmd.spawn().map_err(|e|e.to_string())?;
+    let mut out=Vec::new(); child.stdout.take().ok_or("Git stdout indisponível")?.take(1_000_001).read_to_end(&mut out).map_err(|e|e.to_string())?;
+    let status=child.wait().map_err(|e|e.to_string())?;
+    if !status.success(){return Err("Não foi possível obter diff do HEAD (o repositório pode ter apenas um commit).".into());}
+    if out.len()>1_000_000{return Err("Diff excede o limite de 1 MB.".into());}
+    let diff=String::from_utf8_lossy(&out);
+    let mut ranges:Vec<(usize,usize)>=Vec::new();
+    for line in diff.lines(){
+        if !line.starts_with("@@ "){continue;}
+        if let Some(pos)=line.find(" +"){
+            let rest=&line[pos+2..];
+            if let Some(end)=rest.find(" @@"){
+                let spec=&rest[..end];
+                let mut p=spec.split(',');
+                if let Ok(start)=p.next().unwrap_or("").parse::<usize>(){
+                    let count=p.next().and_then(|v|v.parse::<usize>().ok()).unwrap_or(1);
+                    if count>0 {ranges.push((start,start.saturating_add(count.saturating_sub(1))));}
+                }
+            }
+        }
+    }
+    let db=Connection::open(DB).map_err(|e|e.to_string())?;
+    let id=repo_id(&root);
+    let mut st=db.prepare("SELECT name,kind,line_start,line_end FROM code_symbols WHERE repo_id=?1 AND path=?2 ORDER BY line_start").map_err(|e|e.to_string())?;
+    let rows=st.query_map(params![id,rel],|r|Ok(json!({"name":r.get::<_,String>(0)?,"kind":r.get::<_,String>(1)?,"line_start":r.get::<_,i64>(2)?,"line_end":r.get::<_,i64>(3)?}))).map_err(|e|e.to_string())?;
+    let symbols=rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e|e.to_string())?;
+    let changed:Vec<Value>=symbols.into_iter().filter(|s|{
+        let a=s["line_start"].as_u64().unwrap_or(0) as usize;
+        let b=s["line_end"].as_u64().unwrap_or(0) as usize;
+        ranges.iter().any(|(x,y)|a<=*y&&b>=*x)
+    }).collect();
+    Ok(json!({"success":true,"operation":"git_changed_symbols","head":head,"path":rel,"changed_line_ranges":ranges.iter().map(|(a,b)|json!({"start":a,"end":b})).collect::<Vec<_>>(),"symbols_overlapping_changes":changed,"symbol_count":changed.len(),"note":"Compara apenas as linhas novas do diff HEAD^..HEAD com o índice de símbolos atual. Reindexe o projeto no HEAD antes da análise. Símbolos removidos ou somente linhas removidas não aparecem; funções que apenas chamam símbolos afetados exigem análise de impacto separada."}))
+}
+pub async fn changed_symbols_async(workspace:String,path:String)->Result<Value,String>{
+    tokio::task::spawn_blocking(move||changed_symbols(&workspace,&path)).await.map_err(|e|e.to_string())?
+}
+
 pub async fn index_async(workspace:String)->Result<Value,String>{tokio::task::spawn_blocking(move||index(&workspace)).await.map_err(|e|e.to_string())?}
 pub async fn impact_async(workspace:String,path:String)->Result<Value,String>{tokio::task::spawn_blocking(move||impact(&workspace,&path)).await.map_err(|e|e.to_string())?}
 
