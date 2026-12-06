@@ -83,7 +83,7 @@ function rnd(P,r){
     d+=`L${b[0]+(a[0]-b[0])*k/l1},${b[1]+(a[1]-b[1])*k/l1}Q${b} ${b[0]+(c[0]-b[0])*k/l2},${b[1]+(c[1]-b[1])*k/l2}`}
   return d+`L${P[P.length-1]}`;
 }
-const TC={contains:'#8aa2c4',includes:'#38c8ff',calls:'#3fd68f',depends_on:'#f2a33a'};
+const TC={contains:'#8aa2c4',includes:'#38c8ff',calls:'#3fd68f',depends_on:'#f2a33a',coexists:'#c084fc'};
 function route(e){
   const a=node(e.from),b=node(e.to);if(!a||!b)return null;
   const p=port(a,'out'),q=port(b,'in');p.y-=2;q.y+=1;
@@ -93,7 +93,9 @@ function route(e){
 function edges(){
   $('#G').innerHTML=page.edges.map(e=>{
     const r=route(e);if(!r)return'';const c=TC[e.type]||TC.depends_on;
-    return`<path class="hit" data-id="${e.id}" d="${r.d}"/><path class="ed e" data-id="${e.id}" style="stroke:${c}" d="${r.d}" marker-end="url(#ar)"/>`+(e.label?`<text class="lb" x="${r.x}" y="${r.y}">${esc(e.label)}</text>`:'');
+    const mutual=e.type==='coexists';
+    const markers=mutual?'marker-start="url(#ar)" marker-end="url(#ar)"':'marker-end="url(#ar)"';
+    return`<path class="hit" data-id="${e.id}" d="${r.d}"/><path class="ed e" data-id="${e.id}" style="stroke:${c}" d="${r.d}" ${markers}/>`+(e.label?`<text class="lb" x="${r.x}" y="${r.y}">${esc(e.label)}</text>`:'');
   }).join('');
   mark();
 }
@@ -153,7 +155,8 @@ cv.addEventListener('pointerup',e=>{
   if(m.t=='link'){
     $('#tmp').removeAttribute('d');
     const d=document.elementFromPoint(e.clientX,e.clientY)?.closest('.node'),t=d&&d.dataset.id;
-    if(t&&t!=m.n.id&&!page.edges.some(x=>x.from==m.n.id&&x.to==t)){page.edges.push({id:nid(),from:m.n.id,to:t,type:newType,label:''});edges()}
+    const duplicate=page.edges.some(x=>(x.from==m.n.id&&x.to==t)||(newType==='coexists'&&x.type==='coexists'&&x.from==t&&x.to==m.n.id));
+    if(t&&t!=m.n.id&&!duplicate){page.edges.push({id:nid(),from:m.n.id,to:t,type:newType,label:''});edges()}
   }
   sv();
 });
