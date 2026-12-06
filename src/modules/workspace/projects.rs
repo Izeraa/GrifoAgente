@@ -3,7 +3,7 @@ use rusqlite::{params, Connection};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{collections::HashSet, fs, path::{Path, PathBuf}};
+use std::{fs, path::{Path, PathBuf}};
 
 const DB: &str = "projects.sqlite3";
 const MAX_FILES: usize = 3000;
@@ -195,7 +195,6 @@ fn symbols_for(path: &str, content: &str) -> Vec<(String,String,i64,String)> {
 fn scan(id: i64, root: PathBuf) -> Result<Value, String> {
     let mut conn = connect()?;
     let mut pending = vec![(root.clone(), 0usize)];
-    let mut seen = HashSet::new();
     let mut entries = Vec::new();
     let mut total = 0u64;
     let ignored = [".git","target","node_modules","vendor",".cache","dist","build","GrifoAgente"];
