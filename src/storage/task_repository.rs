@@ -95,7 +95,6 @@ pub fn create_task(
     submitted_at: u64,
     payload: &Value,
 ) -> rusqlite::Result<TaskSnapshot> {
-    initialize()?;
     let conn = connect()?;
     let payload_json = serde_json::to_string(payload)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
