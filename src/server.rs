@@ -113,13 +113,22 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
     if !matches!(input.access_tier.as_str(), "free" | "paid" | "unknown") {
         return error_response(StatusCode::BAD_REQUEST, "Acesso inválido: use free, paid ou unknown.").into_response();
     }
-    if !(input.base_url.starts_with("https://")
-        || input.base_url.starts_with("http://localhost")
-        || input.base_url.starts_with("http://127.0.0.1")) {
+    let parsed_url = match reqwest::Url::parse(&input.base_url) {
+        Ok(url) => url,
+        Err(_) => return error_response(StatusCode::BAD_REQUEST, "Endereço do provedor inválido.").into_response(),
+    };
+    let local_http = parsed_url.scheme() == "http"
+        && matches!(parsed_url.host_str(), Some("localhost") | Some("127.0.0.1") | Some("::1"));
+    if parsed_url.scheme() != "https" && !local_http {
         return error_response(StatusCode::BAD_REQUEST, "Use HTTPS; HTTP só é permitido para localhost.").into_response();
     }
-    if input.base_url.len() > 500 || input.model.len() > 200 {
-        return error_response(StatusCode::BAD_REQUEST, "Endereço ou nome de modelo muito longo.").into_response();
+    if parsed_url.username() != "" || parsed_url.password().is_some()
+        || parsed_url.query().is_some() || parsed_url.fragment().is_some() {
+        return error_response(StatusCode::BAD_REQUEST, "Não inclua credenciais, query ou fragmento no endereço.").into_response();
+    }
+    if input.base_url.len() > 500 || input.model.len() > 200
+        || input.api_key.as_ref().is_some_and(|key| key.len() > 4096) {
+        return error_response(StatusCode::BAD_REQUEST, "Endereço, modelo ou credencial muito longos.").into_response();
     }
 
     let _guard = PROVIDER_SECRET_LOCK.lock().await;
