@@ -5,6 +5,7 @@
 //! exatamente a pasta autorizada pelo usuário.
 
 use serde_json::{json, Value};
+use crate::database::{self, GitCommitRecord};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -100,6 +101,68 @@ pub fn inspect(workspace: &str, operation: &str, limit: usize) -> Result<Value, 
     };
     let out = run_git(&root, &args)?;
     Ok(json!({"success":true,"root":root.to_string_lossy(),"operation":operation,"output":out,"truncated":out.len() >= MAX_OUTPUT}))
+}
+
+
+/// Sincroniza metadados recentes do Git com o SQLite. Nenhum conteúdo de arquivo é copiado.
+pub fn sync_history(workspace: &str, limit: usize) -> Result<Value, String> {
+    let root = canonical_repo_root(workspace)?;
+    let head = run_git(&root, &["rev-parse", "HEAD"])?;
+    let head = head.trim().to_string();
+    let branch = run_git(&root, &["branch", "--show-current"])?;
+    let branch = if branch.trim().is_empty() { "(detached HEAD)".to_string() } else { branch.trim().to_string() };
+    let n = limit.clamp(1, 100).to_string();
+    let raw = run_git(&root, &[
+        "log", "--date=iso-strict",
+        "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s",
+        "-n", &n,
+    ])?;
+
+    let mut commits = Vec::new();
+    for line in raw.lines().filter(|line| !line.trim().is_empty()) {
+        let fields: Vec<&str> = line.splitn(5, '\x1f').collect();
+        if fields.len() != 5 || fields[0].len() != 40 || !fields[0].bytes().all(|b| b.is_ascii_hexdigit()) {
+            continue;
+        }
+        let files_raw = run_git(&root, &[
+            "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", fields[0],
+        ])?;
+        let files = files_raw.split('\0')
+            .filter(|path| !path.is_empty())
+            .map(str::to_string)
+            .collect();
+        commits.push(GitCommitRecord {
+            hash: fields[0].to_string(),
+            short_hash: fields[1].to_string(),
+            author: fields[2].to_string(),
+            authored_at: fields[3].to_string(),
+            subject: fields[4].to_string(),
+            files,
+        });
+    }
+
+    let saved = database::store_git_history(
+        &root.to_string_lossy(),
+        &branch,
+        &head,
+        &commits,
+    ).map_err(|e| format!("Não foi possível salvar a memória Git no SQLite: {e}"))?;
+
+    Ok(json!({
+        "success": true,
+        "operation": "sync_history",
+        "root": root.to_string_lossy(),
+        "branch": branch,
+        "head": head,
+        "commits_synced": saved,
+        "files_linked": commits.iter().map(|commit| commit.files.len()).sum::<usize>(),
+        "message": "Histórico Git sincronizado com a memória SQLite. Nenhum arquivo do projeto foi modificado."
+    }))
+}
+
+pub async fn sync_history_async(workspace: String, limit: usize) -> Result<Value, String> {
+    tokio::task::spawn_blocking(move || sync_history(&workspace, limit))
+        .await.map_err(|e| format!("Falha na sincronização Git: {e}"))?
 }
 
 pub async fn inspect_async(workspace: String, operation: String, limit: usize) -> Result<Value, String> {
