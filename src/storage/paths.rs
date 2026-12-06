@@ -21,6 +21,42 @@ fn migrate_file(old: &str, new: PathBuf) -> io::Result<()> {
     std::fs::rename(source, new)
 }
 
+fn migrate_sqlite_bundle(name: &str) -> io::Result<()> {
+    let source = PathBuf::from(name);
+    let destination = data_file(name);
+    if destination.exists() || !source.exists() {
+        return Ok(());
+    }
+
+    let sidecars = [format!("{name}-wal"), format!("{name}-shm")];
+    for sidecar in &sidecars {
+        if data_file(sidecar).exists() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("Existe um arquivo SQLite auxiliar sem banco correspondente: {}", data_file(sidecar).display()),
+            ));
+        }
+    }
+
+    let mut moved = Vec::new();
+    for sidecar in &sidecars {
+        let old = PathBuf::from(sidecar);
+        if old.exists() {
+            let new = data_file(sidecar);
+            std::fs::rename(&old, &new)?;
+            moved.push((new, old));
+        }
+    }
+
+    if let Err(error) = std::fs::rename(&source, &destination) {
+        for (new, old) in moved.into_iter().rev() {
+            let _ = std::fs::rename(new, old);
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
 fn migrate_tree_directory() -> io::Result<()> {
     let old = PathBuf::from("trees");
     let new = data_dir().join("trees");
@@ -49,10 +85,8 @@ pub fn prepare() -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(data_dir(), std::fs::Permissions::from_mode(0o700))?;
     }
+    migrate_sqlite_bundle("grifo.sqlite3")?;
     for name in [
-        "grifo.sqlite3",
-        "grifo.sqlite3-wal",
-        "grifo.sqlite3-shm",
         "grifo-config.json",
         "grifo-secrets.json",
         "grifo-secrets.json.tmp",
