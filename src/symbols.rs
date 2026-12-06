@@ -32,13 +32,16 @@ fn tokenize(src: &str) -> Vec<Token> {
                 else { if b[i]==b'\n' {line+=1;} i+=1; }
             } continue;
         }
-        if c==b'"' || c==b'\'' {
-            let quote=c; i+=1;
-            while i<b.len() {
-                if b[i]==b'\\' { i=(i+2).min(b.len()); continue; }
-                if b[i]==quote { i+=1; break; }
-                if b[i]==b'\n' {line+=1;} i+=1;
-            } continue;
+        // Lifetimes Rust ('a, 'static) são pontuação + identificador, não literais.
+        if c==b'\'' && i+2<b.len() && (b[i+2]==b'\'' || (b[i+1]==b'\\' && i+3<b.len() && b[i+3]==b'\'')) {
+            i+=1;
+            while i<b.len() { if b[i]==b'\\' {i=(i+2).min(b.len());continue;} if b[i]==b'\'' {i+=1;break;} if b[i]==b'\n' {line+=1;} i+=1; }
+            continue;
+        }
+        if c==b'"' {
+            i+=1;
+            while i<b.len() { if b[i]==b'\\' {i=(i+2).min(b.len());continue;} if b[i]==b'"' {i+=1;break;} if b[i]==b'\n' {line+=1;} i+=1; }
+            continue;
         }
         if c.is_ascii_alphanumeric() || c==b'_' {
             let start=i; i+=1;
