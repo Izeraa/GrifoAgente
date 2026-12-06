@@ -4,7 +4,7 @@ Legenda: **Código** = existe no repositório · **Testado** = executado com evi
 
 ## Resumo honesto
 
-Uma execução anterior do GitHub Actions compilou e testou com sucesso um snapshot anterior do Rust (execução #23, antes da integração Git/SQLite). A validação do backend e das funcionalidades adicionadas depois daquele snapshot permanece pendente até uma execução CI concluída sobre o commit atual. O frontend foi testado em navegador automatizado contra um **servidor de teste em Python** que imita a API usando o mesmo SQL do `tree.rs`, não contra o backend Rust real.
+A execução #43 do GitHub Actions concluiu com sucesso em 06/12/2026: `cargo fmt --all -- --check`, `cargo check --locked` e `cargo test --locked`. O código Git/SQLite desta etapa estava incluído nesse snapshot. Os quatro testes unitários existentes passaram. Ainda faltam testes específicos de integração Git/SQLite e HTTP; compilação bem-sucedida não substitui esses testes de comportamento. O frontend foi testado em navegador automatizado contra um **servidor de teste em Python** que imita a API usando o mesmo SQL do `tree.rs`, não contra o backend Rust real.
 
 ## Tabela
 
@@ -50,9 +50,9 @@ Uma execução anterior do GitHub Actions compilou e testou com sucesso um snaps
 
 | Item | Código | Testado | Observação |
 |---|---|---|---|
-| Módulo `src/git.rs` | Sim | NÃO EXECUTADO | Usa Git do sistema por argumentos fixos; sem shell e somente leitura. |
-| Ferramenta `git_inspect` no runner | Sim | NÃO EXECUTADO | Status, diff, diff staged, diff completo, histórico e branches. |
-| Rotas `GET /api/git/{operation}` | Sim | NÃO EXECUTADO | Rejeita repositórios cuja raiz não seja exatamente a pasta autorizada. |
+| Módulo `src/git.rs` | Sim | Compilado CI #43 | Inspeção Git e sincronização de metadados; sem shell. Testes de comportamento pendentes. |
+| Ferramenta `git_inspect` no runner | Sim | Compilado CI #43 | Status, diff, diff staged, diff completo, histórico e branches. Teste de execução real pendente. |
+| Rotas `GET /api/git/{operation}` | Sim | Compilado CI #43 | Rejeita repositórios cuja raiz não seja exatamente a pasta autorizada. Testes HTTP pendentes. |
 | Commit/checkpoint aprovado | Não | — | Próxima etapa; exige diff e aprovação explícita. |
 
 A integração não executa `add`, `commit`, `reset`, `clean`, `pull`, `push` ou comandos arbitrários. Requer Git instalado no sistema. A saída é limitada a 20.000 caracteres e o histórico a 30 commits.
@@ -65,9 +65,9 @@ A integração não executa `add`, `commit`, `reset`, `clean`, `pull`, `push` ou
 
 | Item | Código | Testado | Observação |
 |---|---|---|---|
-| Tabelas `git_repositories`, `git_commits`, `git_commit_files` | Sim | NÃO EXECUTADO | Metadados e relações; sem cópia dos conteúdos dos arquivos. |
-| `git_sync_history` / `POST /api/git/sync` | Sim | NÃO EXECUTADO | Indexa até 100 commits recentes com upsert no SQLite. |
-| `git_history_search` / `GET /api/git/history` | Sim | NÃO EXECUTADO | Pesquisa assunto, autor e caminho dos arquivos indexados. |
+| Tabelas `git_repositories`, `git_commits`, `git_commit_files` | Sim | Compilado CI #43 | Metadados e relações; sem cópia dos conteúdos dos arquivos. Teste SQL de integração pendente. |
+| `git_sync_history` / `POST /api/git/sync` | Sim | Compilado CI #43 | Indexa até 100 commits recentes com upsert no SQLite. Teste em repositório temporário pendente. |
+| `git_history_search` / `GET /api/git/history` | Sim | Compilado CI #43 | Pesquisa assunto, autor e caminho dos arquivos indexados. Testes de consulta pendentes. |
 | Relação commit ↔ arquivos | Sim | NÃO EXECUTADO | Arquivos são lidos do Git com `diff-tree`; nomes são separados por NUL. |
 
 A sincronização não modifica arquivos, branches ou commits. A busca consulta apenas o histórico já indexado; sincronize novamente após novos commits. A identidade do repositório é derivada do caminho canônico local, portanto mover o projeto cria uma identidade de índice separada. Ainda faltam testes de integração Git/SQLite e HTTP.
