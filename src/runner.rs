@@ -209,6 +209,7 @@ impl AgentTool for ReadRangeTool {
             "start": start.max(1),
             "end": end.min(total.max(1)),
             "total_lines": total,
+            "sha256": sha256_hex(content.as_bytes()),
             "content": excerpt
         });
         Ok(ToolResult {
@@ -335,7 +336,7 @@ fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>]) -> String {
         }
         prompt.push_str(&format!(
             "Use SEMPRE caminhos absolutos que comecem com {folder}. Você só enxerga essa pasta. \
-             Para arquivos grandes, prefira read_range. Para alterações, prefira patch_file e use o SHA-256 do conteúdo atual; se houver conflito, leia novamente. \
+             Para obter o hash correto, use read_range: ele retorna o SHA-256 do arquivo inteiro mesmo quando entrega só um trecho. Para alterações, prefira patch_file e copie esse hash; nunca calcule ou invente o hash. Se houver conflito, leia novamente. \
              Nunca invente hashes nem declare uma alteração concluída sem o resultado da ferramenta. \
              Depois de receber o resultado de uma ferramenta, responda ao usuário normalmente, \
              em português e sem JSON."
