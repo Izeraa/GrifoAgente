@@ -141,7 +141,7 @@ fn resolve_workspace_file(root: &Path, requested: &str) -> Result<PathBuf, ToolE
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn apply_unique_patch(original: &str, expected: &str, replacement: &str) -> Result<String, ToolError> {
