@@ -103,6 +103,8 @@ fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
     tools.push(Box::new(GitSyncTool { root: PathBuf::from(folder) }));
     tools.push(Box::new(GitHistorySearchTool { root: PathBuf::from(folder) }));
     tools.push(Box::new(GitTreeImpactTool { root: PathBuf::from(folder) }));
+    tools.push(Box::new(SymbolIndexTool { root: PathBuf::from(folder) }));
+    tools.push(Box::new(SymbolImpactTool { root: PathBuf::from(folder) }));
 
     if write {
         tools.push(Box::new(PatchFileTool { root: PathBuf::from(folder) }));
@@ -334,6 +336,41 @@ impl AgentTool for GitSyncTool {
     }
 }
 
+struct SymbolIndexTool { root: PathBuf }
+
+#[async_trait]
+impl AgentTool for SymbolIndexTool {
+    fn name(&self) -> &str { "symbol_index" }
+    fn label(&self) -> &str { "Indexar símbolos e chamadas Rust" }
+    fn description(&self) -> &str {
+        "Varre arquivos .rs dentro da pasta autorizada e atualiza no SQLite o índice de funções, structs, enums, traits, módulos, tipos, constantes e referências de chamadas. Use antes de consultar impacto ou após mudanças no código. A análise é lexical e somente leitura; não compila nem executa o projeto."
+    }
+    fn parameters_schema(&self) -> Value { json!({"type":"object","properties":{},"required":[]}) }
+    async fn execute(&self, _params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
+        let result=crate::symbols::index_async(self.root.to_string_lossy().to_string()).await.map_err(ToolError::Failed)?;
+        Ok(ToolResult { content:vec![Content::Text{text:result.to_string()}],details:result })
+    }
+}
+
+struct SymbolImpactTool { root: PathBuf }
+
+#[async_trait]
+impl AgentTool for SymbolImpactTool {
+    fn name(&self) -> &str { "symbol_impact" }
+    fn label(&self) -> &str { "Analisar impacto de símbolos" }
+    fn description(&self) -> &str {
+        "Consulta os símbolos e funções de um arquivo Rust indexado e encontra referências de chamadas em outros arquivos. Use symbol_index primeiro ou após alterações. Referências por nome podem ser ambíguas e devem ser confirmadas antes de editar."
+    }
+    fn parameters_schema(&self) -> Value {
+        json!({"type":"object","properties":{"path":{"type":"string","description":"Caminho absoluto ou relativo de um arquivo .rs dentro da pasta autorizada."}},"required":["path"]})
+    }
+    async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
+        let path=params["path"].as_str().ok_or_else(||ToolError::InvalidArgs("Informe path.".into()))?;
+        let result=crate::symbols::impact_async(self.root.to_string_lossy().to_string(),path.to_string()).await.map_err(ToolError::Failed)?;
+        Ok(ToolResult { content:vec![Content::Text{text:result.to_string()}],details:result })
+    }
+}
+
 struct GitTreeImpactTool { root: PathBuf }
 
 #[async_trait]
@@ -451,7 +488,7 @@ fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>]) -> String {
         }
         prompt.push_str(&format!(
             "Use SEMPRE caminhos absolutos que comecem com {folder}. Você só enxerga essa pasta. \
-             Para consultar versionamento, use git_inspect (status, diff, diff_full, diff_staged, log, branches). Para indexar o histórico e ligar commits a arquivos no SQLite, use git_sync_history; para recuperar alterações antigas por assunto, autor ou arquivo, use git_history_search; para cruzar arquivos alterados com nós, funções e relações da Árvore, use git_tree_impact. Sincronize o histórico Git antes da análise se ele estiver vazio ou desatualizado. Essas operações não alteram o repositório. A pasta autorizada precisa ser exatamente a raiz Git. Nunca tente comandos Git por outros meios. \
+             Para consultar versionamento, use git_inspect (status, diff, diff_full, diff_staged, log, branches). Para indexar o histórico e ligar commits a arquivos no SQLite, use git_sync_history; para recuperar alterações antigas por assunto, autor ou arquivo, use git_history_search; para cruzar arquivos alterados com nós, funções e relações da Árvore, use git_tree_impact; para indexar declarações e chamadas Rust, use symbol_index; para localizar arquivos e funções que chamam símbolos de um arquivo, use symbol_impact. Reindexe depois de mudanças. Sincronize o histórico Git antes da análise se ele estiver vazio ou desatualizado. Essas operações não alteram o repositório. A pasta autorizada precisa ser exatamente a raiz Git. Nunca tente comandos Git por outros meios. \
              Para obter o hash correto, use read_range: ele retorna o SHA-256 do arquivo inteiro mesmo quando entrega só um trecho. Para alterações, prefira patch_file e copie esse hash; nunca calcule ou invente o hash. Se houver conflito, leia novamente. \
              Nunca invente hashes nem declare uma alteração concluída sem o resultado da ferramenta. \
              Depois de receber o resultado de uma ferramenta, responda ao usuário normalmente, \
