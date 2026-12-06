@@ -120,3 +120,8 @@ A decisão arquitetural está documentada em [docs/ARQUITETURA-MODULAR.md](docs/
 - [ ] Medir memória, CPU, latência e concorrência antes/depois.
 
 As bibliotecas não serão adicionadas antecipadamente só para constar no Cargo.toml. Cada dependência entra junto da funcionalidade que a utiliza e de seus testes.
+
+
+### Executor inicial
+
+A primeira versão executável e suas limitações estão descritas em [docs/EXECUTOR-TAREFAS.md](docs/EXECUTOR-TAREFAS.md). O handler workspace.inventory é a primeira tarefa especializada. O estado ainda é volátil; persistência e demais trabalhadores continuam pendentes.
