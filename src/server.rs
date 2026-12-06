@@ -36,6 +36,8 @@ pub fn create_router(config: SharedConfig) -> Router {
     .route("/api/fs/list", get(fs_list))
     .route("/api/fs/read", get(fs_read))
     .route("/api/fs/write", post(fs_write))
+    .route("/api/fs/read-range", get(fs_read_range))
+    .route("/api/fs/patch", post(fs_patch))
     // Árvore: um .sqlite por subprojeto (pasta ./trees)
     .route("/api/trees", get(trees_list).post(trees_create))
     .route("/api/trees/{name}", get(trees_get).put(trees_put).delete(trees_delete))
@@ -368,6 +370,50 @@ async fn fs_read(
     }
 }
 
+
+#[derive(Debug, Deserialize)]
+struct RangeQuery { path: Option<String>, start: Option<usize>, end: Option<usize> }
+
+async fn fs_read_range(State(state): State<SharedConfig>, Query(query): Query<RangeQuery>) -> impl IntoResponse {
+    let config = match state.read().await.clone() { Some(c) => c, None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.") };
+    let requested = query.path.unwrap_or_default();
+    if requested.trim().is_empty() { return error_response(StatusCode::BAD_REQUEST, "Informe o caminho do arquivo."); }
+    let file = match resolve_inside(&config.agent_folder, &requested) { Ok(p) => p, Err(e) => return error_response(StatusCode::BAD_REQUEST, e) };
+    let metadata = match tokio::fs::metadata(&file).await { Ok(m) if m.is_file() => m, _ => return error_response(StatusCode::BAD_REQUEST, "O caminho não é um arquivo existente.") };
+    if metadata.len() > MAX_READ_BYTES { return error_response(StatusCode::BAD_REQUEST, "Arquivo grande demais (limite de 200 KB)."); }
+    let content = match tokio::fs::read_to_string(&file).await { Ok(c) => c, Err(_) => return error_response(StatusCode::BAD_REQUEST, "Arquivo não textual ou não UTF-8.") };
+    let total = content.lines().count();
+    let start = query.start.unwrap_or(1).max(1);
+    let end = query.end.unwrap_or(start.saturating_add(79)).min(total.max(1));
+    if end < start || end - start > 500 { return error_response(StatusCode::BAD_REQUEST, "Intervalo inválido (máximo de 501 linhas)."); }
+    let excerpt = content.lines().skip(start - 1).take(end - start + 1).collect::<Vec<_>>().join("\n");
+    (StatusCode::OK, Json(json!({"success":true,"path":file.to_string_lossy(),"start":start,"end":end,"total_lines":total,"content":excerpt})))
+}
+
+#[derive(Debug, Deserialize)]
+struct PatchBody { path: String, expected: String, replacement: String, #[serde(default)] write: bool }
+
+async fn fs_patch(State(state): State<SharedConfig>, Json(body): Json<PatchBody>) -> impl IntoResponse {
+    if !body.write { return error_response(StatusCode::FORBIDDEN, "A escrita de arquivos está desligada nas configurações."); }
+    if body.expected.is_empty() || body.expected.len() > 100_000 || body.replacement.len() > 100_000 { return error_response(StatusCode::BAD_REQUEST, "Trecho inválido ou grande demais."); }
+    let config = match state.read().await.clone() { Some(c) => c, None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.") };
+    let file = match resolve_inside(&config.agent_folder, &body.path) { Ok(p) => p, Err(e) => return error_response(StatusCode::BAD_REQUEST, e) };
+    let metadata = match tokio::fs::metadata(&file).await { Ok(m) if m.is_file() => m, _ => return error_response(StatusCode::BAD_REQUEST, "O arquivo precisa existir.") };
+    if metadata.len() > MAX_READ_BYTES { return error_response(StatusCode::BAD_REQUEST, "Arquivo grande demais (limite de 200 KB)."); }
+    let original = match tokio::fs::read_to_string(&file).await { Ok(c) => c, Err(_) => return error_response(StatusCode::BAD_REQUEST, "Arquivo não textual ou não UTF-8.") };
+    let count = original.matches(&body.expected).count();
+    if count != 1 { return error_response(StatusCode::CONFLICT, format!("Patch não aplicado: trecho encontrado {} vezes; esperado exatamente 1.", count)); }
+    let updated = original.replacen(&body.expected, &body.replacement, 1);
+    if updated.len() as u64 > MAX_READ_BYTES { return error_response(StatusCode::BAD_REQUEST, "O resultado ultrapassa o limite de 200 KB."); }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let backup = format!("{}.bak.{}", file.to_string_lossy(), stamp);
+    if let Err(e) = tokio::fs::copy(&file, &backup).await { return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha no backup: {}", e)); }
+    let temp = file.with_extension(format!("grifo-tmp-{}", stamp));
+    if let Err(e) = tokio::fs::write(&temp, updated.as_bytes()).await { let _ = tokio::fs::remove_file(&temp).await; return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao preparar patch: {}", e)); }
+    if let Err(e) = tokio::fs::set_permissions(&temp, metadata.permissions()).await { let _ = tokio::fs::remove_file(&temp).await; return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao preservar permissões: {}", e)); }
+    if let Err(e) = tokio::fs::rename(&temp, &file).await { let _ = tokio::fs::remove_file(&temp).await; return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao substituir arquivo: {}", e)); }
+    (StatusCode::OK, Json(json!({"success":true,"path":file.to_string_lossy(),"backup":backup,"replacements":1,"message":"Patch aplicado; o restante do arquivo foi preservado."})))
+}
 
 #[derive(Debug, Deserialize)]
 struct HistoryPayload {
