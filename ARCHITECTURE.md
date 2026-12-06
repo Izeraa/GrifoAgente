@@ -46,3 +46,19 @@ Navegador ──HTTP──► server.rs ──► runner.rs ──► yoagent �
 ## Segurança (resumo)
 
 Bind somente em `127.0.0.1`; sem CORS configurado (mesma origem); sem autenticação nas rotas. Detalhes e limites: README e [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md).
+
+
+## Workspace: operações localizadas de arquivo
+
+O backend expõe duas operações adicionais para reduzir o transporte de documentos inteiros:
+
+- `GET /api/fs/read-range?path=...&start=...&end=...`: lê um intervalo de linhas de um arquivo textual existente, respeitando o limite de leitura e a pasta autorizada.
+- `POST /api/fs/patch`: recebe `path`, `expected`, `replacement` e `write: true`. Só aplica quando o trecho esperado aparece exatamente uma vez; cria backup temporal, preserva permissões e substitui o arquivo por uma versão preparada. Ocorrências zero ou múltiplas resultam em conflito, sem alteração.
+
+Essas rotas não substituem ainda o mecanismo de ferramentas do Yoagent nem fazem análise sintática de linguagens. São primitivas determinísticas para leitura parcial e edição exata. O próximo passo é conectar o catálogo da Árvore a essas operações, localizar símbolos/funções e fornecer contexto relacionado sob demanda.
+
+## Bancos especializados e memória compartilhada
+
+A arquitetura não impõe um único SQLite global. O histórico, a árvore de cada subprojeto e futuros módulos podem manter bancos próprios quando isso reduzir acoplamento. Se houver múltiplos bancos, relações entre eles devem usar IDs estáveis, contratos documentados e referências verificáveis. Um catálogo central opcional pode apontar para projetos, bancos, arquivos e entidades sem duplicar desnecessariamente todo o conteúdo.
+
+A meta é uma memória compartilhável entre modelos e módulos, não uma dependência de um modelo específico.
