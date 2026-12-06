@@ -85,3 +85,16 @@ A execução #50 do GitHub Actions concluiu com sucesso no commit `02c18157447f8
 | Correspondência commit/arquivo/nó/função | Sim | NÃO EXECUTADO | Correspondência por caminho canônico exato; não identifica ainda quais funções foram efetivamente alteradas. |
 
 A consulta depende de histórico Git previamente sincronizado e de caminhos já cadastrados na Árvore. Limites: até 30 commits por consulta e 80 resultados. O mapa não infere chamadas nem dependências ausentes: apenas expõe as relações existentes no grafo. Ainda faltam testes automatizados com repositório e bancos de árvore temporários, além de teste HTTP real.
+
+
+## Índice de símbolos Rust — 06/12/2026
+
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| `src/symbols.rs` | Sim | Aguardando CI | Indexa declarações e referências de chamadas Rust em `grifo.sqlite3`. |
+| `symbol_index` / symbol_impact` | Sim | Aguardando CI | Ferramentas disponíveis ao runner. |
+| `POST /api/symbols/index` | Sim | Aguardando CI | Reindexação sob demanda. |
+| `GET /api/symbols/impact` | Sim | Aguardando CI | Mostra símbolos do arquivo e chamadores externos por nome. |
+| Testes unitários do parser | Sim | Aguardando CI | Testa declarações, spans e exclusão de comentários/strings. |
+
+Limitações: somente Rust; parser lexical conservador, não resolve namespaces, traits, métodos homônimos, macros ou dispatch dinâmico. Referências por nome podem ser ambíguas. O índice precisa ser atualizado após alterações. Ainda não relaciona linhas alteradas de um commit aos símbolos efetivamente modificados.
