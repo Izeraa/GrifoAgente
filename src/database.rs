@@ -142,25 +142,33 @@ pub fn search_git_history(root_path: &str, query: &str, limit: usize) -> rusqlit
         .iter().map(|byte| format!("{byte:02x}")).collect::<String>();
     let pattern = format!("%{}%", query.trim());
     let mut stmt = conn.prepare(
-        "SELECT c.hash, c.short_hash, c.author, c.authored_at, c.subject,
-                COALESCE(GROUP_CONCAT(f.path, char(10)), '')
+        "SELECT c.hash, c.short_hash, c.author, c.authored_at, c.subject
          FROM git_commits c
-         LEFT JOIN git_commit_files f ON f.repo_id=c.repo_id AND f.commit_hash=c.hash
          WHERE c.repo_id=?1 AND (?2='' OR c.subject LIKE ?3 OR c.author LIKE ?3 OR
                EXISTS (SELECT 1 FROM git_commit_files x WHERE x.repo_id=c.repo_id AND x.commit_hash=c.hash AND x.path LIKE ?3))
-         GROUP BY c.repo_id, c.hash
          ORDER BY c.authored_at DESC LIMIT ?4"
     )?;
-    let rows = stmt.query_map(params![repo_id, query.trim(), pattern, limit.clamp(1, 100) as i64], |row| {
-        let files: String = row.get(5)?;
-        Ok(StoredGitCommit {
-            hash: row.get(0)?,
-            short_hash: row.get(1)?,
-            author: row.get(2)?,
-            authored_at: row.get(3)?,
-            subject: row.get(4)?,
-            files: if files.is_empty() { Vec::new() } else { files.lines().map(str::to_string).collect() },
-        })
-    })?;
-    rows.collect()
+    let rows = stmt.query_map(
+        params![repo_id, query.trim(), pattern, limit.clamp(1, 100) as i64],
+        |row| Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?,
+        )),
+    )?;
+    let records = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    drop(stmt);
+
+    let mut results = Vec::with_capacity(records.len());
+    for (hash, short_hash, author, authored_at, subject) in records {
+        let mut file_stmt = conn.prepare(
+            "SELECT path FROM git_commit_files WHERE repo_id=?1 AND commit_hash=?2 ORDER BY path"
+        )?;
+        let file_rows = file_stmt.query_map(params![repo_id, hash], |row| row.get::<_, String>(0))?;
+        let files = file_rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        results.push(StoredGitCommit { hash, short_hash, author, authored_at, subject, files });
+    }
+    Ok(results)
 }
