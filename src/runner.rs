@@ -600,6 +600,10 @@ pub async fn chat(
         }
     };
 
+    // Usa a conexão multi-provedor elegível; se não houver uma, preserva a configuração legada.
+    let selected_config = crate::provider_runtime::select(&config).await.ok().flatten();
+    let config = selected_config.as_ref().unwrap_or(&config);
+
     // Separa a última mensagem (o prompt) do histórico anterior
     let mut messages = input.messages;
     let last = match messages.pop() {
