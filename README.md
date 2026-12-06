@@ -82,6 +82,10 @@ A filosofia do projeto está em [docs/FILOSOFIA.md](docs/FILOSOFIA.md), e o plan
 
 O Grifo pode indexar até 100 commits recentes em `grifo.sqlite3` com `git_sync_history` ou `POST /api/git/sync`. O índice relaciona repositório, branch/HEAD, commit, autor, data, assunto e caminhos dos arquivos alterados, sem duplicar o conteúdo versionado. `git_history_search` e `GET /api/git/history?q=...` pesquisam assunto, autor e caminho de arquivo. A sincronização é incremental por upsert: commits já conhecidos são atualizados sem duplicação. A pesquisa só consulta o que já foi sincronizado; execute a sincronização após novos commits para atualizar o índice.
 
+### Mapa de impacto Git + Árvore
+
+A ferramenta `git_tree_impact` e a rota `GET /api/git/impact?q=...&limit=...` cruzam os caminhos dos commits já indexados com os caminhos dos nós nas árvores SQLite. Quando encontra correspondência exata dentro da pasta autorizada, retorna as funções cadastradas e as relações de entrada/saída daquele nó. A análise é somente leitura, limitada a 30 commits e 80 correspondências por consulta. Arquivos sem nó correspondente são listados separadamente. **Não infere dependências nem afirma que uma função foi alterada**: mostra relações já cadastradas para orientar a revisão. Sincronize Git e mantenha a Árvore atualizada antes de consultar.
+
 ### Integração com Git
 
 O backend e o runner oferecem `git_inspect` e as rotas `/api/git/{status,diff,diff_full,diff_staged,log,branches}`, `POST /api/git/sync`, `GET /api/git/history`. A integração usa o executável Git instalado no sistema, sem dependência Rust adicional, e é estritamente somente leitura. Por segurança, a raiz do repositório precisa ser exatamente a pasta autorizada; repositórios pais ou externos são recusados. Nenhum comando arbitrário é aceito, e não há `add`, `commit`, `reset`, `clean`, `pull` ou `push` automático. Checkpoints/commits controlados com aprovação explícita ficam para uma etapa posterior.
