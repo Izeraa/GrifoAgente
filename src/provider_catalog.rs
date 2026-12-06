@@ -8,7 +8,6 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, time::Duration};
 
-const DB_PATH: &str = "grifo.sqlite3";
 
 #[derive(Serialize)]
 struct CatalogModel {
@@ -25,7 +24,7 @@ struct CatalogModel {
 }
 
 fn db() -> rusqlite::Result<Connection> {
-    let conn = Connection::open(DB_PATH)?;
+    let conn = Connection::open(crate::storage::paths::data_file("grifo.sqlite3"))?;
     conn.busy_timeout(Duration::from_secs(5))?;
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
         CREATE TABLE IF NOT EXISTS provider_models (
@@ -53,7 +52,7 @@ async fn connection(id: i64) -> Result<(String, String), String> {
         [id], |r| Ok((r.get(0)?, r.get(1)?))
     ).ok();
     let (base_url, secret_ref) = row.ok_or_else(|| "Conexão não encontrada ou desabilitada.".to_string())?;
-    let secrets: HashMap<String, String> = match tokio::fs::read_to_string("grifo-secrets.json").await {
+    let secrets: HashMap<String, String> = match tokio::fs::read_to_string(crate::storage::paths::data_file("grifo-secrets.json")).await {
         Ok(data) => serde_json::from_str(&data).map_err(|_| "Arquivo de credenciais inválido.".to_string())?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => HashMap::new(),
         Err(_) => return Err("Não foi possível ler as credenciais.".into()),

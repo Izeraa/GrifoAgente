@@ -2,7 +2,6 @@
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
-const DB_PATH: &str = "grifo.sqlite3";
 
 #[derive(Serialize)]
 pub struct StoredMessage { pub role: String, pub content: String }
@@ -28,13 +27,15 @@ pub struct StoredGitCommit {
 }
 
 fn connect() -> rusqlite::Result<Connection> {
-    let conn = Connection::open(DB_PATH)?;
+    let conn = Connection::open(crate::storage::paths::data_file("grifo.sqlite3"))?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
     Ok(conn)
 }
 
 pub fn initialize() -> rusqlite::Result<()> {
+    std::fs::create_dir_all(crate::storage::paths::data_dir())
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     let conn = connect()?;
     conn.execute_batch("CREATE TABLE IF NOT EXISTS chat_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

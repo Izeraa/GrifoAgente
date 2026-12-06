@@ -1,7 +1,8 @@
 # Build
 /target
 
-# Dados locais (nunca publicar)
+# Dados e segredos locais do usuário (nunca publicar)
+/GrifoAgente/
 /grifo.sqlite3*
 /grifo-config.json
 /grifo-secrets.json

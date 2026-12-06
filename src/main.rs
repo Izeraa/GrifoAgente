@@ -9,6 +9,7 @@ mod provider_catalog;
 mod providers;
 mod runner;
 mod server;
+mod storage;
 mod symbols;
 mod tree;
 
@@ -24,7 +25,12 @@ async fn main() {
     println!("       GRIFO AGENTE");
     println!("==================================");
 
-    let saved_config = match tokio::fs::read_to_string("grifo-config.json").await {
+    if let Err(error) = storage::paths::prepare() {
+        eprintln!("Não foi possível preparar os dados locais: {error}");
+        return;
+    }
+
+    let saved_config = match tokio::fs::read_to_string(storage::paths::data_file("grifo-config.json")).await {
         Ok(data) => match serde_json::from_str::<AgentConfig>(&data) {
             Ok(config) => match config.validate() {
                 Ok(config) => {
