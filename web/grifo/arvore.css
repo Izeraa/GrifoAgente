@@ -58,3 +58,11 @@ input[type=color]{padding:0;width:30px;height:26px}
 #tdlg .chk{display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--text)}#tinfo{display:block;margin-top:6px;color:var(--muted);min-height:1.3em}
 .trow{display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap}.trow .sp{flex:1}.pri{border-color:var(--primary-dim);background:rgba(168,85,247,.2)}
 #info textarea{width:100%;margin-top:4px;color:var(--text);background:var(--bg-deep);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;resize:vertical}
+
+/* Visão de grafo e realce das relações de entrada/saída */
+#G .ed.e.rel-muted{opacity:.12}
+#G .ed.e.rel-active{stroke-width:4.5;filter:drop-shadow(0 0 5px var(--primary))}
+.node.rel-muted{opacity:.22}
+.node.rel-active{filter:drop-shadow(0 0 8px var(--ok))}
+.graph-mode #cv{background-color:#081326}
+.graph-mode #graphMode{border-color:var(--primary);color:var(--cream);background:rgba(168,85,247,.22)}
