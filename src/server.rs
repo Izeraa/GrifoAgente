@@ -231,7 +231,7 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
         concat!(env!("CARGO_MANIFEST_DIR"), "/web").to_string()
     };
 
-    let task_routes = Router::new()
+    let task_routes = Router::<SharedConfig>::new()
         .route("/api/tasks", post(submit_background_task))
         .route("/api/tasks/{id}", get(get_background_task))
         .layer(Extension(scheduler));
