@@ -11,7 +11,8 @@ Descreve o que o código contém hoje. Itens planejados estão no [ROADMAP.md](R
 | `database.rs` | Histórico de conversa em `grifo.sqlite3` (tabela `chat_history`, últimas 60 mensagens). |
 | `llm.rs` | Chamada simples (sem streaming) a `{base_url}/chat/completions`, com Bearer opcional e timeout de 300 s. Usada pela análise de arquivos da Árvore. |
 | `runner.rs` | Chat com ferramentas via crate `yoagent`, em SSE: `list_files`, `read_file`, `search`, `write_file`, `edit_file` (a ferramenta `bash` não é oferecida). Limites de contexto, saída e rodadas. |
-| `server.rs` | Rotas Axum, arquivos estáticos (`web/`), teste de conexão, rotas de arquivo e rotas da Árvore. |
+| `server.rs` | Rotas Axum, arquivos estáticos (`web/`), teste de conexão, rotas de arquivo, Git e Árvore. |
+| `git.rs` | Inspeção somente leitura do Git por comandos fixos, restrita à raiz exata da pasta autorizada. |
 | `tree.rs` | Árvore do projeto: um `.sqlite` por subprojeto em `trees/`, varredura de pasta com numeração §, funções, manifesto e prompt `SendSqlite`. |
 
 ## Fluxo
@@ -21,6 +22,7 @@ Navegador ──HTTP──► server.rs ──► runner.rs ──► yoagent �
    │                    │──► llm.rs ───────────────────────► modelo (resposta única)
    │                    │──► tree.rs ──► trees/<nome>.sqlite
    │                    └──► database.rs ──► grifo.sqlite3
+   │──► git.rs ──► executável Git (somente leitura)
    └─ web/ (HTML/JS/CSS servidos pelo próprio backend)
 ```
 
@@ -71,3 +73,8 @@ Quando as ferramentas de leitura estão habilitadas, o runner oferece `read_rang
 Essas ferramentas usam o contrato `AgentTool` do Yoagent, mas são executadas pelo adaptador do runner que mantém compatibilidade com modelos locais que solicitam ferramentas pelo formato JSON textual. O modelo recebe as descrições e parâmetros das ferramentas no prompt. Isso não significa que todos os provedores estejam usando chamadas nativas de função da API.
 
 O patch recusa hashes desatualizados e trechos que não apareçam exatamente uma vez. As ferramentas não substituem ainda uma camada de bloqueio entre processos externos; a validação de concorrência é feita por hash antes da gravação. Os testes unitários cobrem as funções puras auxiliares, enquanto testes de integração e HTTP permanecem pendentes.
+
+
+## Integração Git (somente leitura)
+
+O módulo `git.rs` usa o executável Git do sistema por meio de argumentos fixos (sem shell), com paginação e locks opcionais desativados. Disponibiliza status, resumo de diff, diff completo, diff staged, histórico limitado a 30 commits e branches. O diretório raiz retornado por `git rev-parse` deve ser exatamente a pasta autorizada em `agent_folder`; assim o Grifo não atravessa o limite do workspace para um repositório pai. A API expõe `GET /api/git/{operation}` e o runner oferece `git_inspect`. Nenhuma operação mutável é oferecida nesta etapa.
