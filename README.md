@@ -8,7 +8,11 @@
 >
 > **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**
 >
-> O Grifo trabalha para que qualquer IA consiga produzir mais com os recursos que possui. **O objetivo não é ser o agente mais pesado ou o modelo mais famoso: é ser eficiente, inclusive em computadores com pouca memória.**
+> O Grifo trabalha para que qualquer IA consiga produzir mais com os recursos que possui.
+
+**O Grifo não precisa ser o melhor. Precisa ser eficiente. E eficiência também é uma forma de poder.**
+
+*Gaste menos tokens, eu prometo — essa mensagem pode ser um clickbait. 🤣🤣🤣* **O objetivo não é ser o agente mais pesado ou o modelo mais famoso: é ser eficiente, inclusive em computadores com pouca memória.**
 
 ## O que existe
 
