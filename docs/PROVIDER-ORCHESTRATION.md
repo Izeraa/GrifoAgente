@@ -99,3 +99,17 @@ Chaves primárias estáveis; exclusão/desativação de conexão não apaga hist
 - Inferir preços/quotas sem fonte confiável.
 - Distribuir a memória entre vários bancos.
 - Prometer compatibilidade universal de tool calling entre provedores.
+
+
+## Primeira implementação do cadastro
+
+A API local agora expõe:
+- GET /api/providers — lista conexões sem devolver credenciais.
+- POST /api/providers — cria ou atualiza uma conexão; ao atualizar, enviar id.
+- DELETE /api/providers/{id} — remove conexão e sua credencial associada.
+
+Campos: name, provider (identificador livre com letras/números/hífen/underscore), kind (direct/aggregator/local), base_url, model, access_tier (free/paid/unknown), enabled, priority e api_key.
+
+O cadastro fica em provider_connections dentro de grifo.sqlite3. O banco armazena apenas secret_ref; as chaves ficam em grifo-secrets.json, separado do banco, protegido com permissão 0600 em sistemas Unix, substituição por arquivo temporário e exclusão do Git. A API devolve apenas api_key_set. Enviar api_key vazio numa atualização mantém a credencial existente.
+
+A conexão cadastrada ainda não é usada pelo runner. O cadastro é infraestrutura administrativa; a seleção/execução multi-provedor virá após adaptadores e testes. O endpoint também não verifica cotas nem confirma se o plano é gratuito: access_tier é uma declaração de configuração do usuário, não uma descoberta automática.
