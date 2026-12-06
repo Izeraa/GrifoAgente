@@ -94,7 +94,7 @@ impl TaskScheduler {
         .map_err(|error| format!("Falha ao carregar tarefas: {error}"))?;
 
         let mut restored = 0;
-        for mut record in stored {
+        for record in stored {
             let mut snapshot = record.snapshot;
             if snapshot.status == TaskStatus::Running {
                 snapshot.status = TaskStatus::Queued;
@@ -173,7 +173,7 @@ impl TaskScheduler {
         .map_err(|error| format!("Falha ao persistir tarefa: {error}"))?
         .map_err(|error| format!("Falha ao persistir tarefa: {error}"))?;
 
-        self.tasks.write().await.insert(snapshot.id, snapshot.clone());
+        self.cache_task(snapshot.clone()).await;
 
         let sender = self.queues.get(&entry.class).ok_or("Fila indisponível.")?;
         if sender.send(Job {
@@ -190,6 +190,21 @@ impl TaskScheduler {
             return Err("Não foi possível encaminhar a tarefa.".into());
         }
         Ok(snapshot)
+    }
+
+    async fn cache_task(&self, snapshot: TaskSnapshot) {
+        let mut tasks = self.tasks.write().await;
+        if tasks.len() >= 256 {
+            let mut finished: Vec<u64> = tasks.iter()
+                .filter(|(_, task)| matches!(task.status, TaskStatus::Succeeded | TaskStatus::Failed))
+                .map(|(id, _)| *id)
+                .collect();
+            finished.sort_unstable();
+            for old_id in finished.into_iter().take(64) {
+                tasks.remove(&old_id);
+            }
+        }
+        tasks.insert(snapshot.id, snapshot);
     }
 
     pub async fn get(&self, id: u64) -> Option<TaskSnapshot> {
