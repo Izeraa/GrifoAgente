@@ -27,3 +27,24 @@ Personas de prompt sobre a IA do Grifo: Analista de Sistemas, Implementador, Rev
 Os mesmos três papéis como módulos reais, com ferramentas e processos próprios, e um **orquestrador em Rust determinístico** (não precisa ser um modelo). Regra: sucesso só com evidência (diff, compilação, teste ou relatório verificável).
 
 Não implementar um sistema grande de agentes antes de concluir as etapas 0 e 1.
+
+
+## Etapa 1.5 — Workspace eficiente (fundação parcial implementada)
+- **Implementado no backend:** leitura de intervalos de linhas (`/api/fs/read-range`) e patch literal único (`/api/fs/patch`), com pasta autorizada, confirmação de escrita, backup e recusa de correspondências ambíguas.
+- Integrar essas operações como ferramentas nativas do agente, em vez de depender apenas de instruções em texto.
+- Criar busca de arquivos e símbolos com resultados compactos (caminho, linha, assinatura e resumo).
+- Indexação incremental: reindexar apenas arquivos alterados, usando tamanho/data/hash e invalidando entradas obsoletas.
+- Resolver funções e símbolos por parser quando disponível; fallback textual explícito quando não houver parser.
+- Aplicar patches com verificação de versão/hash para evitar sobrescrever alterações concorrentes.
+- Registrar tarefas, operações, diffs, backups, validações e resultados com proveniência.
+
+## Etapa 1.6 — Persistência modular
+- Avaliar quais módulos precisam de SQLite próprio e quais devem compartilhar o banco existente.
+- Definir IDs estáveis e contratos de referência entre bancos; não duplicar conteúdo sem necessidade.
+- Implementar catálogo de projeto que relacione raiz autorizada, caminhos, arquivos, símbolos, funções, dependências e bancos especializados.
+- Criar migrações e backup/restauração antes de remover estruturas antigas.
+
+## Etapa 1.7 — Execução e validação verificáveis
+- Separar resultado proposto, patch aplicado, compilação, testes e QA.
+- Criar fluxo de aprovação simples para operações de risco, com diff legível, backup e reversão.
+- Não declarar sucesso com base apenas na resposta do modelo.
