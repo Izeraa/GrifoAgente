@@ -8,11 +8,11 @@ Descreve o que o código contém hoje. Itens planejados estão no [ROADMAP.md](R
 |---|---|
 | `main.rs` | Carrega `grifo-config.json`, inicializa o histórico e sobe o servidor em `127.0.0.1:3000`. Declara os módulos `config`, `database`, `llm`, `runner`, `server`, `tree`. |
 | `config.rs` | `AgentConfig`: fonte do modelo (`provider`), `base_url`, `api_key`, `model`, `agent_folder`. Validação por fonte; aceita o campo antigo `llamafile_url`; `public()` remove a chave antes de enviar ao navegador. |
-| `database.rs` | Histórico de conversa em `grifo.sqlite3` (tabela `chat_history`, últimas 60 mensagens). |
+| `database.rs` | Histórico de conversa e memória Git em `grifo.sqlite3` (`chat_history`, `git_repositories`, `git_commits`, `git_commit_files`). |
 | `llm.rs` | Chamada simples (sem streaming) a `{base_url}/chat/completions`, com Bearer opcional e timeout de 300 s. Usada pela análise de arquivos da Árvore. |
-| `runner.rs` | Chat com ferramentas via crate `yoagent`, em SSE: `list_files`, `read_file`, `search`, `write_file`, `edit_file` (a ferramenta `bash` não é oferecida). Limites de contexto, saída e rodadas. |
+| `runner.rs` | Chat com ferramentas via crate `yoagent`, em SSE: `list_files`, `read_file`, `search`, `write_file`, `edit_file`, `git_inspect`, `git_sync_history`, `git_history_search` (a ferramenta `bash` não é oferecida). Limites de contexto, saída e rodadas. |
 | `server.rs` | Rotas Axum, arquivos estáticos (`web/`), teste de conexão, rotas de arquivo, Git e Árvore. |
-| `git.rs` | Inspeção somente leitura do Git por comandos fixos, restrita à raiz exata da pasta autorizada. |
+| `git.rs` | Inspeção Git, sincronização do histórico e pesquisa SQLite; comandos fixos, restritos à raiz exata da pasta autorizada. |
 | `tree.rs` | Árvore do projeto: um `.sqlite` por subprojeto em `trees/`, varredura de pasta com numeração §, funções, manifesto e prompt `SendSqlite`. |
 
 ## Fluxo
@@ -78,3 +78,8 @@ O patch recusa hashes desatualizados e trechos que não apareçam exatamente uma
 ## Integração Git (somente leitura)
 
 O módulo `git.rs` usa o executável Git do sistema por meio de argumentos fixos (sem shell), com paginação e locks opcionais desativados. Disponibiliza status, resumo de diff, diff completo, diff staged, histórico limitado a 30 commits e branches. O diretório raiz retornado por `git rev-parse` deve ser exatamente a pasta autorizada em `agent_folder`; assim o Grifo não atravessa o limite do workspace para um repositório pai. A API expõe `GET /api/git/{operation}` e o runner oferece `git_inspect`. Nenhuma operação mutável é oferecida nesta etapa.
+
+
+## Memória histórica Git/SQLite
+
+A sincronização `git_sync_history` (ou `POST /api/git/sync`) lê até 100 commits recentes e seus caminhos alterados. `database.rs` mantém três tabelas relacionadas: `git_repositories` (identidade local por SHA-256 do caminho canônico, branch, HEAD e última sincronização), `git_commits` (hash, autor, data e assunto) e `git_commit_files` (relação commit ↔ caminho). O conteúdo dos arquivos não é copiado para o banco; permanece no Git/workspace. A pesquisa `git_history_search` (ou `GET /api/git/history?q=...`) localiza commits por assunto, autor ou caminho. A sincronização usa upsert para evitar duplicações e não altera o repositório. A busca consulta somente commits já indexados.
