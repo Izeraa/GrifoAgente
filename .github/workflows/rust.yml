@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feat/persistent-task-storage]
+    branches: [main, feat/modular-core-architecture, feat/lightweight-task-orchestrator]
 
 permissions:
   contents: read
