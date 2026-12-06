@@ -33,14 +33,14 @@ O Rust desta versão **nunca foi compilado** por quem a integrou (sem `cargo` no
 `node --check` em todos os `.js`; navegador automatizado (Playwright) nas telas de Árvore, painel do item, importação `.txt`, `SendSqlite` e configurações; conferência estática de chaves/parênteses nos `.rs`; busca de segredos e de referências ao `_antigos` no frontend.
 
 
-## Workspace localizado — 06/12/2026
+## Workspace — ferramentas integradas (06/12/2026)
 
 | Item | Código | Testado | Observação |
 |---|---|---|---|
-| `GET /api/fs/read-range` | Sim | NÃO EXECUTADO | Lê intervalo de linhas de arquivo textual dentro da pasta autorizada; limite de 200 KB e até 501 linhas por chamada. |
-| `POST /api/fs/patch` | Sim | NÃO EXECUTADO | Exige `write: true`; exige correspondência literal única; cria backup temporal, preserva permissões e substitui o arquivo preparado. |
+| `GET /api/fs/read-range` | Sim | NÃO EXECUTADO | Lê intervalo de linhas; limite de 200 KB e até 501 linhas por chamada. |
+| `POST /api/fs/patch` | Sim | NÃO EXECUTADO | Exige `write: true`, SHA-256 atual e correspondência literal única; cria backup, revalida hash e preserva permissões. |
 | Busca semântica de símbolos e indexação incremental | Não | — | Roadmap. |
-| Integração das operações como ferramentas nativas do modelo | Não | — | Roadmap; as rotas estão disponíveis no backend, mas o runner ainda não as invoca diretamente. |
+| Ferramenta `read_range` no runner | Sim | NÃO EXECUTADO | Disponível quando as ferramentas de leitura estão ativadas; limita leitura a 501 linhas e 200 KB. |\n| Ferramenta `patch_file` no runner | Sim | NÃO EXECUTADO | Disponível quando escrita está ativada; exige SHA-256, trecho literal único, backup e revalidação antes de substituir. |
 | Catálogo central multi-banco e contratos entre módulos | Não | — | Decisão arquitetural documentada; implementação futura. |
 
-**Importante:** as rotas de workspace foram adicionadas diretamente ao backend e conferidas no conteúdo do repositório. Ainda não foi executado `cargo fmt`, `cargo check`, `cargo test` nem teste HTTP contra o servidor Rust após esta alteração. Faça backup da pasta de projeto e valide localmente antes de habilitar escrita em tarefas reais.
+**Importante:** `read_range` e `patch_file` foram adicionadas ao conjunto de ferramentas que o runner apresenta e executa pelo mecanismo de ferramentas existente. A rota HTTP de patch também exige SHA-256. Foram adicionados testes unitários para substituição única, recusa de trechos ausentes/ambíguos, intervalo de linhas e hash. Foi criado GitHub Actions em `.github/workflows/rust.yml` para executar `cargo fmt --all -- --check`, `cargo check --locked` e `cargo test --locked`. A criação do workflow não prova que ele passou: aguarde a execução e confira o resultado. Ainda não houve teste HTTP real nem integração com Llamafile/Ollama.
