@@ -35,7 +35,8 @@ Próximas entregas:
 - Reindexar somente arquivos novos ou alterados; remover entradas obsoletas sem apagar notas manuais.
 - Catalogar símbolos e funções com parser quando disponível e fallback textual claramente identificado.
 - Relacionar arquivos, símbolos, chamadas, dependências e nós da árvore.
-- Consultar relações de entrada e saída e recuperar contexto conectado sob demanda.
+- [x] Cruzar histórico Git com nós, funções e relações já cadastrados na Árvore; recuperar contexto conectado sob demanda. **Código presente; validação de comportamento pendente.**
+- Evoluir o mapa para identificar símbolos efetivamente alterados por diff e chamadas/dependências com análise sintática.
 - Registrar origem, data, método e confiança de cada informação automática ou manual.
 
 A árvore e o grafo continuam sendo duas visualizações da mesma rede de conhecimento, não dois sistemas concorrentes.
