@@ -15,6 +15,7 @@ Estados: **Implementado** = código presente; **Validado** = executado com evid�
 ## Prioridade 1 — Workspace eficiente
 
 - [x] Integrar inspeção Git somente leitura (status, diff, diff staged, histórico e branches) no backend e no runner. **Código presente; validação automatizada pendente.**
+- [x] Indexar histórico Git no SQLite, relacionando commits e arquivos e permitindo pesquisa por assunto, autor e caminho. **Código presente; validação automatizada pendente.**
 - Implementar checkpoints/commits controlados com aprovação explícita, diff prévio e trilha de auditoria; nunca habilitar comandos arbitrários ou operações destrutivas automáticas.
 
 Fundação presente no backend, ainda sem validação Rust registrada:
