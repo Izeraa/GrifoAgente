@@ -18,7 +18,8 @@
 
 - Backend Rust 2021 (Tokio + Axum), servindo a interface web em `127.0.0.1:3000`.
 - Duas interfaces de chat: **Modo Grifo** (conversa e planejamento, sem ferramentas) e **Modo Yoagent** (ferramentas de arquivo ativas).
-- **Roteamento multi-provedor em runtime**: o chat prioriza conexões locais e conexões remotas explicitamente marcadas como gratuitas; custos desconhecidos e pagos ficam fora da seleção automática. Sem conexão elegível, mantém a configuração legada. Ver [docs/ROTEAMENTO-PROVEDORES.md](docs/ROTEAMENTO-PROVEDORES.md).\n- **Fonte do modelo** configurável: Llamafile, Ollama, ChatGPT/OpenAI, Claude (Anthropic), DeepSeek, NVIDIA NIM e outro endpoint compatível com OpenAI. Ver [docs/PROVIDERS.md](docs/PROVIDERS.md).
+- **Roteamento multi-provedor em runtime**: o chat prioriza conexões locais e conexões remotas explicitamente marcadas como gratuitas; custos desconhecidos e pagos ficam fora da seleção automática. Sem conexão elegível, mantém a configuração legada. Ver [docs/ROTEAMENTO-PROVEDORES.md](docs/ROTEAMENTO-PROVEDORES.md).
+- **Fonte do modelo** configurável: Llamafile, Ollama, ChatGPT/OpenAI, Claude (Anthropic), DeepSeek, NVIDIA NIM e outro endpoint compatível com OpenAI. Ver [docs/PROVIDERS.md](docs/PROVIDERS.md).
 - **Gerenciador de Projetos 🗂️**: cadastra uma pasta dentro da pasta autorizada, lê arquivos textuais com limites, armazena conteúdo e metadados em `projects.sqlite3`, indexa declarações comuns em várias linguagens e oferece navegação por colunas e envio de um arquivo selecionado à IA. Não reorganiza arquivos nem substitui a Árvore. Ver [docs/PROJETOS-E-LEITURA.md](docs/PROJETOS-E-LEITURA.md).
 - **Árvore do projeto** (módulo Tree): editor visual, um `.sqlite` por subprojeto, numeração § (Indice1–5), funções por arquivo, estado e % de conclusão, importação/exportação de estrutura `.txt`, análise de funções pela IA e o `SendSqlite` (prompt de contexto). As setas registram relações direcionais e a relação mútua `coexiste com`, com índices de entrada e saída no SQLite. Ver [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md).
 - Edição de arquivo por IA no Yoagent: `/editar` + `/aplicar` (com confirmação e `.bak`).
@@ -72,6 +73,8 @@ Em **Configurações** (ícone de engrenagem): escolha a fonte do modelo, o ende
 Resumo em [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md). O PC alvo é modesto (Celeron N4020, 4 GB de RAM): não aumente limites sem testar.
 
 ## Documentação
+
+**Para continuidade por outras IAs:** comece por [AI-HANDOFF.md](AI-HANDOFF.md), que aponta para o [mapa do código](docs/AI-CODE-MAP.md), o [modelo de dados SQLite](docs/AI-DATA-MODEL.md) e a [referência da API](docs/AI-API-REFERENCE.md).
 
 [DADOS-LOCAIS.md](docs/DADOS-LOCAIS.md) · [ARQUITETURA-MODULAR.md](docs/ARQUITETURA-MODULAR.md) · [EXECUTOR-TAREFAS.md](docs/EXECUTOR-TAREFAS.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) · [ROADMAP.md](ROADMAP.md) · [docs/PLANO-EVOLUCAO.md](docs/PLANO-EVOLUCAO.md) · [CHANGELOG.md](CHANGELOG.md) · [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md) · [docs/PROVIDERS.md](docs/PROVIDERS.md) · [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md) · [docs/VSCODE-INTEGRATION.md](docs/VSCODE-INTEGRATION.md) · [docs/RELATORIO-INTEGRACAO.md](docs/RELATORIO-INTEGRACAO.md) · [docs/PROJETOS-E-LEITURA.md](docs/PROJETOS-E-LEITURA.md)
 
