@@ -259,26 +259,38 @@ async fn worker_loop(
         }
 
         let outcome = job.handler.execute(job.payload).await;
+        // Persiste o estado terminal antes de publicá-lo no cache. Assim, uma
+        // consulta que já observa Succeeded/Failed também pode confiar no SQLite.
         let completed = {
-            let mut tasks = tasks.write().await;
-            tasks.get_mut(&job.id).map(|task| {
+            let tasks = tasks.read().await;
+            tasks.get(&job.id).cloned().map(|mut task| {
                 task.finished_at = Some(unix_timestamp());
                 match outcome {
                     Ok(result) => {
                         task.status = TaskStatus::Succeeded;
                         task.result = Some(result);
+                        task.error = None;
                     }
                     Err(error) => {
                         task.status = TaskStatus::Failed;
                         task.error = Some(error);
                     }
                 }
-                task.clone()
+                task
             })
         };
         if let Some(snapshot) = completed {
-            if let Err(error) = persist_snapshot(snapshot).await {
-                eprintln!("{error}");
+            match persist_snapshot(snapshot.clone()).await {
+                Ok(()) => {
+                    tasks.write().await.insert(snapshot.id, snapshot);
+                }
+                Err(error) => {
+                    eprintln!("{error}");
+                    let mut failed = snapshot;
+                    failed.status = TaskStatus::Failed;
+                    failed.error = Some(format!("Não foi possível persistir o resultado da tarefa: {error}"));
+                    tasks.write().await.insert(failed.id, failed);
+                }
             }
         }
     }
