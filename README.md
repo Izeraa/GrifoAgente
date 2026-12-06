@@ -15,6 +15,18 @@
 - Edição de arquivo por IA no Yoagent: `/editar` + `/aplicar` (com confirmação e `.bak`).
 - Histórico de conversa em SQLite (últimas 60 mensagens).
 
+## Conhecimento relacional: árvores, genealogia e grafos
+
+No Grifo, árvore genealógica e grafo não são ideias opostas ou sistemas separados. **Uma árvore é uma forma particular de grafo**, organizada hierarquicamente. A árvore mostra a estrutura e a origem das relações; o grafo amplia essa visão, permitindo observar conexões entre elementos de diferentes ramos e níveis.
+
+Essa relação é importante para a arquitetura do conhecimento: cada informação pode ter uma posição na estrutura e, ao mesmo tempo, manter ligações com outras informações, arquivos, funções, conceitos e partes do projeto. Assim, o conhecimento não fica limitado a uma lista de pastas ou a uma hierarquia isolada.
+
+A própria interface das árvores utiliza controles de **entrada e saída**, identificados visualmente pelos botões verde e vermelho, para mostrar as relações do elemento com o restante da estrutura. Eles tornam visível o fluxo das conexões: de onde uma relação chega e para onde ela segue.
+
+A proposta é tratar a árvore como uma representação navegável do conhecimento e o grafo como a visão das relações que atravessam essa estrutura. As duas perspectivas trabalham juntas, conectadas à memória SQLite e ao contexto utilizado pelos modelos de IA.
+
+> **Princípio do Grifo:** uma IA não deve apenas armazenar informações. Deve preservar e explorar a origem, as relações, as dependências e a evolução de cada conhecimento.
+
 ## O que ainda NÃO existe
 
 Handoff, Mascarados e Professores como módulos, extensão para VS Code/VSCodium (Grifo Bridge), integração MCP. Estão no [ROADMAP.md](ROADMAP.md) como planejados.
