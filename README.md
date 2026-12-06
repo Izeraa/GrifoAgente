@@ -67,3 +67,14 @@ Resumo em [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md). O PC alvo é modesto (
 ## Mascarados 🎭 e Professores 👨‍🏫 (planejado)
 
 Mascarados são personas de prompt sobre a IA do Grifo (Analista de Sistemas, Implementador, Revisor/QA): simples e econômicos, mas não especialistas estruturais. Professores são os mesmos papéis como módulos de software reais, com ferramentas e processos próprios e resultados verificáveis. Nenhum dos dois está implementado. Regra: nenhum módulo declara sucesso só porque o modelo disse que terminou; é preciso evidência (diff, compilação, teste, relatório).
+
+
+## Filosofia e arquitetura evolutiva
+
+A filosofia do projeto está em [docs/FILOSOFIA.md](docs/FILOSOFIA.md). Em resumo: simplicidade e robustez se complementam; ideias, análises, QA, implementação e validação são etapas distintas; modelos devem pensar e o Grifo deve executar operações mecânicas com eficiência; a memória deve fornecer contexto catalogado sob demanda; o projeto deve permanecer independente de provedor de IA.
+
+### Operações de edição localizada
+
+O backend oferece `GET /api/fs/read-range` para recuperar intervalos de linhas e `POST /api/fs/patch` para substituir um trecho exato e único de um arquivo existente. O patch exige `write: true`, respeita a pasta autorizada, verifica que o trecho aparece exatamente uma vez, cria backup com sufixo temporal e preserva as permissões do arquivo. Se o trecho não aparecer exatamente uma vez, a operação é recusada. Essas rotas são uma base de execução localizada; busca semântica de símbolos, indexação incremental e orquestração de QA continuam no roadmap.
+
+A arquitetura admite SQLite por módulo ou bancos compartilhados. A escolha deve ser guiada por isolamento, consistência, custo de manutenção e necessidade de consultas cruzadas — não por uma regra de que tudo precisa caber em um único arquivo.
