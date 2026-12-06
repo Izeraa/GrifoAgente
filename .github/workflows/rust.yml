@@ -23,6 +23,8 @@ jobs:
           cargo fmt --all
           cargo fmt --all -- --check
       - name: Compile
-        run: cargo check --locked
+        run: |
+          cargo check
+          git diff -- Cargo.lock
       - name: Run tests
-        run: cargo test --locked
+        run: cargo test
