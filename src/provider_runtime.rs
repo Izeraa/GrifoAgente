@@ -3,7 +3,7 @@
 //! remotas só entram quando o usuário as marcou explicitamente como gratuitas.
 //! Planos pagos e custos desconhecidos não são usados automaticamente.
 use crate::{config::AgentConfig, database};
-use std::{collections::HashMap, time::Duration};
+use std::collections::HashMap;
 
 fn local_http(url: &reqwest::Url) -> bool {
     url.scheme() == "http"
@@ -53,7 +53,7 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
             continue;
         }
         let parsed = reqwest::Url::parse(&record.base_url).ok();
-        if key.len() > 0 && parsed.as_ref().is_some_and(|url| !url.scheme().eq("https") && !local_http(url)) {
+        if !key.is_empty() && parsed.as_ref().is_some_and(|url| !url.scheme().eq("https") && !local_http(url)) {
             continue;
         }
         return Ok(Some(AgentConfig {
