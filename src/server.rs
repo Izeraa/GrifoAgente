@@ -19,6 +19,165 @@ use crate::tree;
 
 pub type SharedConfig = Arc<RwLock<Option<AgentConfig>>>;
 
+#[derive(Debug, Deserialize)]
+struct ProviderConnectionInput {
+    id: Option<i64>,
+    name: String,
+    provider: String,
+    kind: String,
+    base_url: String,
+    #[serde(default)]
+    model: String,
+    #[serde(default = "default_access_tier")]
+    access_tier: String,
+    #[serde(default = "default_enabled")]
+    enabled: bool,
+    #[serde(default)]
+    priority: i32,
+    #[serde(default)]
+    api_key: Option<String>,
+}
+
+fn default_access_tier() -> String { "unknown".to_string() }
+fn default_enabled() -> bool { true }
+
+static PROVIDER_SECRET_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn read_provider_secrets() -> Result<std::collections::HashMap<String, String>, String> {
+    match tokio::fs::read_to_string("grifo-secrets.json").await {
+        Ok(data) => serde_json::from_str(&data).map_err(|_| "Arquivo de segredos inválido.".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(std::collections::HashMap::new()),
+        Err(_) => Err("Não foi possível ler o arquivo de segredos.".to_string()),
+    }
+}
+
+async fn write_provider_secrets(secrets: &std::collections::HashMap<String, String>) -> Result<(), String> {
+    let data = serde_json::to_vec_pretty(secrets).map_err(|_| "Não foi possível serializar segredos.".to_string())?;
+    let temporary = "grifo-secrets.json.tmp";
+    tokio::fs::write(temporary, data).await.map_err(|_| "Não foi possível gravar segredos.".to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(temporary, std::fs::Permissions::from_mode(0o600)).await
+            .map_err(|_| "Não foi possível proteger o arquivo de segredos.".to_string())?;
+    }
+    tokio::fs::rename(temporary, "grifo-secrets.json").await
+        .map_err(|_| "Não foi possível substituir o arquivo de segredos.".to_string())
+}
+
+fn valid_provider_slug(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 64
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn provider_public(record: &crate::database::ProviderConnectionRecord, api_key_set: bool) -> Value {
+    json!({
+        "id": record.id, "name": record.name, "provider": record.provider,
+        "kind": record.kind, "base_url": record.base_url, "model": record.model,
+        "access_tier": record.access_tier, "enabled": record.enabled,
+        "priority": record.priority, "api_key_set": api_key_set
+    })
+}
+
+async fn list_providers() -> Response {
+    let _guard = PROVIDER_SECRET_LOCK.lock().await;
+    let secrets = match read_provider_secrets().await {
+        Ok(value) => value,
+        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    };
+    match tokio::task::spawn_blocking(crate::database::list_provider_connections).await {
+        Ok(Ok(records)) => {
+            let items: Vec<Value> = records.iter().map(|record| {
+                provider_public(record, secrets.contains_key(&record.secret_ref))
+            }).collect();
+            (StatusCode::OK, Json(json!({"success":true,"providers":items}))).into_response()
+        }
+        _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível listar provedores.").into_response(),
+    }
+}
+
+async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Response {
+    input.name = input.name.trim().to_string();
+    input.provider = input.provider.trim().to_lowercase();
+    input.kind = input.kind.trim().to_lowercase();
+    input.base_url = input.base_url.trim().trim_end_matches('/').to_string();
+    input.model = input.model.trim().to_string();
+    input.access_tier = input.access_tier.trim().to_lowercase();
+
+    if input.name.is_empty() || input.name.len() > 100 || !valid_provider_slug(&input.provider) {
+        return error_response(StatusCode::BAD_REQUEST, "Informe nome e identificador válidos para o provedor.").into_response();
+    }
+    if !matches!(input.kind.as_str(), "direct" | "aggregator" | "local") {
+        return error_response(StatusCode::BAD_REQUEST, "Tipo inválido: use direct, aggregator ou local.").into_response();
+    }
+    if !matches!(input.access_tier.as_str(), "free" | "paid" | "unknown") {
+        return error_response(StatusCode::BAD_REQUEST, "Acesso inválido: use free, paid ou unknown.").into_response();
+    }
+    if !(input.base_url.starts_with("https://")
+        || input.base_url.starts_with("http://localhost")
+        || input.base_url.starts_with("http://127.0.0.1")) {
+        return error_response(StatusCode::BAD_REQUEST, "Use HTTPS; HTTP só é permitido para localhost.").into_response();
+    }
+    if input.base_url.len() > 500 || input.model.len() > 200 {
+        return error_response(StatusCode::BAD_REQUEST, "Endereço ou nome de modelo muito longo.").into_response();
+    }
+
+    let _guard = PROVIDER_SECRET_LOCK.lock().await;
+    let mut secrets = match read_provider_secrets().await {
+        Ok(value) => value,
+        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    };
+    let secret_ref = input.id.map(|id| format!("provider:{id}")).unwrap_or_default();
+    let existing_secret = if input.id.is_some() { secrets.get(&secret_ref).cloned() } else { None };
+    let supplied_key = input.api_key.take().unwrap_or_default();
+    let key = if supplied_key.trim().is_empty() { existing_secret } else { Some(supplied_key.trim().to_string()) };
+
+    let secret_ref_for_db = if input.id.is_some() { secret_ref.clone() } else { String::new() };
+    let saved_id = match tokio::task::spawn_blocking(move || crate::database::save_provider_connection(
+        input.id, &input.name, &input.provider, &input.kind, &input.base_url, &input.model,
+        &input.access_tier, input.enabled, input.priority, &secret_ref_for_db
+    )).await {
+        Ok(Ok(id)) => id,
+        _ => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível salvar a conexão.").into_response(),
+    };
+
+    let final_ref = format!("provider:{saved_id}");
+    if let Some(key) = key { secrets.insert(final_ref.clone(), key); }
+    else { secrets.remove(&final_ref); }
+    if let Err(error) = write_provider_secrets(&secrets).await {
+        return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Conexão salva, mas não foi possível proteger a credencial: {error}")).into_response();
+    }
+
+    let record = match tokio::task::spawn_blocking(crate::database::list_provider_connections).await {
+        Ok(Ok(records)) => records.into_iter().find(|record| record.id == saved_id),
+        _ => None,
+    };
+    match record {
+        Some(record) => (StatusCode::OK, Json(json!({"success":true,"provider":provider_public(&record, secrets.contains_key(&final_ref))}))).into_response(),
+        None => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Conexão salva, mas não foi possível recuperá-la.").into_response(),
+    }
+}
+
+async fn delete_provider(Path(id): Path<i64>) -> Response {
+    let _guard = PROVIDER_SECRET_LOCK.lock().await;
+    let deleted = match tokio::task::spawn_blocking(move || crate::database::delete_provider_connection(id)).await {
+        Ok(Ok(value)) => value,
+        _ => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível excluir a conexão.").into_response(),
+    };
+    if !deleted { return error_response(StatusCode::NOT_FOUND, "Conexão não encontrada.").into_response(); }
+    let mut secrets = match read_provider_secrets().await {
+        Ok(value) => value,
+        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    };
+    secrets.remove(&format!("provider:{id}"));
+    if let Err(error) = write_provider_secrets(&secrets).await {
+        return error_response(StatusCode::INTERNAL_SERVER_ERROR, error).into_response();
+    }
+    (StatusCode::OK, Json(json!({"success":true,"deleted":id}))).into_response()
+}
+
+
+
 
 pub fn create_router(config: SharedConfig) -> Router {
     // Prefere ./web (a pasta do projeto onde o servidor roda); se não existir,
@@ -31,6 +190,8 @@ pub fn create_router(config: SharedConfig) -> Router {
 
     Router::new()
     .route("/api/config", post(save_config).get(get_config))
+    .route("/api/providers", get(list_providers).post(save_provider))
+    .route("/api/providers/{id}", axum::routing::delete(delete_provider))
     .route("/api/test", post(test_connection))
     .route("/api/chat", post(crate::runner::chat))
     .route("/api/history", get(get_history).post(save_history))
