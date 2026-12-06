@@ -100,3 +100,14 @@ A execução #63 do GitHub Actions concluiu com sucesso no commit `a9379046f8d36
 | Testes unitários do parser | Sim | CI #63 aprovado | Testa declarações, spans e exclusão de comentários/strings. |
 
 Limitações: somente Rust; parser lexical conservador, não resolve namespaces, traits, métodos homônimos, macros ou dispatch dinâmico. Referências por nome podem ser ambíguas. O índice precisa ser atualizado após alterações. Ainda não relaciona linhas alteradas de um commit aos símbolos efetivamente modificados.
+
+
+## Diff Git ligado a símbolos Rust — 06/12/2026
+
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| symbols::changed_symbols | Sim | Aguardando CI | Cruza hunks novos/modificados de HEAD^..HEAD com intervalos do índice atual. |
+| git_changed_symbols | Sim | Aguardando CI | Ferramenta do agente por caminho .rs. |
+| GET /api/symbols/changed | Sim | Aguardando CI | Endpoint de consulta por caminho. |
+
+Escopo deliberado: somente o último commit, somente linhas novas/modificadas e somente símbolos presentes no índice atual. Execute symbol_index após atualizar o projeto para o HEAD. Remoções puras e símbolos excluídos não aparecem; a resolução de chamadores permanece aproximada por nome. CI e testes de integração pendentes.
