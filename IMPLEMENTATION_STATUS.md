@@ -71,3 +71,15 @@ A integração não executa `add`, `commit`, `reset`, `clean`, `pull`, `push` ou
 | Relação commit ↔ arquivos | Sim | NÃO EXECUTADO | Arquivos são lidos do Git com `diff-tree`; nomes são separados por NUL. |
 
 A sincronização não modifica arquivos, branches ou commits. A busca consulta apenas o histórico já indexado; sincronize novamente após novos commits. A identidade do repositório é derivada do caminho canônico local, portanto mover o projeto cria uma identidade de índice separada. Ainda faltam testes de integração Git/SQLite e HTTP.
+
+
+## Mapa de impacto Git + Árvore — 06/12/2026
+
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| `src/knowledge.rs` | Sim | Aguardando CI | Cruza caminhos dos commits indexados com nós dos bancos `trees/*.sqlite`; retorna funções e relações de entrada/saída já cadastradas. |
+| Ferramenta `git_tree_impact` | Sim | Aguardando CI | Disponível ao modelo no runner quando as ferramentas estão habilitadas. |
+| `GET /api/git/impact` | Sim | Aguardando CI | Consulta sob demanda, somente leitura. |
+| Correspondência commit/arquivo/nó/função | Sim | NÃO EXECUTADO | Correspondência por caminho canônico exato; não identifica ainda quais funções foram efetivamente alteradas. |
+
+A consulta depende de histórico Git previamente sincronizado e de caminhos já cadastrados na Árvore. Limites: até 30 commits por consulta e 80 resultados. O mapa não infere chamadas nem dependências ausentes: apenas expõe as relações existentes no grafo. Ainda faltam testes automatizados com repositório e bancos de árvore temporários, além de teste HTTP real.
