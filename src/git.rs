@@ -1,7 +1,8 @@
-//! Integração controlada com o Git do sistema.
+//! Integração controlada com o Git do sistema e memória histórica no SQLite.
 //!
-//! Somente inspeção: status, diff, histórico e branches. Não executa comandos
-//! arbitrários nem altera o repositório. Por segurança, a raiz Git precisa ser
+//! A inspeção e sincronização usam comandos fixos, sem shell. A sincronização
+//! grava apenas metadados e relações commit/arquivo no banco do Grifo; não
+//! altera arquivos, branches ou commits do repositório. A raiz Git precisa ser
 //! exatamente a pasta autorizada pelo usuário.
 
 use serde_json::{json, Value};
