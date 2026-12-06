@@ -213,7 +213,8 @@ pub fn changed_symbols(workspace:&str,path:&str)->Result<Value,String>{
         let b=s["line_end"].as_u64().unwrap_or(0) as usize;
         ranges.iter().any(|(x,y)|a<=*y&&b>=*x)
     }).collect();
-    Ok(json!({"success":true,"operation":"git_changed_symbols","head":head,"path":rel,"changed_line_ranges":ranges.iter().map(|(a,b)|json!({"start":a,"end":b})).collect::<Vec<_>>(),"symbols_overlapping_changes":changed,"symbol_count":changed.len(),"note":"Compara apenas as linhas novas do diff HEAD^..HEAD com o índice de símbolos atual. Reindexe o projeto no HEAD antes da análise. Símbolos removidos ou somente linhas removidas não aparecem; funções que apenas chamam símbolos afetados exigem análise de impacto separada."}))
+    let changed_count=changed.len();
+    Ok(json!({"success":true,"operation":"git_changed_symbols","head":head,"path":rel,"changed_line_ranges":ranges.iter().map(|(a,b)|json!({"start":a,"end":b})).collect::<Vec<_>>(),"symbols_overlapping_changes":changed,"symbol_count":changed_count,"note":"Compara apenas as linhas novas do diff HEAD^..HEAD com o índice de símbolos atual. Reindexe o projeto no HEAD antes da análise. Símbolos removidos ou somente linhas removidas não aparecem; funções que apenas chamam símbolos afetados exigem análise de impacto separada."}))
 }
 pub async fn changed_symbols_async(workspace:String,path:String)->Result<Value,String>{
     tokio::task::spawn_blocking(move||changed_symbols(&workspace,&path)).await.map_err(|e|e.to_string())?
