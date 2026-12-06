@@ -9,6 +9,8 @@ pub async fn complete(
     user: &str,
     max_tokens: u32,
 ) -> Result<String, String> {
+    let selected = crate::provider_runtime::select(config).await.ok().flatten();
+    let config = selected.as_ref().unwrap_or(config);
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
     let body = json!({
         "model": config.model_id(),
