@@ -7,10 +7,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 use std::{
     collections::HashMap,
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Arc, RwLock,
-    },
+    sync::{Arc, RwLock},
 };
 use tokio::sync::{mpsc, Mutex};
 
@@ -27,7 +24,6 @@ struct HandlerEntry {
 
 struct Job {
     id: u64,
-    kind: String,
     payload: Value,
     handler: Arc<dyn TaskHandler>,
 }
@@ -36,7 +32,6 @@ pub struct TaskScheduler {
     queues: HashMap<TaskClass, mpsc::Sender<Job>>,
     handlers: RwLock<HashMap<String, HandlerEntry>>,
     tasks: Arc<tokio::sync::RwLock<HashMap<u64, TaskSnapshot>>>,
-    next_id: AtomicU64,
 }
 
 impl TaskScheduler {
@@ -64,7 +59,6 @@ impl TaskScheduler {
             queues,
             handlers: RwLock::new(HashMap::new()),
             tasks,
-            next_id: AtomicU64::new(1),
         }
     }
 
@@ -89,6 +83,72 @@ impl TaskScheduler {
         Ok(())
     }
 
+    /// Restaura o histórico recente e recoloca tarefas interrompidas na fila.
+    /// O payload é persistido, portanto a retomada não depende do cliente reenviá-lo.
+    pub async fn restore(&self) -> Result<usize, String> {
+        let stored = tokio::task::spawn_blocking(|| {
+            crate::storage::task_repository::load_recent(256)
+        })
+        .await
+        .map_err(|error| format!("Falha ao carregar tarefas: {error}"))?
+        .map_err(|error| format!("Falha ao carregar tarefas: {error}"))?;
+
+        let mut restored = 0;
+        for mut record in stored {
+            let mut snapshot = record.snapshot;
+            if snapshot.status == TaskStatus::Running {
+                snapshot.status = TaskStatus::Queued;
+                snapshot.started_at = None;
+                persist_snapshot(snapshot.clone()).await?;
+            }
+
+            self.tasks.write().await.insert(snapshot.id, snapshot.clone());
+
+            if snapshot.status != TaskStatus::Queued {
+                continue;
+            }
+
+            let entry = self.handlers
+                .read()
+                .map_err(|_| "Registro de tarefas indisponível.")?
+                .get(&snapshot.kind)
+                .cloned();
+
+            let Some(entry) = entry else {
+                snapshot.status = TaskStatus::Failed;
+                snapshot.finished_at = Some(unix_timestamp());
+                snapshot.error = Some("Tarefa interrompida: handler não registrado nesta versão.".into());
+                self.tasks.write().await.insert(snapshot.id, snapshot.clone());
+                persist_snapshot(snapshot).await?;
+                continue;
+            };
+
+            let Some(sender) = self.queues.get(&entry.class) else {
+                snapshot.status = TaskStatus::Failed;
+                snapshot.finished_at = Some(unix_timestamp());
+                snapshot.error = Some("Tarefa interrompida: classe sem worker disponível.".into());
+                self.tasks.write().await.insert(snapshot.id, snapshot.clone());
+                persist_snapshot(snapshot).await?;
+                continue;
+            };
+
+            if sender.send(Job {
+                id: snapshot.id,
+                payload: record.payload,
+                handler: entry.handler,
+            }).await.is_err() {
+                snapshot.status = TaskStatus::Failed;
+                snapshot.finished_at = Some(unix_timestamp());
+                snapshot.error = Some("Não foi possível restaurar a tarefa na fila.".into());
+                self.tasks.write().await.insert(snapshot.id, snapshot.clone());
+                persist_snapshot(snapshot).await?;
+            } else {
+                restored += 1;
+            }
+        }
+        Ok(restored)
+    }
+
     pub async fn submit(&self, kind: &str, payload: Value) -> Result<TaskSnapshot, String> {
         let entry = self.handlers
             .read()
@@ -97,55 +157,65 @@ impl TaskScheduler {
             .cloned()
             .ok_or_else(|| format!("Tarefa não registrada: {kind}"))?;
 
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let now = unix_timestamp();
-        let snapshot = TaskSnapshot {
-            id,
-            kind: kind.to_string(),
-            class: entry.class,
-            status: TaskStatus::Queued,
-            submitted_at: now,
-            started_at: None,
-            finished_at: None,
-            result: None,
-            error: None,
-        };
+        let submitted_at = unix_timestamp();
+        let kind_for_db = kind.to_string();
+        let payload_for_db = payload.clone();
+        let class = entry.class;
+        let snapshot = tokio::task::spawn_blocking(move || {
+            crate::storage::task_repository::create_task(
+                &kind_for_db,
+                class,
+                submitted_at,
+                &payload_for_db,
+            )
+        })
+        .await
+        .map_err(|error| format!("Falha ao persistir tarefa: {error}"))?
+        .map_err(|error| format!("Falha ao persistir tarefa: {error}"))?;
 
-        {
-            let mut tasks = self.tasks.write().await;
-            if tasks.len() >= 256 {
-                let mut finished: Vec<u64> = tasks.iter()
-                    .filter(|(_, task)| matches!(task.status, TaskStatus::Succeeded | TaskStatus::Failed))
-                    .map(|(id, _)| *id)
-                    .collect();
-                finished.sort_unstable();
-                for old_id in finished.into_iter().take(64) {
-                    tasks.remove(&old_id);
-                }
-            }
-            tasks.insert(id, snapshot.clone());
-        }
+        self.tasks.write().await.insert(snapshot.id, snapshot.clone());
 
         let sender = self.queues.get(&entry.class).ok_or("Fila indisponível.")?;
         if sender.send(Job {
-            id,
-            kind: kind.to_string(),
+            id: snapshot.id,
             payload,
             handler: entry.handler,
         }).await.is_err() {
-            if let Some(task) = self.tasks.write().await.get_mut(&id) {
-                task.status = TaskStatus::Failed;
-                task.finished_at = Some(unix_timestamp());
-                task.error = Some("Fila de execução encerrada.".into());
-            }
+            let mut failed = snapshot.clone();
+            failed.status = TaskStatus::Failed;
+            failed.finished_at = Some(unix_timestamp());
+            failed.error = Some("Fila de execução encerrada.".into());
+            self.tasks.write().await.insert(failed.id, failed.clone());
+            persist_snapshot(failed).await?;
             return Err("Não foi possível encaminhar a tarefa.".into());
         }
         Ok(snapshot)
     }
 
     pub async fn get(&self, id: u64) -> Option<TaskSnapshot> {
-        self.tasks.read().await.get(&id).cloned()
+        if let Some(task) = self.tasks.read().await.get(&id).cloned() {
+            return Some(task);
+        }
+        tokio::task::spawn_blocking(move || crate::storage::task_repository::get_task(id))
+            .await.ok()?.ok()?
     }
+
+    pub async fn list(&self) -> Vec<TaskSnapshot> {
+        let tasks = self.tasks.read().await;
+        let mut result: Vec<_> = tasks.values().cloned().collect();
+        result.sort_by_key(|task| std::cmp::Reverse(task.id));
+        result.truncate(100);
+        result
+    }
+}
+
+async fn persist_snapshot(snapshot: TaskSnapshot) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        crate::storage::task_repository::update_task(&snapshot)
+    })
+    .await
+    .map_err(|error| format!("Falha ao persistir estado da tarefa: {error}"))?
+    .map_err(|error| format!("Falha ao persistir estado da tarefa: {error}"))
 }
 
 async fn worker_loop(
@@ -159,26 +229,43 @@ async fn worker_loop(
         };
         let Some(job) = job else { break };
 
-        if let Some(task) = tasks.write().await.get_mut(&job.id) {
-            task.status = TaskStatus::Running;
-            task.started_at = Some(unix_timestamp());
+        let running = {
+            let mut tasks = tasks.write().await;
+            tasks.get_mut(&job.id).map(|task| {
+                task.status = TaskStatus::Running;
+                task.started_at = Some(unix_timestamp());
+                task.clone()
+            })
+        };
+        if let Some(snapshot) = running {
+            if let Err(error) = persist_snapshot(snapshot).await {
+                eprintln!("{error}");
+            }
         }
 
         let outcome = job.handler.execute(job.payload).await;
-        if let Some(task) = tasks.write().await.get_mut(&job.id) {
-            task.finished_at = Some(unix_timestamp());
-            match outcome {
-                Ok(result) => {
-                    task.status = TaskStatus::Succeeded;
-                    task.result = Some(result);
+        let completed = {
+            let mut tasks = tasks.write().await;
+            tasks.get_mut(&job.id).map(|task| {
+                task.finished_at = Some(unix_timestamp());
+                match outcome {
+                    Ok(result) => {
+                        task.status = TaskStatus::Succeeded;
+                        task.result = Some(result);
+                    }
+                    Err(error) => {
+                        task.status = TaskStatus::Failed;
+                        task.error = Some(error);
+                    }
                 }
-                Err(error) => {
-                    task.status = TaskStatus::Failed;
-                    task.error = Some(error);
-                }
+                task.clone()
+            })
+        };
+        if let Some(snapshot) = completed {
+            if let Err(error) = persist_snapshot(snapshot).await {
+                eprintln!("{error}");
             }
         }
-        let _ = job.kind;
     }
 }
 
@@ -205,18 +292,19 @@ mod tests {
         assert_eq!(submitted.status, TaskStatus::Queued);
 
         let mut completed = None;
-        for _ in 0..50 {
+        for _ in 0..100 {
             if let Some(task) = scheduler.get(submitted.id).await {
                 if task.status == TaskStatus::Succeeded {
                     completed = Some(task);
                     break;
                 }
             }
-            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
         let task = completed.expect("worker should finish the task");
         assert_eq!(task.result, Some(json!({"ok":true})));
     }
+
     struct BarrierHandler(Arc<tokio::sync::Barrier>);
 
     #[async_trait]
@@ -249,9 +337,8 @@ mod tests {
             if a.status == TaskStatus::Succeeded && b.status == TaskStatus::Succeeded {
                 return;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
         panic!("independent workers should reach the barrier and finish together");
     }
-
 }
