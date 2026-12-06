@@ -7,6 +7,7 @@ use axum::{
 };
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -391,7 +392,7 @@ async fn fs_read_range(State(state): State<SharedConfig>, Query(query): Query<Ra
 }
 
 #[derive(Debug, Deserialize)]
-struct PatchBody { path: String, expected: String, replacement: String, #[serde(default)] write: bool }
+struct PatchBody { path: String, expected: String, replacement: String, expected_hash: String, #[serde(default)] write: bool }
 
 async fn fs_patch(State(state): State<SharedConfig>, Json(body): Json<PatchBody>) -> impl IntoResponse {
     if !body.write { return error_response(StatusCode::FORBIDDEN, "A escrita de arquivos está desligada nas configurações."); }
@@ -401,6 +402,13 @@ async fn fs_patch(State(state): State<SharedConfig>, Json(body): Json<PatchBody>
     let metadata = match tokio::fs::metadata(&file).await { Ok(m) if m.is_file() => m, _ => return error_response(StatusCode::BAD_REQUEST, "O arquivo precisa existir.") };
     if metadata.len() > MAX_READ_BYTES { return error_response(StatusCode::BAD_REQUEST, "Arquivo grande demais (limite de 200 KB)."); }
     let original = match tokio::fs::read_to_string(&file).await { Ok(c) => c, Err(_) => return error_response(StatusCode::BAD_REQUEST, "Arquivo não textual ou não UTF-8.") };
+    if body.expected_hash.trim().is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, "Informe expected_hash (SHA-256 do arquivo lido).");
+    }
+    let current_hash = format!("{:x}", Sha256::digest(original.as_bytes()));
+    if current_hash != body.expected_hash {
+        return error_response(StatusCode::CONFLICT, "Conflito: o arquivo mudou desde a leitura. Leia novamente antes de aplicar o patch.");
+    }
     let count = original.matches(&body.expected).count();
     if count != 1 { return error_response(StatusCode::CONFLICT, format!("Patch não aplicado: trecho encontrado {} vezes; esperado exatamente 1.", count)); }
     let updated = original.replacen(&body.expected, &body.replacement, 1);
@@ -408,11 +416,18 @@ async fn fs_patch(State(state): State<SharedConfig>, Json(body): Json<PatchBody>
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let backup = format!("{}.bak.{}", file.to_string_lossy(), stamp);
     if let Err(e) = tokio::fs::copy(&file, &backup).await { return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha no backup: {}", e)); }
+    let current = match tokio::fs::read(&file).await {
+        Ok(bytes) => bytes,
+        Err(e) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao revalidar arquivo: {}", e)),
+    };
+    if format!("{:x}", Sha256::digest(&current)) != body.expected_hash {
+        return error_response(StatusCode::CONFLICT, format!("Conflito: arquivo alterado durante a operação. Backup preservado em {}.", backup));
+    }
     let temp = file.with_extension(format!("grifo-tmp-{}", stamp));
     if let Err(e) = tokio::fs::write(&temp, updated.as_bytes()).await { let _ = tokio::fs::remove_file(&temp).await; return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao preparar patch: {}", e)); }
     if let Err(e) = tokio::fs::set_permissions(&temp, metadata.permissions()).await { let _ = tokio::fs::remove_file(&temp).await; return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao preservar permissões: {}", e)); }
     if let Err(e) = tokio::fs::rename(&temp, &file).await { let _ = tokio::fs::remove_file(&temp).await; return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao substituir arquivo: {}", e)); }
-    (StatusCode::OK, Json(json!({"success":true,"path":file.to_string_lossy(),"backup":backup,"replacements":1,"message":"Patch aplicado; o restante do arquivo foi preservado."})))
+    (StatusCode::OK, Json(json!({"success":true,"path":file.to_string_lossy(),"backup":backup,"replacements":1,"sha256_before":body.expected_hash,"sha256_after":format!("{:x}", Sha256::digest(updated.as_bytes())),"message":"Patch aplicado; o restante do arquivo foi preservado."})))
 }
 
 #[derive(Debug, Deserialize)]
