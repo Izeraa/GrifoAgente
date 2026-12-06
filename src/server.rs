@@ -228,6 +228,10 @@ async fn test_connection(
 }
 
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn error_response(status: StatusCode, message: impl Into<String>) -> (StatusCode, Json<Value>) {
     (
         status,
@@ -388,7 +392,7 @@ async fn fs_read_range(State(state): State<SharedConfig>, Query(query): Query<Ra
     let end = query.end.unwrap_or(start.saturating_add(79)).min(total.max(1));
     if end < start || end - start > 500 { return error_response(StatusCode::BAD_REQUEST, "Intervalo inválido (máximo de 501 linhas)."); }
     let excerpt = content.lines().skip(start - 1).take(end - start + 1).collect::<Vec<_>>().join("\n");
-    (StatusCode::OK, Json(json!({"success":true,"path":file.to_string_lossy(),"start":start,"end":end,"total_lines":total,"sha256":format!("{:x}", Sha256::digest(content.as_bytes())),"content":excerpt})))
+    (StatusCode::OK, Json(json!({"success":true,"path":file.to_string_lossy(),"start":start,"end":end,"total_lines":total,"sha256":sha256_hex(content.as_bytes()),"content":excerpt})))
 }
 
 #[derive(Debug, Deserialize)]
@@ -405,7 +409,7 @@ async fn fs_patch(State(state): State<SharedConfig>, Json(body): Json<PatchBody>
     if body.expected_hash.trim().is_empty() {
         return error_response(StatusCode::BAD_REQUEST, "Informe expected_hash (SHA-256 do arquivo lido).");
     }
-    let current_hash = format!("{:x}", Sha256::digest(original.as_bytes()));
+    let current_hash = sha256_hex(original.as_bytes());
     if current_hash != body.expected_hash {
         return error_response(StatusCode::CONFLICT, "Conflito: o arquivo mudou desde a leitura. Leia novamente antes de aplicar o patch.");
     }
@@ -420,14 +424,14 @@ async fn fs_patch(State(state): State<SharedConfig>, Json(body): Json<PatchBody>
         Ok(bytes) => bytes,
         Err(e) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao revalidar arquivo: {}", e)),
     };
-    if format!("{:x}", Sha256::digest(&current)) != body.expected_hash {
+    if sha256_hex(&current) != body.expected_hash {
         return error_response(StatusCode::CONFLICT, format!("Conflito: arquivo alterado durante a operação. Backup preservado em {}.", backup));
     }
     let temp = file.with_extension(format!("grifo-tmp-{}", stamp));
     if let Err(e) = tokio::fs::write(&temp, updated.as_bytes()).await { let _ = tokio::fs::remove_file(&temp).await; return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao preparar patch: {}", e)); }
     if let Err(e) = tokio::fs::set_permissions(&temp, metadata.permissions()).await { let _ = tokio::fs::remove_file(&temp).await; return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao preservar permissões: {}", e)); }
     if let Err(e) = tokio::fs::rename(&temp, &file).await { let _ = tokio::fs::remove_file(&temp).await; return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Falha ao substituir arquivo: {}", e)); }
-    (StatusCode::OK, Json(json!({"success":true,"path":file.to_string_lossy(),"backup":backup,"replacements":1,"sha256_before":body.expected_hash,"sha256_after":format!("{:x}", Sha256::digest(updated.as_bytes())),"message":"Patch aplicado; o restante do arquivo foi preservado."})))
+    (StatusCode::OK, Json(json!({"success":true,"path":file.to_string_lossy(),"backup":backup,"replacements":1,"sha256_before":body.expected_hash,"sha256_after":sha256_hex(updated.as_bytes()),"message":"Patch aplicado; o restante do arquivo foi preservado."})))
 }
 
 #[derive(Debug, Deserialize)]
