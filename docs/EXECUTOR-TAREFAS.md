@@ -31,12 +31,24 @@ A resposta é HTTP 202 e contém um identificador e o estado inicial. Consultar 
 
 Estados atuais: queued, running, succeeded e failed.
 
+## Persistência e recuperação
+
+- Tarefas e payloads são gravados em `GrifoAgente/tasks.sqlite3` antes de entrar na fila.
+- Estados, resultados e erros são atualizados no SQLite durante a execução.
+- Resultados e erros também geram evidências em `task_evidence`, ligadas ao ID da tarefa.
+- `GET /api/tasks` lista as 100 tarefas mais recentes em memória; `GET /api/tasks/{id}` consulta também o SQLite quando o item não está na memória.
+- Na inicialização, tarefas que estavam `queued` ou `running` são recuperadas. As que estavam `running` voltam para `queued` e são reenfileiradas após o registro dos handlers.
+- Payloads persistidos permitem retomar sem pedir ao cliente que envie a tarefa novamente. Se o handler não existir nesta versão, a tarefa é marcada como `failed` com motivo explícito.
+
+A retomada pode repetir uma tarefa interrompida depois de um efeito externo e antes da gravação do resultado. Por isso, handlers com efeitos externos precisam ser idempotentes ou implementar deduplicação antes de serem registrados para recuperação automática.
+
 ## Limitações atuais — não confundir fundação com arquitetura concluída
 
-- Estados e resultados vivem em memória; reiniciar o Grifo perde o histórico de tarefas.
+- A recuperação carrega no máximo 256 tarefas recentes para a memória; o histórico completo permanece no SQLite.
+- Ainda não há cancelamento, dependências DAG, deduplicação ou prioridade interativa.
 - Ainda não há cancelamento, dependências DAG, retomada, deduplicação ou prioridade interativa.
 - A fila é limitada, mas o controle adaptativo por pressão de memória ainda não existe.
 - Só workspace.inventory está registrado; Git, indexação, contexto, provedores e validação ainda serão migrados para handlers especializados.
 - O inventário retorna metadados e extensões; não lê o conteúdo dos arquivos nem faz indexação semântica.
 
-O próximo passo é persistir tarefas e evidências no SQLite por meio de repositórios próprios, depois introduzir dependências entre tarefas e workers especializados para indexação e análise de impacto.
+O próximo passo é introduzir dependências entre tarefas e workers especializados para indexação e análise de impacto.
