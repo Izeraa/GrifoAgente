@@ -204,7 +204,12 @@ fn scan(id: i64, root: PathBuf) -> Result<Value, String> {
         let read = fs::read_dir(&dir).map_err(|_| format!("Não foi possível ler: {}", dir.display()))?;
         for entry in read.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
-            if ignored.contains(&name.as_str()) || name.starts_with('.') { continue; }
+            let lower_name = name.to_lowercase();
+            let extension = Path::new(&name).extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+            let sensitive_name = ["id_rsa","id_ed25519","credentials.json","secrets.json","secrets.yaml","secrets.yml"]
+                .contains(&lower_name.as_str());
+            let sensitive_extension = ["pem","key","p12","pfx"].contains(&extension.as_str());
+            if ignored.contains(&name.as_str()) || name.starts_with('.') || sensitive_name || sensitive_extension { continue; }
             let ft = match entry.file_type() { Ok(t) => t, Err(_) => continue };
             if ft.is_symlink() { continue; }
             if ft.is_dir() { pending.push((entry.path(),depth+1)); continue; }
