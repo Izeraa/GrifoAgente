@@ -4,7 +4,7 @@ Legenda: **Código** = existe no repositório · **Testado** = executado com evi
 
 ## Resumo honesto
 
-O Rust desta versão **nunca foi compilado** por quem a integrou (sem `cargo` no ambiente). Foram feitas apenas conferências estáticas (balanceamento de chaves/parênteses). O frontend foi testado em navegador automatizado contra um **servidor de teste em Python** que imita a API usando o mesmo SQL do `tree.rs`, não contra o backend Rust real.
+Uma execução anterior do GitHub Actions compilou e testou com sucesso um snapshot anterior do Rust (execução #23, antes da integração Git/SQLite). A validação do backend e das funcionalidades adicionadas depois daquele snapshot permanece pendente até uma execução CI concluída sobre o commit atual. O frontend foi testado em navegador automatizado contra um **servidor de teste em Python** que imita a API usando o mesmo SQL do `tree.rs`, não contra o backend Rust real.
 
 ## Tabela
 
