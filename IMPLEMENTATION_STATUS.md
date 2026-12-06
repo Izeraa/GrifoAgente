@@ -149,3 +149,16 @@ Limitações: ainda não há UI para gerenciar as conexões, descoberta automát
 | Tree-sitter, syn, petgraph, notify, FTS5 e tracing | Não integrados | — | Dependências serão adotadas junto de implementações e testes concretos. |
 
 Esta entrega registra a decisão arquitetural e o plano. Não declara que o núcleo modular, scheduler, paralelismo ou novas bibliotecas já estejam funcionando.
+
+
+## Executor modular — primeira implementação (06/12/2026)
+
+| Item | Código | Testes adicionados | Observação |
+|---|---|---|---|
+| core/task.rs | Sim | — | Classes, estados e snapshots de tarefas. |
+| core/resource_budget.rs | Sim | — | Perfil econômico: até 2 I/O, 1 CPU, 1 rede; filas limitadas. |
+| core/scheduler.rs | Sim | Teste async de conclusão | Filas por classe, registro de handlers, workers e consulta de estado em memória. |
+| modules/workspace/inventory.rs | Sim | Teste de exclusão de target | Primeira tarefa real; inventário limitado da pasta autorizada. |
+| API /api/tasks e /api/tasks/{id} | Sim | Aguardando CI | Submissão HTTP 202 e consulta de estado. |
+
+Limitações: estado em memória, sem retomada após reinício, cancelamento, DAG, deduplicação, prioridades ou adaptação por pressão real de RAM. Apenas workspace.inventory está registrado. Ainda não foram adicionadas as bibliotecas Tree-sitter, syn, petgraph, notify, FTS5, tracing ou schemars; a adoção continua vinculada às etapas específicas.
