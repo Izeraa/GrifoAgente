@@ -75,11 +75,13 @@ A sincronização não modifica arquivos, branches ou commits. A busca consulta 
 
 ## Mapa de impacto Git + Árvore — 06/12/2026
 
+A execução #50 do GitHub Actions concluiu com sucesso no commit `02c18157447f8bc0795d5504afe0a26c2e9d1069`: formatação Rust, compilação com dependências bloqueadas e testes existentes passaram. Isso valida a compilação desta implementação, mas ainda não comprova a correspondência em bancos reais.
+
 | Item | Código | Testado | Observação |
 |---|---|---|---|
-| `src/knowledge.rs` | Sim | Aguardando CI | Cruza caminhos dos commits indexados com nós dos bancos `trees/*.sqlite`; retorna funções e relações de entrada/saída já cadastradas. |
-| Ferramenta `git_tree_impact` | Sim | Aguardando CI | Disponível ao modelo no runner quando as ferramentas estão habilitadas. |
-| `GET /api/git/impact` | Sim | Aguardando CI | Consulta sob demanda, somente leitura. |
+| `src/knowledge.rs` | Sim | Compilado CI #50 | Cruza caminhos dos commits indexados com nós dos bancos `trees/*.sqlite`; retorna funções e relações de entrada/saída já cadastradas. |
+| Ferramenta `git_tree_impact` | Sim | Compilado CI #50 | Disponível ao modelo no runner quando as ferramentas estão habilitadas. |
+| `GET /api/git/impact` | Sim | Compilado CI #50 | Consulta sob demanda, somente leitura. |
 | Correspondência commit/arquivo/nó/função | Sim | NÃO EXECUTADO | Correspondência por caminho canônico exato; não identifica ainda quais funções foram efetivamente alteradas. |
 
 A consulta depende de histórico Git previamente sincronizado e de caminhos já cadastrados na Árvore. Limites: até 30 commits por consulta e 80 resultados. O mapa não infere chamadas nem dependências ausentes: apenas expõe as relações existentes no grafo. Ainda faltam testes automatizados com repositório e bancos de árvore temporários, além de teste HTTP real.
