@@ -82,6 +82,10 @@ A filosofia do projeto está em [docs/FILOSOFIA.md](docs/FILOSOFIA.md), e o plan
 
 O Grifo pode indexar até 100 commits recentes em `grifo.sqlite3` com `git_sync_history` ou `POST /api/git/sync`. O índice relaciona repositório, branch/HEAD, commit, autor, data, assunto e caminhos dos arquivos alterados, sem duplicar o conteúdo versionado. `git_history_search` e `GET /api/git/history?q=...` pesquisam assunto, autor e caminho de arquivo. A sincronização é incremental por upsert: commits já conhecidos são atualizados sem duplicação. A pesquisa só consulta o que já foi sincronizado; execute a sincronização após novos commits para atualizar o índice.
 
+### Índice de símbolos e impacto de chamadas Rust
+
+O módulo `symbols.rs` indexa declarações Rust (`fn`, `struct`, `enum`, `trait`, `mod`, `type`, `const`, `static`) e referências lexicais a chamadas em `grifo.sqlite3`. O runner oferece `symbol_index` e `symbol_impact`; a API oferece `POST /api/symbols/index` e `GET /api/symbols/impact?path=...`. Reindexe após alterações. O analisador não compila nem executa código e não é um parser semântico completo: chamadas são associadas por nome, podendo haver ambiguidades entre métodos, módulos e funções homônimas. Confirme os locais antes de alterar dependências.
+
 ### Mapa de impacto Git + Árvore
 
 A ferramenta `git_tree_impact` e a rota `GET /api/git/impact?q=...&limit=...` cruzam os caminhos dos commits já indexados com os caminhos dos nós nas árvores SQLite. Quando encontra correspondência exata dentro da pasta autorizada, retorna as funções cadastradas e as relações de entrada/saída daquele nó. A análise é somente leitura, limitada a 30 commits e 80 correspondências por consulta. Arquivos sem nó correspondente são listados separadamente. **Não infere dependências nem afirma que uma função foi alterada**: mostra relações já cadastradas para orientar a revisão. Sincronize Git e mantenha a Árvore atualizada antes de consultar.
