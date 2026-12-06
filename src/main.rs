@@ -1,5 +1,6 @@
 
 mod config;
+mod git;
 mod database;
 mod runner;
 mod llm;
