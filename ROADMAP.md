@@ -115,7 +115,7 @@ A decisão arquitetural está documentada em [docs/ARQUITETURA-MODULAR.md](docs/
 - [ ] Estabilizar e validar os PRs multi-provedor antes de empilhar a migração estrutural.
 - [ ] Extrair camada storage/sqlite e separar handlers HTTP do acesso a dados.
 - [ ] Implementar scheduler de tarefas com limites por classe de recurso.
-- [ ] Persistir estados e evidências para retomada segura.
+- [x] Persistir payloads, estados, resultados e evidências; recuperar tarefas pendentes na inicialização. **Implementação presente; validação CI pendente.**
 - [ ] Migrar indexação, Git, relações, contexto e validação para módulos especializados.
 - [ ] Medir memória, CPU, latência e concorrência antes/depois.
 
@@ -124,4 +124,4 @@ As bibliotecas não serão adicionadas antecipadamente só para constar no Cargo
 
 ### Executor inicial
 
-A primeira versão executável e suas limitações estão descritas em [docs/EXECUTOR-TAREFAS.md](docs/EXECUTOR-TAREFAS.md). O handler workspace.inventory é a primeira tarefa especializada. O estado ainda é volátil; persistência e demais trabalhadores continuam pendentes.
+A primeira versão executável e suas limitações estão descritas em [docs/EXECUTOR-TAREFAS.md](docs/EXECUTOR-TAREFAS.md). O handler workspace.inventory é a primeira tarefa especializada. A persistência inicial está em `GrifoAgente/tasks.sqlite3`; dependências DAG, cancelamento, deduplicação e demais trabalhadores continuam pendentes.

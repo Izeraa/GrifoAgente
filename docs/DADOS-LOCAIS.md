@@ -8,12 +8,14 @@ Na raiz do projeto, o Grifo cria automaticamente:
 
     GrifoAgente/
     ├── grifo.sqlite3
+    ├── tasks.sqlite3
     ├── grifo-config.json
     ├── grifo-secrets.json
     └── trees/
         └── *.sqlite
 
-- `grifo.sqlite3`: histórico, memória relacional, conexões de provedores e, nas próximas etapas, tarefas e evidências.
+- `grifo.sqlite3`: histórico, memória relacional e conexões de provedores.
+- `tasks.sqlite3`: tarefas, payloads, estados, resultados e evidências de execução.
 - `grifo-config.json`: configurações pessoais do agente. Pode conter uma chave da configuração legada.
 - `grifo-secrets.json`: chaves das conexões multi-provedor.
 - `trees/`: bancos SQLite das árvores de conhecimento e subprojetos.
