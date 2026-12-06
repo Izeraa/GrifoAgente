@@ -66,7 +66,7 @@ A meta é uma memória compartilhável entre modelos e módulos, não uma depend
 
 ## Ferramentas de workspace do runner
 
-Quando as ferramentas de leitura estão habilitadas, o runner oferece `read_range`: leitura de um intervalo de até 501 linhas em arquivos textuais de até 200 KB. Quando a escrita está habilitada, oferece `patch_file`: alteração literal única em arquivo existente, com SHA-256 obrigatório, backup, revalidação do conteúdo e substituição preparada em arquivo temporário.
+Quando as ferramentas de leitura estão habilitadas, o runner oferece `read_range`: leitura de um intervalo de até 501 linhas em arquivos textuais de até 200 KB, retornando também o SHA-256 do arquivo inteiro para que o modelo não precise calcular nem adivinhar a versão. Quando a escrita está habilitada, oferece `patch_file`: alteração literal única em arquivo existente, com SHA-256 obrigatório, backup, revalidação do conteúdo e substituição preparada em arquivo temporário.
 
 Essas ferramentas usam o contrato `AgentTool` do Yoagent, mas são executadas pelo adaptador do runner que mantém compatibilidade com modelos locais que solicitam ferramentas pelo formato JSON textual. O modelo recebe as descrições e parâmetros das ferramentas no prompt. Isso não significa que todos os provedores estejam usando chamadas nativas de função da API.
 
