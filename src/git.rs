@@ -121,7 +121,7 @@ pub fn sync_history(workspace: &str, limit: usize) -> Result<Value, String> {
     let mut commits = Vec::new();
     for line in raw.lines().filter(|line| !line.trim().is_empty()) {
         let fields: Vec<&str> = line.splitn(5, '\x1f').collect();
-        if fields.len() != 5 || fields[0].len() != 40 || !fields[0].bytes().all(|b| b.is_ascii_hexdigit()) {
+        if fields.len() != 5 || !(fields[0].len() == 40 || fields[0].len() == 64) || !fields[0].bytes().all(|b| b.is_ascii_hexdigit()) {
             continue;
         }
         let files_raw = run_git(&root, &[
@@ -158,6 +158,29 @@ pub fn sync_history(workspace: &str, limit: usize) -> Result<Value, String> {
         "files_linked": commits.iter().map(|commit| commit.files.len()).sum::<usize>(),
         "message": "Histórico Git sincronizado com a memória SQLite. Nenhum arquivo do projeto foi modificado."
     }))
+}
+
+
+pub fn search_history(workspace: &str, query: &str, limit: usize) -> Result<Value, String> {
+    let root = canonical_repo_root(workspace)?;
+    let commits = database::search_git_history(
+        &root.to_string_lossy(),
+        query,
+        limit,
+    ).map_err(|e| format!("Não foi possível consultar a memória Git no SQLite: {e}"))?;
+    Ok(json!({
+        "success": true,
+        "operation": "history_search",
+        "root": root.to_string_lossy(),
+        "query": query,
+        "count": commits.len(),
+        "commits": commits
+    }))
+}
+
+pub async fn search_history_async(workspace: String, query: String, limit: usize) -> Result<Value, String> {
+    tokio::task::spawn_blocking(move || search_history(&workspace, &query, limit))
+        .await.map_err(|e| format!("Falha na pesquisa da memória Git: {e}"))?
 }
 
 pub async fn sync_history_async(workspace: String, limit: usize) -> Result<Value, String> {
