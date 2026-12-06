@@ -31,3 +31,16 @@ O Rust desta versão **nunca foi compilado** por quem a integrou (sem `cargo` no
 ## Alterações recentes\n\nA interface da Árvore agora possui uma visão de grafo, com organização temporária dos nós pelas conexões existentes, alternância de volta para a disposição anterior e realce das relações de entrada e saída. A relação simétrica `coexists` é considerada nos dois sentidos. O layout do grafo não é gravado como nova hierarquia nem cria outro banco.\n\n## Verificações realizadas
 
 `node --check` em todos os `.js`; navegador automatizado (Playwright) nas telas de Árvore, painel do item, importação `.txt`, `SendSqlite` e configurações; conferência estática de chaves/parênteses nos `.rs`; busca de segredos e de referências ao `_antigos` no frontend.
+
+
+## Workspace localizado — 06/12/2026
+
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| `GET /api/fs/read-range` | Sim | NÃO EXECUTADO | Lê intervalo de linhas de arquivo textual dentro da pasta autorizada; limite de 200 KB e até 501 linhas por chamada. |
+| `POST /api/fs/patch` | Sim | NÃO EXECUTADO | Exige `write: true`; exige correspondência literal única; cria backup temporal, preserva permissões e substitui o arquivo preparado. |
+| Busca semântica de símbolos e indexação incremental | Não | — | Roadmap. |
+| Integração das operações como ferramentas nativas do modelo | Não | — | Roadmap; as rotas estão disponíveis no backend, mas o runner ainda não as invoca diretamente. |
+| Catálogo central multi-banco e contratos entre módulos | Não | — | Decisão arquitetural documentada; implementação futura. |
+
+**Importante:** as rotas de workspace foram adicionadas diretamente ao backend e conferidas no conteúdo do repositório. Ainda não foi executado `cargo fmt`, `cargo check`, `cargo test` nem teste HTTP contra o servidor Rust após esta alteração. Faça backup da pasta de projeto e valide localmente antes de habilitar escrita em tarefas reais.
