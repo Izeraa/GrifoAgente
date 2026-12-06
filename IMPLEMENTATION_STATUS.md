@@ -157,8 +157,8 @@ Esta entrega registra a decisão arquitetural e o plano. Não declara que o núc
 |---|---|---|---|
 | core/task.rs | Sim | — | Classes, estados e snapshots de tarefas. |
 | core/resource_budget.rs | Sim | — | Perfil econômico: até 2 I/O, 1 CPU, 1 rede; filas limitadas. |
-| core/scheduler.rs | Sim | Teste async de conclusão | Filas por classe, registro de handlers, workers e consulta de estado em memória. |
+| core/scheduler.rs | Sim | Teste async de conclusão, persistência e paralelismo | Filas por classe, workers, recuperação de tarefas pendentes e consulta histórica. |
 | modules/workspace/inventory.rs | Sim | Teste de exclusão de target | Primeira tarefa real; inventário limitado da pasta autorizada. |
-| API /api/tasks e /api/tasks/{id} | Sim | Aguardando CI | Submissão HTTP 202 e consulta de estado. |
+| API /api/tasks e /api/tasks/{id} | Sim | Aguardando CI | Submissão HTTP 202, listagem e consulta persistente. |
 
-Limitações: estado em memória, sem retomada após reinício, cancelamento, DAG, deduplicação, prioridades ou adaptação por pressão real de RAM. Apenas workspace.inventory está registrado. Ainda não foram adicionadas as bibliotecas Tree-sitter, syn, petgraph, notify, FTS5, tracing ou schemars; a adoção continua vinculada às etapas específicas.
+`GrifoAgente/tasks.sqlite3` persiste payloads, estados, resultados e evidências. Tarefas queued/running são recuperadas na inicialização e reenfileiradas quando o handler está registrado. Limitações: sem cancelamento, DAG, deduplicação, prioridades ou adaptação por pressão real de RAM. Apenas workspace.inventory está registrado. A retomada pode repetir tarefas com efeitos externos; handlers desse tipo precisam ser idempotentes ou ter deduplicação antes de ativar recuperação automática. Ainda não foram adicionadas as bibliotecas Tree-sitter, syn, petgraph, notify, FTS5, tracing ou schemars; a adoção continua vinculada às etapas específicas.
