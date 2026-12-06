@@ -117,13 +117,15 @@ pub fn files(id: i64, directory: &str) -> Result<Value, String> {
         "size_bytes":r.get::<_,i64>(2)?, "line_count":r.get::<_,i64>(3)?, "sha256":r.get::<_,String>(4)?
     }))).map_err(|e| e.to_string())?;
     let mut items = Vec::new();
+    let mut folders = std::collections::BTreeSet::new();
     for row in rows {
         let item = row.map_err(|e| e.to_string())?;
         let path = item["path"].as_str().unwrap_or("");
         let rest = path.strip_prefix(&prefix).unwrap_or(path);
-        if !rest.contains('/') { items.push(item); }
+        if let Some((folder, _)) = rest.split_once('/') { folders.insert(folder.to_string()); }
+        else { items.push(item); }
     }
-    Ok(json!({"success":true,"files":items,"directory":directory,"truncated":items.len()>=500}))
+    Ok(json!({"success":true,"files":items,"folders":folders,"directory":directory,"truncated":items.len()>=500}))
 }
 
 pub fn read_file(id: i64, relative: &str) -> Result<Value, String> {
