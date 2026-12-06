@@ -93,3 +93,13 @@ A arquitetura completa está em docs/PROVIDER-ORCHESTRATION.md.
 - [ ] Criar painel de conexões, modelos e política de seleção.
 
 Política do projeto: gratuitos primeiro; pagos somente quando habilitados explicitamente. Custo e capacidade desconhecidos não podem ser tratados como gratuitos ou suportados.
+
+
+## Prioridade 6 — Orquestração multi-provedor (continuação)
+
+- [x] Persistir conexões múltiplas no SQLite sem substituir a configuração legada.
+- [x] Isolar credenciais em arquivo local protegido e ignorado pelo Git.
+- [x] Expor API CRUD de conexões sem devolver chaves ao navegador.
+- [ ] Implementar descoberta de modelos e capacidades por conexão.
+- [ ] Integrar painel visual para gerenciar conexões.
+- [ ] Conectar adaptadores ao runner e habilitar roteamento/fallback seguro.
