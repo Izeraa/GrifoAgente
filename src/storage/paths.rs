@@ -44,6 +44,11 @@ fn migrate_tree_directory() -> io::Result<()> {
 /// Cria o diretório privado de dados e migra arquivos da versão antiga sem sobrescrever dados.
 pub fn prepare() -> io::Result<()> {
     std::fs::create_dir_all(data_dir())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(data_dir(), std::fs::Permissions::from_mode(0o700))?;
+    }
     for name in [
         "grifo.sqlite3",
         "grifo.sqlite3-wal",
@@ -55,5 +60,15 @@ pub fn prepare() -> io::Result<()> {
         migrate_file(name, data_file(name))?;
     }
     migrate_tree_directory()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for name in ["grifo-config.json", "grifo-secrets.json"] {
+            let path = data_file(name);
+            if path.is_file() {
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+            }
+        }
+    }
     Ok(())
 }
