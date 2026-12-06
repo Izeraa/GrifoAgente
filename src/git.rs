@@ -125,7 +125,7 @@ pub fn sync_history(workspace: &str, limit: usize) -> Result<Value, String> {
             continue;
         }
         let files_raw = run_git(&root, &[
-            "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", fields[0],
+            "diff-tree", "--root", "-m", "--no-commit-id", "--no-renames", "--name-only", "-r", "-z", fields[0],
         ])?;
         let files = files_raw.split('\0')
             .filter(|path| !path.is_empty())
