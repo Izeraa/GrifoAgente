@@ -29,7 +29,7 @@ pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, S
          WHERE c.repo_id=?1 AND (?2='' OR c.subject LIKE ?3 OR f.path LIKE ?3)
          ORDER BY c.authored_at DESC LIMIT ?4"
     ).map_err(|e| e.to_string())?;
-    let rows = stmt.query_map(params![repo_id, query.trim(), pattern, limit.clamp(1,30) as i64 * 40], |r| {
+    let rows = stmt.query_map(params![repo_id, query.trim(), pattern, limit.clamp(1,30) as i64 * 10], |r| {
         Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?))
     }).map_err(|e| e.to_string())?;
     let changes = rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?;
@@ -87,7 +87,7 @@ pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, S
         } else {
             results.push(json!({"commit":hash,"short_hash":short_hash,"authored_at":authored_at,"subject":subject,"changed_path":changed_path,"tree_matches":linked}));
         }
-        if results.len() >= MAX_MATCHES { break; }
+        if results.len() + unmatched.len() >= MAX_MATCHES { break; }
     }
     Ok(json!({"success":true,"operation":"git_tree_impact","commits_with_tree_matches":results.len(),"matches":results,"unmatched":unmatched,"note":"Mapa derivado somente para leitura. Relações são as já cadastradas nas árvores; nenhuma dependência é inferida automaticamente."}))
 }
