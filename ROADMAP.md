@@ -1,50 +1,70 @@
-# Roadmap
+# Roadmap do Grifo Agent 🦅
 
-Estados: **Existe** (código presente) · **Planejado** (nada implementado).
+Estados: **Implementado** = código presente; **Validado** = executado com evidência; **Planejado** = ainda não implementado. Não confundir presença de código com funcionamento comprovado.
 
-## Etapa 0 — Estabilizar (próxima)
-- Compilar: `cargo fmt -- --check`, `cargo check`, `cargo test` (hoje não há testes). Corrigir o que aparecer.
-- Teste real com Llamafile e, depois, Ollama; registrar o resultado em `docs/PROVIDERS.md`.
-- Tirar do Git os arquivos de runtime (ver `docs/RELATORIO-INTEGRACAO.md`).
+## Prioridade 0 — Estabilização e segurança
 
-## Etapa 1 — Consolidar o núcleo
-- Camada única de acesso ao SQLite (sem fundir os bancos automaticamente).
-- Tree híbrida: a varredura já não apaga notas manuais; falta registrar **origem e data** de cada informação.
-- Testes automatizados de `tree.rs` (varredura, numeração, `parse_decl`, `apply_analysis`) e de bloqueio de caminhos.
-- Perfil de contexto por modelo, em vez da constante `CONTEXT_TOKENS`.
+1. Executar `cargo fmt -- --check`, `cargo check` e `cargo test`; corrigir erros antes de ampliar o backend.
+2. Criar testes automatizados para resolução de caminhos, symlinks, leitura parcial, patch, backup e conflitos.
+3. Fazer testes HTTP contra o servidor Rust real e testes de integração com Llamafile e Ollama.
+4. Revisar condições de corrida e TOCTOU nas operações de arquivo; confirmar a raiz autorizada no momento da operação.
+5. Registrar resultados e limitações em `IMPLEMENTATION_STATUS.md`.
 
-## Etapa 2 — Handoff (Planejado)
-Estado operacional de uma tarefa, separado da Tree: tarefa pedida, passos concluídos, arquivos alterados, decisões, pendências e próximo passo, para retomar com outro modelo. Esboço de schema a validar antes de implementar (`handoff/<tarefa>.sqlite`):
-`tasks(id, goal, status, created_at)` · `steps(id, task_id, role, status, evidence, created_at)` · `files(task_id, path, change)` · `decisions(task_id, text, at)`.
+**Bloqueio de segurança:** não habilitar escrita em projetos importantes até validar os itens acima.
 
-## Etapa 3 — Grifo Bridge e MCP (Planejado)
-Extensão local para VS Code/VSCodium e, depois, servidor MCP expondo as ferramentas do Grifo. Ver [docs/VSCODE-INTEGRATION.md](docs/VSCODE-INTEGRATION.md).
+## Prioridade 1 — Workspace eficiente
 
-## Etapa 4 — Mascarados (Planejado)
-Personas de prompt sobre a IA do Grifo: Analista de Sistemas, Implementador, Revisor/QA.
+Fundação presente no backend, ainda sem validação Rust registrada:
+- `GET /api/fs/read-range`: leitura de intervalos de linhas.
+- `POST /api/fs/patch`: substituição literal única, com confirmação e backup.
 
-## Etapa 5 — Professores (Planejado)
-Os mesmos três papéis como módulos reais, com ferramentas e processos próprios, e um **orquestrador em Rust determinístico** (não precisa ser um modelo). Regra: sucesso só com evidência (diff, compilação, teste ou relatório verificável).
+Próximas entregas:
+- Integrar leitura parcial, patch e busca como ferramentas nativas do runner.
+- Adicionar operações de criar/mover/renomear arquivo com política explícita e trilha de auditoria.
+- Usar hash/versão esperada para impedir sobrescrita de alterações concorrentes.
+- Retornar resultados compactos: caminho relativo, linhas, resumo, diff e evidência.
 
-Não implementar um sistema grande de agentes antes de concluir as etapas 0 e 1.
+## Prioridade 2 — Catálogo e indexação incremental
 
+- Catalogar arquivos com caminho relativo, tipo, tamanho, data de modificação e hash.
+- Reindexar somente arquivos novos ou alterados; remover entradas obsoletas sem apagar notas manuais.
+- Catalogar símbolos e funções com parser quando disponível e fallback textual claramente identificado.
+- Relacionar arquivos, símbolos, chamadas, dependências e nós da árvore.
+- Consultar relações de entrada e saída e recuperar contexto conectado sob demanda.
+- Registrar origem, data, método e confiança de cada informação automática ou manual.
 
-## Etapa 1.5 — Workspace eficiente (fundação parcial implementada)
-- **Implementado no backend:** leitura de intervalos de linhas (`/api/fs/read-range`) e patch literal único (`/api/fs/patch`), com pasta autorizada, confirmação de escrita, backup e recusa de correspondências ambíguas.
-- Integrar essas operações como ferramentas nativas do agente, em vez de depender apenas de instruções em texto.
-- Criar busca de arquivos e símbolos com resultados compactos (caminho, linha, assinatura e resumo).
-- Indexação incremental: reindexar apenas arquivos alterados, usando tamanho/data/hash e invalidando entradas obsoletas.
-- Resolver funções e símbolos por parser quando disponível; fallback textual explícito quando não houver parser.
-- Aplicar patches com verificação de versão/hash para evitar sobrescrever alterações concorrentes.
-- Registrar tarefas, operações, diffs, backups, validações e resultados com proveniência.
+A árvore e o grafo continuam sendo duas visualizações da mesma rede de conhecimento, não dois sistemas concorrentes.
 
-## Etapa 1.6 — Persistência modular
-- Avaliar quais módulos precisam de SQLite próprio e quais devem compartilhar o banco existente.
-- Definir IDs estáveis e contratos de referência entre bancos; não duplicar conteúdo sem necessidade.
-- Implementar catálogo de projeto que relacione raiz autorizada, caminhos, arquivos, símbolos, funções, dependências e bancos especializados.
-- Criar migrações e backup/restauração antes de remover estruturas antigas.
+## Prioridade 3 — Memória, tarefas e proveniência
 
-## Etapa 1.7 — Execução e validação verificáveis
-- Separar resultado proposto, patch aplicado, compilação, testes e QA.
-- Criar fluxo de aprovação simples para operações de risco, com diff legível, backup e reversão.
-- Não declarar sucesso com base apenas na resposta do modelo.
+- Definir IDs estáveis e contratos entre bancos SQLite.
+- Manter bancos especializados somente quando isolamento ou desempenho justificarem.
+- Criar Handoff para retomar tarefas entre modelos: objetivo, estado, passos, decisões, arquivos, pendências e evidências.
+- Registrar operações, diffs, backups, validações e resultados.
+- Criar migrações e backup/restauração antes de substituir estruturas existentes.
+
+## Prioridade 4 — Execução verificável e QA
+
+- Separar proposta, aprovação, aplicação, compilação, testes e QA.
+- Mostrar diff antes de operações de risco e permitir aceitar, rejeitar e reverter.
+- Orquestrar verificações determinísticas em Rust; o modelo planeja e interpreta, o Grifo executa e coleta evidências.
+- Só declarar sucesso quando houver evidência compatível com a tarefa.
+- Criar relatórios de QA com critérios, verificações executadas, falhas e limitações.
+
+## Prioridade 5 — Especialização e integrações
+
+- Mascarados: personas de prompt econômicas para Analista, Implementador e Revisor/QA.
+- Professores: módulos de software especializados, com ferramentas, responsabilidades e processos próprios.
+- Grifo Bridge para VS Code/VSCodium.
+- Servidor MCP para expor ferramentas do Grifo a outros clientes.
+
+Não construir uma estrutura grande de agentes antes de estabilizar o núcleo, o workspace e a memória. Especialização deve significar competência real, não apenas nomes ou prompts diferentes.
+
+## Critérios permanentes de evolução
+
+- Eficácia antes de complexidade.
+- Eficiência sem sacrificar correção.
+- Implementações simples e robustas coexistem.
+- Compatibilidade com modelos locais e remotos.
+- Migração segura e preservação do conhecimento útil.
+- Nenhuma alegação de validação sem evidência.

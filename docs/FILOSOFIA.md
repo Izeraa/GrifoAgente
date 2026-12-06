@@ -1,41 +1,53 @@
 # Filosofia do Grifo Agent 🦅
 
+> **Inteligência não é fazer mais. É fazer melhor.**
+>
+> **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**
+
+O Grifo não compete para pensar mais que outras IAs. Ele trabalha para que qualquer IA consiga produzir mais com os recursos que possui.
+
+## Eficácia, eficiência e adaptabilidade
+
+- **Eficácia:** resolver o problema correto, com resultado útil e verificável.
+- **Eficiência:** utilizar o mínimo necessário de tempo, memória, contexto, processamento e operações.
+- **Adaptabilidade:** escolher a implementação adequada à pessoa, à máquina, ao modelo e à tarefa.
+
+O Grifo não deve confundir economia com limitação. Uma implementação simples e uma robusta se complementam: a simples reduz barreiras e atende tarefas diretas; a robusta oferece controle, rastreabilidade e recursos para situações complexas. O usuário e o contexto devem determinar o nível apropriado.
+
 ## Evoluir além das ideias iniciais
 
-O Grifo não deve ficar preso às ideias que deram origem ao projeto. Toda ideia inicial é um ponto de partida, não uma fronteira. Preservamos o que demonstra valor; substituímos o que se tornou redundante, frágil ou limitado quando houver uma solução melhor. A evolução não exige conservar mecanismos antigos por nostalgia, mas exige migrar dados e capacidades importantes com segurança.
-
-## Simplicidade e robustez se complementam
-
-Uma implementação simples não é inferior a uma robusta. Elas atendem pessoas, contextos, equipamentos e tarefas diferentes. O Grifo deve oferecer caminhos diretos e econômicos para operações comuns e mecanismos mais completos para tarefas complexas, sem obrigar todos a pagar o custo da complexidade.
-
-## Ideia, análise, QA e implementação são coisas diferentes
-
-- **Ideação:** explorar possibilidades e formular soluções.
-- **Análise:** compreender requisitos, arquitetura, dependências, riscos e viabilidade.
-- **QA:** procurar defeitos e avaliar a qualidade por critérios explícitos.
-- **Implementação:** alterar arquivos, integrar componentes e produzir mudanças concretas.
-- **Validação:** executar verificações e apresentar evidências do resultado.
-
-Uma sugestão não é uma implementação. Uma análise positiva não prova que o código funciona. Compilar não prova, por si só, que o comportamento está correto. O Grifo deve distinguir proposta, alteração aplicada e resultado verificado.
+Toda ideia inicial é um ponto de partida, não uma fronteira. Preservamos o que demonstra valor; substituímos o que se tornou redundante, frágil ou limitado quando houver solução melhor. Evoluir não significa apagar o passado: dados e capacidades importantes devem ser migrados com segurança, e decisões relevantes devem manter sua proveniência.
 
 ## Inteligência onde ela agrega valor
 
-Modelos devem concentrar recursos em interpretação, raciocínio, planejamento e resolução de problemas. Operações mecânicas e determinísticas — localizar arquivos, ler intervalos, procurar símbolos, aplicar alterações exatas, criar backups e registrar resultados — devem ser executadas pelo próprio Grifo sempre que isso for mais eficiente e seguro.
+Modelos devem concentrar recursos em interpretação, raciocínio, planejamento e resolução de problemas. Operações mecânicas e determinísticas — localizar arquivos, ler intervalos, calcular hashes, aplicar alterações exatas, criar backups e registrar resultados — devem ser executadas pelo Grifo sempre que isso for mais eficiente e seguro.
 
-O contexto deve ser recuperado sob demanda. Conhecimentos catalogados, relações e metadados não devem ser reenviados integralmente a cada tarefa. O modelo recebe o menor contexto suficiente, com a possibilidade de solicitar mais quando necessário.
+O contexto deve ser recuperado sob demanda. O modelo recebe o menor contexto suficiente, com caminhos, linhas, assinaturas, relações e evidências; pode solicitar mais quando necessário. Não é preciso reenviar documentos inteiros para pequenas alterações.
 
-## Memória e relações
+## Ideia, análise, implementação, QA e validação
 
-A memória do projeto deve relacionar projetos, pastas, arquivos, símbolos, funções, decisões, tarefas e dependências. Hierarquia e grafo são perspectivas complementares: a árvore organiza níveis; o grafo conecta elementos de diferentes ramos. O SQLite é uma tecnologia central para essa memória, mas a arquitetura não deve exigir um único arquivo de banco. Bancos especializados por módulo podem coexistir quando houver benefício real, desde que tenham contratos claros, identificadores estáveis e mecanismos de consistência.
+- **Ideação:** explorar possibilidades e formular soluções.
+- **Análise:** compreender requisitos, arquitetura, dependências, riscos e viabilidade.
+- **Implementação:** alterar arquivos e integrar componentes.
+- **QA:** avaliar qualidade por critérios explícitos e procurar defeitos.
+- **Validação:** executar verificações e apresentar evidências reproduzíveis.
+
+Uma sugestão não é implementação. Uma análise positiva não prova que o código funciona. Compilar não prova, por si só, que o comportamento está correto. O Grifo distingue proposta, alteração aplicada e resultado verificado.
+
+## Memória relacional
+
+A memória deve relacionar projetos, subprojetos, pastas, arquivos, símbolos, funções, decisões, tarefas e dependências. Árvore e grafo são perspectivas complementares da mesma rede: a árvore organiza hierarquicamente; o grafo mostra conexões entre ramos e níveis. Relações de entrada e saída precisam ser consultáveis.
+
+O SQLite é uma tecnologia central, mas não existe obrigação de manter tudo em um único arquivo. Bancos especializados podem coexistir quando trouxerem benefício real, desde que utilizem identificadores estáveis, contratos claros, migrações e mecanismos de consistência. Não fragmentar por fragmentar.
 
 ## Independência de modelos
 
-O Grifo não deve depender de um provedor ou modelo específico. Modelos locais, remotos, pequenos ou grandes devem poder utilizar as mesmas ferramentas, catálogo e memória, respeitando suas capacidades e limites de contexto.
+Modelos locais ou remotos, pequenos ou grandes, devem poder usar as mesmas ferramentas, catálogo e memória, respeitando suas capacidades e limites de contexto. A arquitetura não deve depender de um provedor específico.
 
 ## Liberdade com responsabilidade
 
-O sistema deve conhecer a raiz de trabalho autorizada, resolver caminhos de forma segura, evitar alterações ambíguas, criar cópias de segurança e registrar o que mudou. Quando um trecho esperado não for único, a operação deve parar e pedir mais contexto, em vez de adivinhar. Toda alegação de sucesso deve ser sustentada por evidências.
+O sistema deve conhecer a raiz de trabalho autorizada, resolver caminhos de forma segura, evitar alterações ambíguas, verificar a versão do arquivo, criar backups e registrar o que mudou. Operações de risco devem permitir revisão, aprovação e reversão. Quando faltarem evidências ou houver conflito, o Grifo deve parar e explicar, não adivinhar.
 
 ## Princípio fundamental
 
-O Grifo Agent não existe para reproduzir eternamente as ideias de seu criador. Existe para usar essas ideias como fundamento, aprender com elas e construir possibilidades que vão além do que foi originalmente imaginado.
+O Grifo existe para transformar capacidade de IA em trabalho útil: menos desperdício, mais contexto relevante, ações controladas e resultados verificáveis. A inteligência é importante; a eficácia é o que entrega valor.
