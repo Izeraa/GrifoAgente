@@ -1,19 +1,20 @@
-
 mod config;
+mod core;
+mod database;
 mod git;
 mod knowledge;
-mod symbols;
-mod database;
-mod runner;
 mod llm;
-mod server;
-mod tree;
-mod providers;
+mod modules;
 mod provider_catalog;
+mod providers;
+mod runner;
+mod server;
+mod symbols;
+mod tree;
 
 use config::AgentConfig;
+use core::{resource_budget::ResourceBudget, scheduler::TaskScheduler};
 use server::{create_router, SharedConfig};
-
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -23,48 +24,57 @@ async fn main() {
     println!("       GRIFO AGENTE");
     println!("==================================");
 
-    // Carregar configuração anterior, se existir
     let saved_config = match tokio::fs::read_to_string("grifo-config.json").await {
-        Ok(data) => {
-            match serde_json::from_str::<AgentConfig>(&data) {
-                Ok(config) => match config.validate() {
-                    Ok(valid) => {
-                        println!("Configuração anterior carregada.");
-                        Some(valid)
-                    }
-                    Err(error) => {
-                        println!("Configuração anterior inválida: {}", error);
-                        None
-                    }
-                },
+        Ok(data) => match serde_json::from_str::<AgentConfig>(&data) {
+            Ok(config) => match config.validate() {
+                Ok(config) => {
+                    println!("Configuração anterior carregada.");
+                    Some(config)
+                }
                 Err(error) => {
-                    println!("grifo-config.json ilegível: {}", error);
+                    eprintln!("Configuração anterior inválida: {error}");
                     None
                 }
+            },
+            Err(error) => {
+                eprintln!("grifo-config.json ilegível: {error}");
+                None
             }
-        }
+        },
         Err(_) => None,
     };
 
     if let Err(error) = database::initialize() {
-        eprintln!("Erro ao inicializar banco SQLite: {}", error);
+        eprintln!("Erro ao inicializar banco SQLite: {error}");
     }
 
     let state: SharedConfig = Arc::new(RwLock::new(saved_config));
+    let budget = ResourceBudget::low_memory();
+    let scheduler = Arc::new(TaskScheduler::new(budget.clone()));
+    if let Err(error) = scheduler.register(
+        "workspace.inventory",
+        modules::workspace::inventory::task_class(),
+        modules::workspace::inventory::handler(state.clone()),
+    ) {
+        eprintln!("Não foi possível registrar inventário: {error}");
+    }
 
-    let app = create_router(state);
+    println!(
+        "Executor modular iniciado: {} workers (I/O {}, CPU {}, rede {}).",
+        budget.total_workers(), budget.io_workers, budget.cpu_workers, budget.network_workers
+    );
 
+    let app = create_router(state, scheduler);
     let address = "127.0.0.1:3000";
-
     let listener = tokio::net::TcpListener::bind(address)
-    .await
-    .expect("Não foi possível iniciar o servidor.");
+        .await
+        .expect("Não foi possível iniciar o servidor.");
 
     println!("Servidor iniciado!");
-    println!("Página: http://{}", address);
+    println!("Página: http://{address}");
     println!("Pressione CTRL+C para encerrar.");
 
     axum::serve(listener, app)
-    .await
-    .expect("Erro no servidor HTTP.");
+        .await
+        .expect("Erro no servidor HTTP.");
 }
