@@ -17,7 +17,7 @@ fn database_path() -> PathBuf {
 fn connect() -> rusqlite::Result<Connection> {
     let conn = Connection::open(database_path())?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
-    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
+    conn.execute_batch("PRAGMA foreign_keys=ON;")?;
     Ok(conn)
 }
 
@@ -26,7 +26,8 @@ pub fn initialize() -> rusqlite::Result<()> {
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     let conn = connect()?;
     conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS tasks (
+        "PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS tasks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             kind TEXT NOT NULL,
             class TEXT NOT NULL CHECK(class IN ('io','cpu','network')),
