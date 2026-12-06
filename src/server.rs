@@ -388,7 +388,7 @@ async fn fs_read_range(State(state): State<SharedConfig>, Query(query): Query<Ra
     let end = query.end.unwrap_or(start.saturating_add(79)).min(total.max(1));
     if end < start || end - start > 500 { return error_response(StatusCode::BAD_REQUEST, "Intervalo inválido (máximo de 501 linhas)."); }
     let excerpt = content.lines().skip(start - 1).take(end - start + 1).collect::<Vec<_>>().join("\n");
-    (StatusCode::OK, Json(json!({"success":true,"path":file.to_string_lossy(),"start":start,"end":end,"total_lines":total,"content":excerpt})))
+    (StatusCode::OK, Json(json!({"success":true,"path":file.to_string_lossy(),"start":start,"end":end,"total_lines":total,"sha256":format!("{:x}", Sha256::digest(content.as_bytes())),"content":excerpt})))
 }
 
 #[derive(Debug, Deserialize)]
