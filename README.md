@@ -82,6 +82,10 @@ A filosofia do projeto está em [docs/FILOSOFIA.md](docs/FILOSOFIA.md), e o plan
 
 O Grifo pode indexar até 100 commits recentes em `grifo.sqlite3` com `git_sync_history` ou `POST /api/git/sync`. O índice relaciona repositório, branch/HEAD, commit, autor, data, assunto e caminhos dos arquivos alterados, sem duplicar o conteúdo versionado. `git_history_search` e `GET /api/git/history?q=...` pesquisam assunto, autor e caminho de arquivo. A sincronização é incremental por upsert: commits já conhecidos são atualizados sem duplicação. A pesquisa só consulta o que já foi sincronizado; execute a sincronização após novos commits para atualizar o índice.
 
+### Diff Git ligado a símbolos Rust
+
+A ferramenta git_changed_symbols e a rota GET /api/symbols/changed?path=... comparam as linhas novas/modificadas de HEAD^..HEAD com os intervalos de declarações no índice Rust atual. Isso destaca funções e tipos cujo corpo/declaração cruza as linhas alteradas. Execute symbol_index depois de atualizar o código para o HEAD. A análise cobre somente o último commit, não lista símbolos removidos e não prova dependências semânticas; combine com symbol_impact para investigar chamadores.
+
 ### Índice de símbolos e impacto de chamadas Rust
 
 O módulo `symbols.rs` indexa declarações Rust (`fn`, `struct`, `enum`, `trait`, `mod`, `type`, `const`, `static`) e referências lexicais a chamadas em `grifo.sqlite3`. O runner oferece `symbol_index` e `symbol_impact`; a API oferece `POST /api/symbols/index` e `GET /api/symbols/impact?path=...`. Reindexe após alterações. O analisador não compila nem executa código e não é um parser semântico completo: chamadas são associadas por nome, podendo haver ambiguidades entre métodos, módulos e funções homônimas. Confirme os locais antes de alterar dependências.
