@@ -43,6 +43,8 @@ pub fn create_router(config: SharedConfig) -> Router {
     .route("/api/git/sync", post(git_sync))
     .route("/api/git/history", get(git_history))
     .route("/api/git/impact", get(git_tree_impact))
+    .route("/api/symbols/index", post(symbols_index))
+    .route("/api/symbols/impact", get(symbols_impact))
     // Árvore: um .sqlite por subprojeto (pasta ./trees)
     .route("/api/trees", get(trees_list).post(trees_create))
     .route("/api/trees/{name}", get(trees_get).put(trees_put).delete(trees_delete))
@@ -419,6 +421,25 @@ async fn git_history(
     ).await {
         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
+    }
+}
+
+async fn symbols_index(State(state): State<SharedConfig>) -> Response {
+    let config=match state.read().await.clone(){Some(c)=>c,None=>return error_response(StatusCode::BAD_REQUEST,"Salve as configurações primeiro.").into_response()};
+    match crate::symbols::index_async(config.agent_folder).await {
+        Ok(result)=>(StatusCode::OK,Json(result)).into_response(),
+        Err(error)=>error_response(StatusCode::BAD_REQUEST,error).into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SymbolImpactQuery { path: String }
+
+async fn symbols_impact(State(state): State<SharedConfig>, Query(query): Query<SymbolImpactQuery>) -> Response {
+    let config=match state.read().await.clone(){Some(c)=>c,None=>return error_response(StatusCode::BAD_REQUEST,"Salve as configurações primeiro.").into_response()};
+    match crate::symbols::impact_async(config.agent_folder,query.path).await {
+        Ok(result)=>(StatusCode::OK,Json(result)).into_response(),
+        Err(error)=>error_response(StatusCode::BAD_REQUEST,error).into_response(),
     }
 }
 
