@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Extension, Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -17,7 +17,36 @@ use tower_http::services::ServeDir;
 use crate::config::AgentConfig;
 use crate::tree;
 
+
 pub type SharedConfig = Arc<RwLock<Option<AgentConfig>>>;
+
+#[derive(Debug, Deserialize)]
+struct SubmitTaskInput {
+    kind: String,
+    #[serde(default)]
+    payload: Value,
+}
+
+async fn submit_background_task(
+    Extension(scheduler): Extension<Arc<crate::core::scheduler::TaskScheduler>>,
+    Json(input): Json<SubmitTaskInput>,
+) -> Response {
+    match scheduler.submit(input.kind.trim(), input.payload).await {
+        Ok(task) => (StatusCode::ACCEPTED, Json(json!({"success":true,"task":task}))).into_response(),
+        Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
+    }
+}
+
+async fn get_background_task(
+    Extension(scheduler): Extension<Arc<crate::core::scheduler::TaskScheduler>>,
+    Path(id): Path<u64>,
+) -> Response {
+    match scheduler.get(id).await {
+        Some(task) => (StatusCode::OK, Json(json!({"success":true,"task":task}))).into_response(),
+        None => error_response(StatusCode::NOT_FOUND, "Tarefa não encontrada ou já removida do histórico em memória.").into_response(),
+    }
+}
+
 
 #[derive(Debug, Deserialize)]
 struct ProviderConnectionInput {
@@ -193,7 +222,7 @@ async fn delete_provider(Path(id): Path<i64>) -> Response {
 
 
 
-pub fn create_router(config: SharedConfig) -> Router {
+pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler::TaskScheduler>) -> Router {
     // Prefere ./web (a pasta do projeto onde o servidor roda); se não existir,
     // usa o caminho fixado na compilação.
     let web_directory = if std::path::Path::new("web").is_dir() {
@@ -202,7 +231,13 @@ pub fn create_router(config: SharedConfig) -> Router {
         concat!(env!("CARGO_MANIFEST_DIR"), "/web").to_string()
     };
 
+    let task_routes = Router::<SharedConfig>::new()
+        .route("/api/tasks", post(submit_background_task))
+        .route("/api/tasks/{id}", get(get_background_task))
+        .layer(Extension(scheduler));
+
     Router::new()
+    .merge(task_routes)
     .route("/api/config", post(save_config).get(get_config))
     .route("/api/providers", get(list_providers).post(save_provider))
     .route("/api/providers/{id}", axum::routing::delete(delete_provider))

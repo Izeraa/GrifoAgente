@@ -2,13 +2,17 @@
 
 > Um agente local em Rust: interface web, modelo de IA de sua escolha, ferramentas restritas a uma pasta autorizada e memória em SQLite.
 
-**Versão integrada de 05/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). **O Rust desta versão ainda não foi compilado por quem a montou: rode `cargo check` antes de qualquer coisa.**
+**Versão em evolução de 06/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). **O Rust desta versão ainda não foi compilado por quem a montou: rode `cargo check` antes de qualquer coisa.**
 
 > **Inteligência não é fazer mais. É fazer melhor.**
 >
 > **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**
 >
 > O Grifo trabalha para que qualquer IA consiga produzir mais com os recursos que possui.
+
+**O Grifo não precisa ser o melhor. Precisa ser eficiente. E eficiência também é uma forma de poder.**
+
+*Gaste menos tokens, eu prometo — essa mensagem pode ser um clickbait. 🤣🤣🤣* **O objetivo não é ser o agente mais pesado ou o modelo mais famoso: é ser eficiente, inclusive em computadores com pouca memória.**
 
 ## O que existe
 
@@ -34,18 +38,7 @@ A interface agora permite alternar entre a disposição hierárquica e uma visã
 
 ## O que ainda NÃO existe
 
-Handoff, Mascarados e Professores como módulos e integração MCP ainda não estão implementados. Consulte o [ROADMAP.md](ROADMAP.md) para as etapas de evolução. As ideias de longo prazo abaixo não fazem parte das prioridades atuais.
-
-## Visão de longo prazo — além das etapas atuais
-
-O Grifo deve primeiro consolidar sua fundação: provedores e modelos funcionando, seleção e orquestração, ferramentas confiáveis, memória compartilhada e validação por evidências. Só depois dessas etapas queremos explorar possibilidades maiores:
-
-- **API e integração com editores:** uma API estável do Grifo, independente de qualquer editor, que no futuro permita criar integrações para VS Code, VSCodium e outros ambientes. O editor será uma porta de entrada; a inteligência, as ferramentas e a memória continuarão no Grifo.
-- **Painel web acessível pelo celular:** evoluir o Grifo para funcionar como um serviço hospedado no computador, com acesso pelo navegador do celular. O servidor atual escuta somente em `127.0.0.1`; acesso pela rede local ou pela internet exigirá antes autenticação, autorização, proteção de transporte e limites de segurança.
-- **Tradução Rust → Kotlin:** pesquisar e desenvolver, no futuro, um tradutor que compreenda estruturas e diferenças semânticas entre as linguagens, acompanhado de ferramentas de análise e validação.
-- **Ambiente de desenvolvimento próprio:** explorar um editor mais completo e poderoso, integrado a modelos locais e remotos, compilação, análise e ferramentas de programação.
-
-Essas ideias representam uma direção possível, não funcionalidades existentes, compromissos de entrega ou tarefas da fase atual. **Sonhar sem limitar as possibilidades; construir sem perder o foco.**
+Handoff, Mascarados e Professores como módulos especializados, integração MCP e o scheduler completo com persistência ainda estão em evolução. A visão de longo prazo inclui uma API local segura acessível pelo celular, integração com VS Code/VSCodium, tradução assistida de Rust para Kotlin e um editor próprio mais poderoso. Essas ideias ficam registradas para o futuro distante: não desviam as etapas atuais de fazer os modelos funcionarem e consolidar o núcleo.
 
 ## Requisitos e execução (Linux / Kubuntu)
 
@@ -78,7 +71,7 @@ Resumo em [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md). O PC alvo é modesto (
 
 ## Documentação
 
-[ARQUITETURA-MODULAR.md](docs/ARQUITETURA-MODULAR.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) · [ROADMAP.md](ROADMAP.md) · [docs/PLANO-EVOLUCAO.md](docs/PLANO-EVOLUCAO.md) · [CHANGELOG.md](CHANGELOG.md) · [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md) · [docs/PROVIDERS.md](docs/PROVIDERS.md) · [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md) · [docs/VSCODE-INTEGRATION.md](docs/VSCODE-INTEGRATION.md) · [docs/RELATORIO-INTEGRACAO.md](docs/RELATORIO-INTEGRACAO.md)
+[ARQUITETURA-MODULAR.md](docs/ARQUITETURA-MODULAR.md) · [EXECUTOR-TAREFAS.md](docs/EXECUTOR-TAREFAS.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) · [ROADMAP.md](ROADMAP.md) · [docs/PLANO-EVOLUCAO.md](docs/PLANO-EVOLUCAO.md) · [CHANGELOG.md](CHANGELOG.md) · [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md) · [docs/PROVIDERS.md](docs/PROVIDERS.md) · [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md) · [docs/VSCODE-INTEGRATION.md](docs/VSCODE-INTEGRATION.md) · [docs/RELATORIO-INTEGRACAO.md](docs/RELATORIO-INTEGRACAO.md)
 
 ## Mascarados 🎭 e Professores 👨‍🏫 (planejado)
 
