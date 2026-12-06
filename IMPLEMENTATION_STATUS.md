@@ -56,3 +56,6 @@ O Rust desta versão **nunca foi compilado** por quem a integrou (sem `cargo` no
 | Commit/checkpoint aprovado | Não | — | Próxima etapa; exige diff e aprovação explícita. |
 
 A integração não executa `add`, `commit`, `reset`, `clean`, `pull`, `push` ou comandos arbitrários. Requer Git instalado no sistema. A saída é limitada a 20.000 caracteres e o histórico a 30 commits.
+
+
+**Validação CI — execução #23:** `cargo fmt --all` + `cargo fmt --all -- --check`, `cargo check` e `cargo test` concluíram com sucesso. A checagem revelou a dependência transitiva `const-oid`, adicionada ao `Cargo.lock`. O workflow foi então endurecido para `cargo check --locked` e `cargo test --locked`; a nova execução ainda precisa confirmar essa validação reproduzível.
