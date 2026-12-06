@@ -137,3 +137,15 @@ Esta entrega é somente a fundação de domínio. Não afirma que o Grifo já al
 | Runner e catálogo de modelos | Não | — | Próxima fase; conexões ainda não são usadas para executar chat. |
 
 Limitações: ainda não há UI para gerenciar as conexões, descoberta automática de modelos, verificação real de plano/cota, armazenamento via keyring do sistema, auditoria de alterações nem transação única entre SQLite e arquivo de segredos. O campo access_tier é configurado pelo usuário e não comprova gratuidade.
+
+
+## Arquitetura modular — documentação inicial (06/12/2026)
+
+| Item | Código | Testado | Observação |
+|---|---|---|---|
+| docs/ARQUITETURA-MODULAR.md | Sim | Revisão documental | Define núcleo coordenador, módulos especializados, diretórios-alvo, concorrência limitada, persistência SQLite, bibliotecas e etapas de migração. |
+| Scheduler concorrente | Não | — | Planejado; ainda não implementado. |
+| Migração storage/sqlite e api/http | Não | — | Planejada; os módulos existentes continuam na estrutura atual. |
+| Tree-sitter, syn, petgraph, notify, FTS5 e tracing | Não integrados | — | Dependências serão adotadas junto de implementações e testes concretos. |
+
+Esta entrega registra a decisão arquitetural e o plano. Não declara que o núcleo modular, scheduler, paralelismo ou novas bibliotecas já estejam funcionando.

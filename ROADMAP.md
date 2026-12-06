@@ -103,3 +103,20 @@ Política do projeto: gratuitos primeiro; pagos somente quando habilitados expli
 - [ ] Implementar descoberta de modelos e capacidades por conexão.
 - [ ] Integrar painel visual para gerenciar conexões.
 - [ ] Conectar adaptadores ao runner e habilitar roteamento/fallback seguro.
+
+
+## Prioridade 7 — Arquitetura modular e execução concorrente
+
+A decisão arquitetural está documentada em [docs/ARQUITETURA-MODULAR.md](docs/ARQUITETURA-MODULAR.md). O núcleo será um orquestrador leve; tarefas especializadas serão executadas por módulos independentes, com contratos tipados, fila limitada, dependências, cancelamento, retomada e evidências.
+
+- [x] Definir separação entre core, domain, modules, storage, api e telemetry.
+- [x] Definir política de concorrência adaptada a hardware modesto e escrita SQLite controlada.
+- [x] Definir plano de adoção gradual de Tree-sitter, syn, petgraph, notify, FTS5, tracing e ferramentas de contratos.
+- [ ] Estabilizar e validar os PRs multi-provedor antes de empilhar a migração estrutural.
+- [ ] Extrair camada storage/sqlite e separar handlers HTTP do acesso a dados.
+- [ ] Implementar scheduler de tarefas com limites por classe de recurso.
+- [ ] Persistir estados e evidências para retomada segura.
+- [ ] Migrar indexação, Git, relações, contexto e validação para módulos especializados.
+- [ ] Medir memória, CPU, latência e concorrência antes/depois.
+
+As bibliotecas não serão adicionadas antecipadamente só para constar no Cargo.toml. Cada dependência entra junto da funcionalidade que a utiliza e de seus testes.
