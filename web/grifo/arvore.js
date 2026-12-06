@@ -58,7 +58,7 @@ function render(){
   page.nodes.forEach(n=>{
     const d=document.createElement('div');d.className='node';d.dataset.id=n.id;els[n.id]=d;
     d.innerHTML=inst(SHAPES[n.t].svg,n.id)+'<textarea class="tx" spellcheck="false"></textarea>'+[0,1,2,3,4].map(i=>`<input class="ix${i}" spellcheck="false">`).join('')+'<div class="nm"></div><s class="pc" hidden></s><i class="rz"></i>';
-    d.querySelector('.tx').value=n.funcs||'';d.querySelector('.tx').oninput=e=>{n.funcs=e.target.value;sv()};
+    d.querySelector('.tx').value=n.funcs||'';d.querySelector('.tx').oninput=e=>{n.funcs=e.target.value;if(sel&&sel.k==='n'&&sel.id===n.id&&$('#ifuncs').value!==n.funcs)$('#ifuncs').value=n.funcs;sv()};
     n.idx.forEach((v,i)=>{const o=d.querySelector('.ix'+i);o.value=v;o.oninput=e=>{n.idx[i]=e.target.value;sv()}});
     d.addEventListener('focusout',e=>e.target.classList.remove('edit'));
     $('#N').appendChild(d);place(n);
@@ -285,11 +285,13 @@ function fillInfo(force){
   const c=n.idx.filter(Boolean);$('#icode').textContent=c.length?'§ '+c.join('.'):'(sem §)';
   $('#iloc').value=dirOf(n.path);$('#inm').value=n.name||'';$('#inote').value=n.note||'';
   $('#ist').value=n.status=='concluido'?'concluido':'em andamento';$('#ipc').value=n.percent||0;
+  $('#ifuncs').value=n.funcs||'';
   $('#ian').disabled=n.t!='Archives';out('');
 }
 function pathEdit(){const n=curN();if(!n)return;const loc=$('#iloc').value.trim().replace(/\/+$/,''),nm=$('#inm').value.trim();
   n.name=nm;n.path=nm?(loc?loc+'/'+nm:nm):null;place(n);sv()}
 $('#inote').oninput=e=>{const n=curN();if(n){n.note=e.target.value;sv()}};
+$('#ifuncs').oninput=e=>{const n=curN();if(!n)return;n.funcs=e.target.value;const tx=els[n.id]?.querySelector('.tx');if(tx&&tx.value!==n.funcs)tx.value=n.funcs;sv()};
 $('#iloc').oninput=pathEdit;$('#inm').oninput=pathEdit;
 $('#ist').onchange=e=>{const n=curN();if(!n)return;n.status=e.target.value;if(n.status=='concluido')n.percent=100;fillInfo(true);place(n);sv()};
 $('#ipc').oninput=e=>{const n=curN();if(!n)return;n.percent=Math.max(0,Math.min(100,+e.target.value||0));place(n);sv()};
