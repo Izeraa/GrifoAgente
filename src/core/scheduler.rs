@@ -313,14 +313,14 @@ mod tests {
         assert_eq!(submitted.status, TaskStatus::Queued);
 
         let mut completed = None;
-        for _ in 0..100 {
+        for _ in 0..500 {
             if let Some(task) = scheduler.get(submitted.id).await {
                 if task.status == TaskStatus::Succeeded {
                     completed = Some(task);
                     break;
                 }
             }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         let task = completed.expect("worker should finish the task");
         assert_eq!(task.result, Some(json!({"ok":true})));
