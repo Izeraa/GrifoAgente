@@ -19,7 +19,7 @@ function fromServer(name,g){
     edges:(g.arrows||[]).map(a=>({id:a.id,from:a.from_node_id,to:a.to_node_id,type:a.arrow_type,label:a.label||''}))};
 }
 const toServer=p=>({meta:{style:p.style,view:p.view,prefix:p.prefix||[],parent:p.parent||null},
-  nodes:p.nodes.map(n=>({...n,shape:n.t,node_type:n.t=='Archives'?'file':'directory',link:n.link||null})),
+  nodes:p.nodes.map(n=>({...n,...(typeof displayMode!=='undefined'&&displayMode==='graph'&&graphSnapshot&&graphSnapshot.has(n.id)?graphSnapshot.get(n.id):{}),shape:n.t,node_type:n.t=='Archives'?'file':'directory',link:n.link||null})),
   arrows:p.edges.map(e=>({id:e.id,from_node_id:e.from,to_node_id:e.to,arrow_type:e.type||'depends_on',label:e.label||null}))});
 function flush(){
   clearTimeout(timer);if(!page)return Promise.resolve();
