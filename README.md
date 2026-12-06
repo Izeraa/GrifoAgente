@@ -78,9 +78,13 @@ Mascarados são personas de prompt sobre a IA do Grifo (Analista de Sistemas, Im
 
 A filosofia do projeto está em [docs/FILOSOFIA.md](docs/FILOSOFIA.md), e o plano técnico em [docs/PLANO-EVOLUCAO.md](docs/PLANO-EVOLUCAO.md). O lema é: **Inteligência não é fazer mais. É fazer melhor.** A evolução prioriza eficácia, eficiência e adaptabilidade; simplicidade e robustez se complementam. Modelos raciocinam e planejam; o Grifo executa operações determinísticas, recupera contexto sob demanda e registra evidências.
 
+### Memória Git no SQLite
+
+O Grifo pode indexar até 100 commits recentes em `grifo.sqlite3` com `git_sync_history` ou `POST /api/git/sync`. O índice relaciona repositório, branch/HEAD, commit, autor, data, assunto e caminhos dos arquivos alterados, sem duplicar o conteúdo versionado. `git_history_search` e `GET /api/git/history?q=...` pesquisam assunto, autor e caminho de arquivo. A sincronização é incremental por upsert: commits já conhecidos são atualizados sem duplicação. A pesquisa só consulta o que já foi sincronizado; execute a sincronização após novos commits para atualizar o índice.
+
 ### Integração com Git
 
-O backend e o runner oferecem `git_inspect` e as rotas `/api/git/{status,diff,diff_full,diff_staged,log,branches}`. A integração usa o executável Git instalado no sistema, sem dependência Rust adicional, e é estritamente somente leitura. Por segurança, a raiz do repositório precisa ser exatamente a pasta autorizada; repositórios pais ou externos são recusados. Nenhum comando arbitrário é aceito, e não há `add`, `commit`, `reset`, `clean`, `pull` ou `push` automático. Checkpoints/commits controlados com aprovação explícita ficam para uma etapa posterior.
+O backend e o runner oferecem `git_inspect` e as rotas `/api/git/{status,diff,diff_full,diff_staged,log,branches}`, `POST /api/git/sync`, `GET /api/git/history`. A integração usa o executável Git instalado no sistema, sem dependência Rust adicional, e é estritamente somente leitura. Por segurança, a raiz do repositório precisa ser exatamente a pasta autorizada; repositórios pais ou externos são recusados. Nenhum comando arbitrário é aceito, e não há `add`, `commit`, `reset`, `clean`, `pull` ou `push` automático. Checkpoints/commits controlados com aprovação explícita ficam para uma etapa posterior.
 
 ### Operações de edição localizada
 
