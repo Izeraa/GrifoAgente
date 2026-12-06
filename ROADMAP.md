@@ -36,7 +36,8 @@ Próximas entregas:
 - Catalogar símbolos e funções com parser quando disponível e fallback textual claramente identificado.
 - Relacionar arquivos, símbolos, chamadas, dependências e nós da árvore.
 - [x] Cruzar histórico Git com nós, funções e relações já cadastrados na Árvore; recuperar contexto conectado sob demanda. **Código presente; validação de comportamento pendente.**
-- Evoluir o mapa para identificar símbolos efetivamente alterados por diff e chamadas/dependências com análise sintática.
+- [x] Indexar declarações e referências de chamadas Rust e localizar chamadores por nome. **Código presente; CI e comportamento pendentes.**
+- Evoluir o mapa para relacionar símbolos efetivamente alterados por diff e resolver chamadas com análise sintática/semântica.
 - Registrar origem, data, método e confiança de cada informação automática ou manual.
 
 A árvore e o grafo continuam sendo duas visualizações da mesma rede de conhecimento, não dois sistemas concorrentes.
