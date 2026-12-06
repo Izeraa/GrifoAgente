@@ -161,7 +161,6 @@ pub fn update_task(snapshot: &TaskSnapshot) -> rusqlite::Result<()> {
 }
 
 pub fn load_recent(limit: usize) -> rusqlite::Result<Vec<StoredTask>> {
-    initialize()?;
     let conn = connect()?;
     let mut statement = conn.prepare(
         "SELECT id,kind,class,status,submitted_at,started_at,finished_at,
@@ -203,7 +202,6 @@ pub fn load_recent(limit: usize) -> rusqlite::Result<Vec<StoredTask>> {
 }
 
 pub fn get_task(id: u64) -> rusqlite::Result<Option<TaskSnapshot>> {
-    initialize()?;
     let conn = connect()?;
     let row = conn.query_row(
         "SELECT id,kind,class,status,submitted_at,started_at,finished_at,result_json,error
