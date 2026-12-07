@@ -92,7 +92,7 @@ Não confundir a fila interna do scheduler com a lista de tarefas de trabalho do
 
 ## Estado implementado e entrega incremental
 
-Primeira fatia implementada: tabela `work_tasks` em `grifo.sqlite3`, criação/listagem/consulta, geração de Task Packet e comandos `/tarefa` e `/tarefas` nos dois chats. A segunda fatia adiciona estados explícitos (`prepared`, `running`, `partial`, `blocked`, `completed`, `failed`, `cancelled`, `needs_user`), transições validadas e histórico auditável. A criação recebe objetivo e modo; a API também aceita escopo, não-objetivos, critérios de aceitação e verificações. A tarefa ainda não tem edição de campos, status operacional completo, associação automática ao Sentinela nem Context Builder dinâmico. Não confundir esse registro inicial com o fluxo completo de execução/continuidade.
+Primeira fatia implementada: tabela `work_tasks` em `grifo.sqlite3`, criação/listagem/consulta, geração de Task Packet e comandos `/tarefa` e `/tarefas` nos dois chats. A segunda fatia adiciona estados explícitos (`prepared`, `running`, `partial`, `blocked`, `completed`, `failed`, `cancelled`, `needs_user`), transições validadas e histórico auditável. A criação recebe objetivo e modo; a API também aceita escopo, não-objetivos, critérios de aceitação e verificações. A tarefa ainda não tem edição de campos nem Context Builder dinâmico. A associação inicial ao Sentinela já existe: quando o pacote `/tarefa` chega ao runner com ferramentas habilitadas e o Sentinela ativo, a missão recebe o ID da tarefa; o Sentinela registra a transição para `running` e, ao terminar, para `partial` ou `failed`. Uma sessão bem-sucedida não promove a tarefa automaticamente a `completed`: isso exige revisão humana das evidências. Missões interrompidas no encerramento do processo também deixam a tarefa em `partial`. Não confundir esse registro inicial com o fluxo completo de execução/continuidade.
 
 APIs atuais: `POST /api/work-tasks`, `GET /api/work-tasks`, `GET /api/work-tasks/{id}`, `GET /api/work-tasks/{id}/packet`, `PUT /api/work-tasks/{id}/status` e `GET /api/work-tasks/{id}/status-history`. A mudança de estado registra origem manual e observação opcional; não prova execução nem conclusão. Os estados terminais `completed` e `cancelled` não podem ser reabertos por uma transição comum; `failed` pode voltar a `running` para uma tentativa explícita.
 
@@ -100,7 +100,7 @@ APIs atuais: `POST /api/work-tasks`, `GET /api/work-tasks`, `GET /api/work-tasks
 2. Construir Task Packet determinístico com referências, hashes e limites de contexto.
 3. Exibir prévia do pacote e permitir correção humana antes do despacho.
 4. Despachar ao modelo selecionado sem troca automática de provedor.
-5. Associar sessão, eventos e artefatos do Sentinela à tarefa.
+5. [Parcial] Associar missão e eventos do Sentinela à tarefa; associar artefatos, hashes e critérios de aceitação ainda está pendente.
 6. Gerar handoff versionado e retomar por outro modelo.
 7. Adicionar adaptadores de observação (MCP, APIs e processos autorizados) sem alegar cobertura fora deles.
 
