@@ -107,6 +107,9 @@ async fn discover(Path(id): Path<i64>) -> Response {
         Ok(t) => t,
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"success":false,"error":"Não foi possível iniciar atualização do catálogo."}))).into_response(),
     };
+    if tx.execute("DELETE FROM provider_models WHERE provider_id=?1", [id]).is_err() {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"success":false,"error":"Falha ao substituir o catálogo anterior."}))).into_response();
+    }
     for (model_id, display_name) in &models {
         if tx.execute("INSERT INTO provider_models(provider_id,model_id,display_name)
             VALUES (?1,?2,?3) ON CONFLICT(provider_id,model_id) DO UPDATE SET
