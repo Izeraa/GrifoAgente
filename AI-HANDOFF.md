@@ -4,6 +4,30 @@
 >
 > **Regra de ouro:** este documento é um mapa de entrada, não substitui a leitura do código. O código da branch/commit em uso é a fonte da verdade. Quando houver divergência, registre a divergência, investigue e corrija a documentação; não invente comportamento.
 
+
+
+## Atualização de continuidade — 07/12/2026
+
+O snapshot consultado antes desta atualização tinha como HEAD `245bb267f5f067676f68a24d3f8cf1e82800a0a6`. Esse SHA é apenas a base desta revisão; confira sempre o HEAD atual da `main` antes de editar.
+
+### Memória histórica e Context Builder
+- Implementação inicial em `src/history_memory.rs`; documentação funcional em [docs/MEMORIA-HISTORICA-E-CONTEXTO.md](docs/MEMORIA-HISTORICA-E-CONTEXTO.md).
+- Arquivos históricos são armazenados fora do workspace do projeto, em `XDG_DOCUMENTS_DIR` ou `~/Documentos/GrifoAgente/<projeto>/`, com permissões privadas no Linux.
+- O histórico é evidência do que foi dito/registrado, não conhecimento confirmado. A recuperação atual é lexical e limitada; não confundir diretórios criados para futuras categorias com um workflow de classificação já implementado.
+- O Context Builder seleciona contexto inicial e registra auditoria do que foi selecionado/omitido. A expansão interativa solicitada pela IA ainda está pendente.
+- A pasta externa não deve ser exposta automaticamente ao agente de workspace. Preservar a separação de permissões.
+
+### Identidade visual oficial do Grifo Client
+- Mascote aprovado: Grifo cientista com óculos de cientista, jaleco branco e camisa preta por baixo; aparência modesta, sem shorts visíveis.
+- Especificação: [docs/IDENTIDADE-VISUAL-GRIFO.md](docs/IDENTIDADE-VISUAL-GRIFO.md).
+- A tela Modo Grifo já referencia `web/grifo/grifo-avatar.jpg`. Não afirmar que o arquivo raster foi substituído pelo novo desenho sem conferir o conteúdo real do asset. A especificação e os textos alternativos podem ser atualizados separadamente; a troca do bitmap exige o arquivo final aprovado.
+
+### Como outra IA deve revisar
+- Leia [docs/REVISAO-POR-OUTRA-IA.md](docs/REVISAO-POR-OUTRA-IA.md) antes de propor alterações.
+- Trate o mantenedor como autoridade final sobre produto, prioridades e decisões. Outra IA é colaboradora/revisora; não assume propriedade nem altera objetivos silenciosamente.
+- Primeiro reproduza/inspecione o problema, depois apresente evidências, impacto, correção mínima e testes. Não marque comportamento como validado apenas porque compila.
+- Preserve mudanças existentes na `main`; nunca faça reset/force-push nem remova dados/arquivos sem autorização explícita.
+
 ## 1. Identidade do projeto
 
 - Repositório: https://github.com/Izeraa/GrifoAgente
