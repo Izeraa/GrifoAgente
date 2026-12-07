@@ -112,7 +112,8 @@ Se a branch principal avançou, atualize este documento e os mapas relacionados 
 - Campos iniciais: objetivo, modo guided/free, escopo, não-objetivos, critérios de aceitação, verificações e estado inicial.
 - APIs: `POST/GET /api/work-tasks`, `GET /api/work-tasks/{id}`, `GET /api/work-tasks/{id}/packet`, `PUT /api/work-tasks/{id}/status` e `GET /api/work-tasks/{id}/status-history`.\n- Estados aceitos: `prepared`, `running`, `partial`, `blocked`, `completed`, `failed`, `cancelled`, `needs_user`; transições são validadas e cada mudança manual gera histórico. Isso não comprova conclusão da execução.
 - Comandos `/tarefa <objetivo>`, `/tarefas` e `/status-tarefa <id> | <estado> | [observação]` nos dois chats. `/tarefa` salva e entrega o Task Packet ao modelo na mesma chamada.
-- O pacote ainda não consulta automaticamente a Árvore, índice de símbolos, Git ou decisões; edição da tarefa, associação automática ao Sentinela e handoff versionado continuam pendentes. A atualização manual de estado já existe, mas ainda não acompanha o runner automaticamente.
+- O pacote ainda não consulta automaticamente a Árvore, índice de símbolos, Git ou decisões; edição da tarefa e handoff versionado continuam pendentes.
+- Com Sentinela ativo e ferramentas habilitadas, o runner identifica o cabeçalho da tarefa, associa a missão ao registro e atualiza seu estado/histórico. Uma sessão concluída deixa a tarefa em `partial` até revisão humana; falhas ficam `failed`; interrupções ficam `partial`. Sem Sentinela ou sem ferramentas, não há associação automática.
 - Especificação: `docs/TASK-INTELLIGENCE.md`.
 
 ### Tarefas em segundo plano
