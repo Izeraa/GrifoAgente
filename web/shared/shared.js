@@ -45,6 +45,7 @@ const el = {
     testBtn: $("test_connection"),
     composerBox: $("composer_box"),
     modeHint: $("mode_hint"),
+    chatMode: $("chat_mode"),
 };
 
 const STORAGE_KEY = "grifo-chat-v1";
@@ -285,7 +286,7 @@ function setBusy(value) {
 async function askModel(userText, shownText = userText, options = {}) {
     if (busy) return;
 
-    const { tools = false, write = false } = options;
+    const { tools = false, write = false, mode = (el.chatMode?.value || "guided") } = options;
 
     addMessage("user", shownText);
     history.push({ role: "user", content: userText });
@@ -312,6 +313,7 @@ async function askModel(userText, shownText = userText, options = {}) {
                 messages: history.slice(-20),
                 tools: tools,
                 write: write,
+                mode: mode,
             }),
             signal: controller.signal,
         });
@@ -721,6 +723,17 @@ const opts = (() => {
 function saveOpts() {
     try { localStorage.setItem(OPTS_KEY, JSON.stringify(opts)); } catch (_) { /* sem armazenamento */ }
 }
+
+// O modo é uma preferência de conversa, independente das permissões das ferramentas.
+try {
+    const savedMode = localStorage.getItem("grifo-chat-mode");
+    if (el.chatMode) {
+        if (savedMode === "free" || savedMode === "guided") el.chatMode.value = savedMode;
+        el.chatMode.addEventListener("change", () => {
+            try { localStorage.setItem("grifo-chat-mode", el.chatMode.value); } catch (_) { /* armazenamento opcional */ }
+        });
+    }
+} catch (_) { /* armazenamento opcional */ }
 
 // ----------------------------------------------------------
 // Inicialização comum (roda em ambas as páginas)
