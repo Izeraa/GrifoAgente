@@ -243,7 +243,71 @@ fn render_packet(task: &WorkTask) -> String {
     )
 }
 
-pub fn context_packet(id: i64) -> Result<Value, String> {
+fn goal_terms(goal: &str) -> Vec<String> {
+    let mut terms = Vec::new();
+    for raw in goal.split(|c: char| !c.is_alphanumeric() && c != '_') {
+        let term = raw.trim().to_lowercase();
+        if term.chars().count() >= 4 && !terms.contains(&term) {
+            terms.push(term);
+        }
+    }
+    terms.truncate(24);
+    terms
+}
+
+/// Recupera apenas mapas já cadastrados e estado Git atual. Não varre nem modifica o projeto.
+fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
+    let terms = goal_terms(goal);
+    let mut candidates: Vec<(usize, String, String)> = Vec::new();
+    let tree_list = crate::tree::list().unwrap_or_else(|_| json!({"trees":[]}));
+    if let Some(names) = tree_list["trees"].as_array() {
+        for name in names.iter().filter_map(Value::as_str).take(40) {
+            if let Ok(manifest) = crate::tree::manifest(name) {
+                let text = manifest["manifest"].as_str().unwrap_or("").to_string();
+                let haystack = format!("{} {}", name, text).to_lowercase();
+                let score = terms.iter().filter(|term| haystack.contains(term.as_str())).count();
+                candidates.push((score, name.to_string(), text));
+            }
+        }
+    }
+    candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let mut sections = Vec::new();
+    let mut remaining = 10_000usize;
+    for (score, name, manifest) in candidates.into_iter().filter(|item| item.0 > 0).take(3) {
+        if remaining == 0 { break; }
+        let mut excerpt = String::new();
+        for line in manifest.lines() {
+            if excerpt.len() + line.len() + 1 > remaining { break; }
+            excerpt.push_str(line);
+            excerpt.push('\n');
+        }
+        remaining = remaining.saturating_sub(excerpt.len());
+        sections.push(json!({"tree":name,"keyword_matches":score,"manifest_excerpt":excerpt}));
+    }
+
+    let git_status = crate::git::inspect(workspace, "status", 1)
+        .ok()
+        .and_then(|v| v["output"].as_str().map(str::to_string));
+    let git_log = crate::git::inspect(workspace, "log", 8)
+        .ok()
+        .and_then(|v| v["commits"].as_str().map(str::to_string));
+
+    json!({
+        "retrieval":"read_only",
+        "workspace_git_status":git_status,
+        "recent_git_commits":git_log,
+        "tree_candidates":sections,
+        "tree_catalog_count":tree_list["trees"].as_array().map_or(0, |v| v.len()),
+        "notes":[
+            "Mapas da Árvore são dados cadastrados e podem estar desatualizados em relação aos arquivos.",
+            "A seleção usa correspondência lexical simples; não é busca semântica.",
+            "Nenhum índice foi reconstruído e nenhum arquivo do projeto foi alterado.",
+            "Se não houver correspondências, isso significa contexto não encontrado, não que o projeto não tenha a informação."
+        ]
+    })
+}
+
+pub fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result<Value, String> {
     let task = get(id).map_err(|e| e.to_string())?
         .ok_or_else(|| "Tarefa não encontrada.".to_string())?;
     let history = status_history(id).map_err(|e| e.to_string())?;
@@ -251,8 +315,7 @@ pub fn context_packet(id: i64) -> Result<Value, String> {
     let mut content = render_packet(&task);
     let artifacts = continuity["artifacts"].as_array().cloned().unwrap_or_default();
     let missions = continuity["missions"].as_array().cloned().unwrap_or_default();
-    let has_history = !history.is_empty();
-    if has_history || !artifacts.is_empty() || !missions.is_empty() {
+    if !history.is_empty() || !artifacts.is_empty() || !missions.is_empty() {
         content.push_str("\n## Estado e histórico da tarefa\n");
         content.push_str(&format!("Estado atual: {}\n", task.status));
         for transition in history.iter().take(20) {
@@ -280,15 +343,28 @@ pub fn context_packet(id: i64) -> Result<Value, String> {
             ));
         }
     }
-    Ok(json!({"success":true,"task":task,"packet":content,"history":history,"continuity":continuity}))
+    let project_context = workspace.map(|root| retrieve_project_context(root, &task.goal));
+    if let Some(context) = &project_context {
+        content.push_str("\n## Contexto recuperado do projeto (somente leitura)\n");
+        content.push_str("O Grifo selecionou informações existentes por correspondência lexical com o objetivo. Trate cada fonte conforme suas notas e confirme no workspace antes de editar.\n");
+        content.push_str(&serde_json::to_string_pretty(context).unwrap_or_else(|_| "{}".into()));
+        content.push('\n');
+    } else {
+        content.push_str("\n## Contexto adicional do projeto\nNão foi possível recuperar a pasta de trabalho nesta chamada; não presuma que mapas, Git ou índices foram consultados.\n");
+    }
+    Ok(json!({"success":true,"task":task,"packet":content,"history":history,"continuity":continuity,"project_context":project_context}))
+}
+
+pub fn context_packet(id: i64) -> Result<Value, String> {
+    context_packet_with_workspace(id, None)
 }
 
 pub fn packet(id: i64) -> Result<Value, String> {
     context_packet(id)
 }
 
-pub fn create_handoff(id: i64) -> Result<Value, String> {
-    let context = context_packet(id)?;
+pub fn create_handoff_with_workspace(id: i64, workspace: Option<&str>) -> Result<Value, String> {
+    let context = context_packet_with_workspace(id, workspace)?;
     let snapshot = serde_json::to_string(&context).map_err(|e| e.to_string())?;
     let conn = db().map_err(|e| e.to_string())?;
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
@@ -303,6 +379,10 @@ pub fn create_handoff(id: i64) -> Result<Value, String> {
     let handoff_id = tx.last_insert_rowid();
     tx.commit().map_err(|e| e.to_string())?;
     Ok(json!({"success":true,"handoff_id":handoff_id,"task_id":id,"version":version,"snapshot":context}))
+}
+
+pub fn create_handoff(id: i64) -> Result<Value, String> {
+    create_handoff_with_workspace(id, None)
 }
 
 pub fn list_handoffs(id: i64) -> rusqlite::Result<Vec<Value>> {
