@@ -702,3 +702,17 @@ a.new-chat { display: block; text-align: center; text-decoration: none; margin-t
 .orchestration-model-list li span { display: block; font-size: .82rem; }
 .orchestration-model-list li small { display: block; font-size: .75rem; }
 .orchestration-catalog-card button:disabled { opacity: .55; cursor: wait; }
+
+/* ---------- Grifo Sentinela ---------- */
+.sentinel-power { text-align: left; }
+.sentinel-power[aria-pressed="true"] { border-color: var(--good, #5b9b75); }
+.sentinel-power:disabled { opacity: .65; cursor: wait; }
+.sentinel-power-status {
+    display: block;
+    margin: -8px 10px 8px;
+    color: var(--muted);
+    font-size: .72rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.sentinel-power-status[data-state="error"] { color: var(--bad, #d36b6b); }
