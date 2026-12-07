@@ -53,6 +53,39 @@ async fn list_background_tasks(
     (StatusCode::OK, Json(json!({"success":true,"tasks":scheduler.list().await}))).into_response()
 }
 
+async fn create_work_task(Json(input): Json<crate::task_intelligence::CreateWorkTask>) -> Response {
+    match crate::task_intelligence::create(input) {
+        Ok(task) => match crate::task_intelligence::packet(task.id) {
+            Ok(packet) => (StatusCode::CREATED, Json(packet)).into_response(),
+            Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error).into_response(),
+        },
+        Err(error) => error_response(StatusCode::BAD_REQUEST, &error).into_response(),
+    }
+}
+
+async fn list_work_tasks() -> Response {
+    match tokio::task::spawn_blocking(crate::task_intelligence::list).await {
+        Ok(Ok(tasks)) => (StatusCode::OK, Json(json!({"success":true,"tasks":tasks}))).into_response(),
+        _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível listar as tarefas.").into_response(),
+    }
+}
+
+async fn get_work_task(Path(id): Path<i64>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::task_intelligence::get(id)).await {
+        Ok(Ok(Some(task))) => (StatusCode::OK, Json(json!({"success":true,"task":task}))).into_response(),
+        Ok(Ok(None)) => error_response(StatusCode::NOT_FOUND, "Tarefa não encontrada.").into_response(),
+        _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível consultar a tarefa.").into_response(),
+    }
+}
+
+async fn get_work_task_packet(Path(id): Path<i64>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::task_intelligence::packet(id)).await {
+        Ok(Ok(packet)) => (StatusCode::OK, Json(packet)).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::NOT_FOUND, &error).into_response(),
+        _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível montar o pacote da tarefa.").into_response(),
+    }
+}
+
 
 #[derive(Debug, Deserialize)]
 struct ProviderConnectionInput {
@@ -369,6 +402,9 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
     let task_routes = Router::<SharedConfig>::new()
         .route("/api/tasks", get(list_background_tasks).post(submit_background_task))
         .route("/api/tasks/{id}", get(get_background_task))
+        .route("/api/work-tasks", get(list_work_tasks).post(create_work_task))
+        .route("/api/work-tasks/{id}", get(get_work_task))
+        .route("/api/work-tasks/{id}/packet", get(get_work_task_packet))
         .layer(Extension(scheduler));
 
     Router::new()
