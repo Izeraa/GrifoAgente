@@ -47,11 +47,13 @@ fn db() -> rusqlite::Result<Connection> {
 
 async fn connection(id: i64) -> Result<(String, String, String), String> {
     let conn = db().map_err(|_| "Não foi possível abrir o catálogo SQLite.".to_string())?;
-    let row: Option<(String, String)> = conn.query_row(
+    let (provider, base_url, secret_ref): (String, String, String) = conn.query_row(
         "SELECT provider, base_url, secret_ref FROM provider_connections WHERE id=?1 AND enabled=1",
         [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-    ).ok();
-    let (provider, base_url, secret_ref) = row.ok_or_else(|| "Conexão não encontrada ou desabilitada.".to_string())?;
+    ).map_err(|error| match error {
+        rusqlite::Error::QueryReturnedNoRows => "Conexão não encontrada ou desabilitada.".to_string(),
+        _ => "Não foi possível consultar a conexão no SQLite.".to_string(),
+    })?;
     let secrets: HashMap<String, String> = match tokio::fs::read_to_string(crate::storage::paths::data_file("grifo-secrets.json")).await {
         Ok(data) => serde_json::from_str(&data).map_err(|_| "Arquivo de credenciais inválido.".to_string())?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => HashMap::new(),
