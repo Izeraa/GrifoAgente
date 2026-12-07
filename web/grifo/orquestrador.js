@@ -88,11 +88,12 @@
 
     async function registerCurrent() {
         const form = window.shared;
-        if (!form || !(await form.saveConfig())) return;
+        if (!form) return;
         const provider = $("provider").value;
         const base_url = $("llamafile_url").value.trim();
-        const model = $("model_name").value.trim();
+        const model = $("model_name").value.trim() || (provider === "llamafile" ? "local" : "");
         const api_key = $("api_key").value.trim();
+        if (!(await form.saveConfig())) return;
         const access_tier = $("orchestration_access").value;
         const name = $("orchestration_name").value.trim() || $("provider").selectedOptions[0].textContent;
         if (provider !== "llamafile" && provider !== "ollama" && !api_key) {
