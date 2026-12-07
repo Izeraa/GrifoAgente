@@ -112,7 +112,7 @@ pub fn search_conversations(workspace: &str, terms: &[String]) -> Value {
 pub fn record_context_audit(workspace: &str, task_id: i64, goal: &str, context: &Value) -> Result<Value, String> {
     let root = project_memory_dir(workspace)?.join("Contextos").join("Contextos_Enviados");
     protect_dir(&root)?;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|v| v.as_secs()).unwrap_or(0);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|v| v.as_nanos()).unwrap_or(0);
     let selected = context["selected"].as_array().cloned().unwrap_or_default();
     let audit = json!({
         "task_id":task_id,
