@@ -3,6 +3,7 @@
     const $ = (id) => document.getElementById(id);
     let providers = [];
     let selection = { primary_id: null, alternative_ids: [] };
+    const catalogs = new Map();
 
     function el(tag, attrs = {}, text = "") {
         const node = document.createElement(tag);
@@ -27,6 +28,70 @@
         return `${item.name} — ${item.provider} / ${item.model || "modelo não informado"}`;
     }
 
+    function renderCatalog() {
+        const target = $("orchestration_catalog");
+        if (!target) return;
+        target.replaceChildren();
+        if (!providers.length) {
+            target.appendChild(el("p", {}, "Cadastre uma conexão para montar o catálogo."));
+            return;
+        }
+
+        for (const provider of providers) {
+            const card = el("article", { class: "orchestration-catalog-card" });
+            const heading = el("strong", {}, selectedLabel(provider));
+            const discover = el("button", { type: "button", class: "ghost" }, "Consultar modelos");
+            discover.addEventListener("click", () => discoverModels(provider.id, discover));
+            card.append(heading, discover);
+
+            const models = catalogs.get(provider.id) || [];
+            if (!models.length) {
+                card.appendChild(el("p", {}, "Catálogo ainda não consultado. A consulta é manual e não inicia modelos."));
+            } else {
+                const list = el("ul", { class: "orchestration-model-list" });
+                for (const model of models) {
+                    const capabilities = model.capabilities || {};
+                    const known = Object.entries(capabilities)
+                        .filter(([, value]) => value !== null && value !== undefined)
+                        .map(([key, value]) => `${key}: ${value}`);
+                    const item = el("li");
+                    item.appendChild(el("span", {}, model.display_name || model.model_id || model.id));
+                    item.appendChild(el("small", {}, known.length
+                        ? known.join(" · ")
+                        : "Capacidades ainda não verificadas; custo: não confirmado."));
+                    list.appendChild(item);
+                }
+                card.appendChild(list);
+            }
+            target.appendChild(card);
+        }
+    }
+
+    async function loadCatalog(provider) {
+        try {
+            const data = await window.shared.api(`/api/providers/${provider.id}/models`);
+            catalogs.set(provider.id, data.models || []);
+        } catch (_) {
+            catalogs.set(provider.id, []);
+        }
+    }
+
+    async function discoverModels(id, button) {
+        if (button) button.disabled = true;
+        status("Consultando a lista de modelos publicada pelo provedor. Nenhum modelo será iniciado.");
+        try {
+            const result = await window.shared.api(`/api/providers/${id}/discover`, { method: "POST" });
+            const data = await window.shared.api(`/api/providers/${id}/models`);
+            catalogs.set(id, data.models || []);
+            renderCatalog();
+            status(`Catálogo atualizado: ${result.discovered || 0} modelo(s) encontrado(s). Capacidades e preços continuam desconhecidos até serem verificados.`);
+        } catch (error) {
+            status(error.message, true);
+        } finally {
+            if (button) button.disabled = false;
+        }
+    }
+
     function render() {
         const primary = $("orchestration_primary");
         const alternatives = $("orchestration_alternatives");
@@ -48,6 +113,7 @@
         if (!providers.length) {
             alternatives.appendChild(el("small", {}, "Cadastre uma conexão abaixo para começar. A IA principal é suficiente."));
         }
+        renderCatalog();
     }
 
     async function load() {
@@ -58,6 +124,7 @@
             ]);
             providers = (providerData.providers || []).filter((item) => item.enabled);
             selection = selectionData.selection || { primary_id: null, alternative_ids: [] };
+            await Promise.all(providers.map(loadCatalog));
             render();
         } catch (error) {
             status(error.message, true);
@@ -66,6 +133,7 @@
 
     async function saveSelection() {
         const primary = $("orchestration_primary");
+        if (!primary) return;
         const checks = [...$("orchestration_alternatives").querySelectorAll('input[type="checkbox"]:checked')];
         const payload = {
             primary_id: primary.value ? Number(primary.value) : null,
@@ -93,24 +161,32 @@
         const base_url = $("llamafile_url").value.trim();
         const model = $("model_name").value.trim() || (provider === "llamafile" ? "local" : "");
         const api_key = $("api_key").value.trim();
-        if (!(await form.saveConfig())) return;
         const access_tier = $("orchestration_access").value;
-        const name = $("orchestration_name").value.trim() || $("provider").selectedOptions[0].textContent;
-        if (provider !== "llamafile" && provider !== "ollama" && !api_key) {
-            status("Para cadastrar esta conexão, informe novamente a API Key no campo acima. Ela será guardada no cofre local.", true);
+        const name = $("orchestration_name").value.trim() || $("provider").selectedOptions[0].textContent.trim();
+        const local = provider === "llamafile" || provider === "ollama";
+
+        if (!name || !base_url || !model) {
+            status("Informe nome, endereço e modelo antes de cadastrar a conexão.", true);
             return;
         }
-        const kind = provider === "llamafile" || provider === "ollama" ? "local" : "direct";
+        if (!local && !api_key) {
+            status("Informe a API Key para cadastrar este provedor. Ela será guardada no cofre local.", true);
+            return;
+        }
+
+        // Cadastrar uma alternativa não deve sobrescrever grifo-config.json nem
+        // trocar o modelo atualmente usado pelo chat.
         try {
             await form.api("/api/providers", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    name, provider, kind, base_url, model, access_tier,
-                    enabled: true, priority: 0, api_key
+                    name, provider, kind: local ? "local" : "direct",
+                    base_url, model, access_tier, enabled: true, priority: 0, api_key
                 })
             });
-            status("IA cadastrada. Agora escolha se ela será a principal ou uma alternativa.");
+            $("orchestration_name").value = "";
+            status("Conexão cadastrada sem alterar a configuração geral do chat. Escolha a IA principal quando quiser.");
             await load();
         } catch (error) {
             status(error.message, true);
@@ -119,8 +195,7 @@
 
     function mount() {
         const dialog = $("settings");
-        const anchor = $("provider")?.parentElement;
-        if (!dialog || !anchor || $("orchestration_panel")) return;
+        if (!dialog || !$("provider") || $("orchestration_panel")) return;
 
         const panel = el("section", { id: "orchestration_panel", class: "orchestration-panel" });
         panel.appendChild(el("h3", {}, "🎼 Orquestrador — líder da orquestra"));
@@ -130,6 +205,10 @@
         panel.appendChild(el("label", {}, "IAs alternativas — adicionar com +"));
         const alternatives = el("div", { id: "orchestration_alternatives", class: "orchestration-alternatives" });
         panel.appendChild(alternatives);
+
+        panel.appendChild(el("h4", {}, "Catálogo de modelos"));
+        panel.appendChild(el("p", {}, "A descoberta consulta somente o endpoint /models do provedor. Não inicia modelos locais, não envia prompts e não testa capacidades por inferência."));
+        panel.appendChild(el("div", { id: "orchestration_catalog", class: "orchestration-catalog" }));
 
         const add = el("div", { class: "orchestration-add" });
         add.appendChild(el("input", { id: "orchestration_name", type: "text", placeholder: "Nome para identificar esta IA" }));
