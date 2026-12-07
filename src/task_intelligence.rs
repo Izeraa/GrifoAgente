@@ -139,20 +139,18 @@ pub fn list() -> rusqlite::Result<Vec<WorkTask>> {
     rows.collect()
 }
 
-pub fn packet(id: i64) -> Result<Value, String> {
-    let task = get(id).map_err(|e| e.to_string())?
-        .ok_or_else(|| "Tarefa não encontrada.".to_string())?;
+fn render_packet(task: &WorkTask) -> String {
     let bullets = |items: &[String], empty: &str| {
-        if items.is_empty() { format!("- {empty}\n") }
-        else { items.iter().map(|item| format!("- {item}\n")).collect::<String>() }
+        if items.is_empty() { format!("- {empty}\\n") }
+        else { items.iter().map(|item| format!("- {item}\\n")).collect::<String>() }
     };
     let mode_instruction = if task.mode == "free" {
-        "Você tem liberdade para escolher a estratégia e a ordem das ferramentas. Preserve o objetivo e o escopo.".to_string()
+        "Você tem liberdade para escolher a estratégia e a ordem das ferramentas. Preserve o objetivo e o escopo."
     } else {
-        "Siga o objetivo e o escopo. Use somente o contexto necessário e evite trabalho fora do pedido.".to_string()
+        "Siga o objetivo e o escopo. Use somente o contexto necessário e evite trabalho fora do pedido."
     };
-    let content = format!(
-        "# Tarefa Grifo #{}\n\n## Objetivo\n{}\n\n## Modo\n{}\n\n## Escopo autorizado\n{}\n## Não solicitado\n{}\n## Critérios de conclusão\n{}\n## Verificações necessárias\n{}\n## Instruções\n{}\n\nExecute o trabalho usando as ferramentas disponíveis do Grifo. Não declare sucesso sem evidências. Se faltar uma informação essencial ou houver conflito com a intenção do usuário, pare a parte afetada e peça esclarecimento.\n",
+    format!(
+        "# Tarefa Grifo #{}\\n\\n## Objetivo\\n{}\\n\\n## Modo\\n{}\\n\\n## Escopo autorizado\\n{}\\n## Não solicitado\\n{}\\n## Critérios de conclusão\\n{}\\n## Verificações necessárias\\n{}\\n## Instruções\\n{}\\n\\nExecute o trabalho usando as ferramentas disponíveis do Grifo. Não declare sucesso sem evidências. Se faltar uma informação essencial ou houver conflito com a intenção do usuário, pare a parte afetada e peça esclarecimento.\\n",
         task.id,
         task.goal,
         task.mode,
@@ -161,7 +159,13 @@ pub fn packet(id: i64) -> Result<Value, String> {
         bullets(&task.acceptance_criteria, "Relate o que foi feito e quais evidências foram obtidas."),
         bullets(&task.required_checks, "Executar apenas verificações pertinentes e necessárias para sustentar a conclusão."),
         mode_instruction
-    );
+    )
+}
+
+pub fn packet(id: i64) -> Result<Value, String> {
+    let task = get(id).map_err(|e| e.to_string())?
+        .ok_or_else(|| "Tarefa não encontrada.".to_string())?;
+    let content = render_packet(&task);
     Ok(json!({"success":true,"task":task,"packet":content}))
 }
 
@@ -170,9 +174,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn task_packet_keeps_goal_and_mode_instruction() {
-        let packet = packet(0);
-        assert!(packet.is_err() || packet.unwrap()["success"] == true);
+    fn task_packet_keeps_goal_and_selected_mode() {
+        let task = WorkTask {
+            id: 7, goal: "Implementar o módulo".into(), mode: "free".into(),
+            scope: vec!["src/".into()], non_goals: vec!["Não refatorar o restante".into()],
+            acceptance_criteria: vec!["cargo test passa".into()], required_checks: vec![],
+            status: "queued".into(), created_at: "now".into(), updated_at: "now".into(),
+        };
+        let packet = render_packet(&task);
+        assert!(packet.contains("Implementar o módulo"));
+        assert!(packet.contains("liberdade para escolher"));
+        assert!(packet.contains("Não refatorar o restante"));
     }
 
     #[test]
