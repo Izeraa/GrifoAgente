@@ -82,7 +82,7 @@ pub fn search_conversations(workspace: &str, terms: &[String]) -> Value {
             let role = m["role"].as_str()?;
             let content = m["content"].as_str()?;
             Some(format!("{role}: {content}"))
-        }).collect::<Vec<_>>().join("\\n");
+        }).collect::<Vec<_>>().join("\n");
         let haystack = format!("{} {}", value["project"].as_str().unwrap_or(""), transcript).to_lowercase();
         let score = terms.iter().filter(|term| haystack.contains(term.as_str())).count();
         if score > 0 {
@@ -136,11 +136,6 @@ pub fn record_context_audit(workspace: &str, task_id: i64, goal: &str, context: 
     Ok(json!({"path":path,"audit":audit}))
 }
 
-pub fn initialize() -> Result<(), String> {
-    // A raiz é criada por projeto quando o workspace é conhecido.
-    Ok(())
-}
-
 pub fn archive_conversation(workspace: &str, archive: ConversationArchive) -> Result<Value, String> {
     if archive.session_id.is_empty() || archive.session_id.len() > 80
         || !archive.session_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
@@ -168,9 +163,12 @@ pub fn archive_conversation(workspace: &str, archive: ConversationArchive) -> Re
     let sent = root.join("Contextos").join("Contextos_Enviados");
     let expanded = root.join("Contextos").join("Contextos_Recuperados");
     let indices = root.join("Indices");
-    for dir in [&root, &root.join("Historico"), &root.join("Memoria"), &root.join("Contextos"), &conversations,&snapshots,&decisions,&completed,&confirmed,&hypotheses,&current,&pending,&sent,&expanded,&indices] {
-        protect_dir(dir)?;
-    }
+    let directories = vec![
+        root.clone(), root.join("Historico"), root.join("Memoria"), root.join("Contextos"),
+        conversations.clone(), snapshots, decisions, completed, confirmed, hypotheses,
+        current, pending, sent, expanded, indices,
+    ];
+    for dir in &directories { protect_dir(dir)?; }
     let payload = json!({
         "session_id": archive.session_id,
         "project": Path::new(workspace).file_name().and_then(|v| v.to_str()).unwrap_or("projeto"),
