@@ -14,7 +14,7 @@ fn local_http(url: &reqwest::Url) -> bool {
     url.scheme() == "http" && loopback_host(url)
 }
 
-fn eligible(record: &database::ProviderConnectionRecord) -> bool {
+fn eligible(record: &database::ProviderConnectionRecord, explicitly_selected: bool) -> bool {
     record.enabled
         && !record.model.trim().is_empty()
         && if record.kind == "local" {
@@ -22,7 +22,7 @@ fn eligible(record: &database::ProviderConnectionRecord) -> bool {
                 .ok()
                 .is_some_and(|url| loopback_host(&url))
         } else {
-            record.access_tier == "free"
+            record.access_tier == "free" || (explicitly_selected && record.access_tier == "paid")
         }
 }
 
@@ -44,37 +44,59 @@ async fn secrets() -> Result<HashMap<String, String>, String> {
     }
 }
 
-/// Retorna a conexão elegível de maior prioridade. A lista SQLite já vem
-/// ordenada por prioridade decrescente e ID crescente. None preserva a
-/// configuração legada do usuário.
+/// A IA principal escolhida pelo usuário tem precedência absoluta.
+/// Sem seleção explícita, preserva o roteamento legado por prioridade.
 pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String> {
+    let selection = tokio::task::spawn_blocking(crate::orchestration::load)
+        .await
+        .map_err(|_| "Falha ao consultar a seleção global de IAs.".to_string())?
+        .map_err(|_| "Falha ao consultar a seleção global no SQLite.".to_string())?;
     let records = tokio::task::spawn_blocking(database::list_provider_connections)
         .await
         .map_err(|_| "Falha ao consultar conexões cadastradas.".to_string())?
         .map_err(|_| "Falha ao consultar conexões cadastradas no SQLite.".to_string())?;
     let secrets = secrets().await?;
 
-    for record in records.iter().filter(|record| eligible(record)) {
-        if !safe_endpoint(&record.base_url) {
-            continue;
+    if let Some(primary_id) = selection.primary_id {
+        let record = records.iter().find(|record| record.id == primary_id)
+            .ok_or_else(|| "A IA principal configurada não existe mais. Revise a Orquestração.".to_string())?;
+        if !eligible(record, true) {
+            return Err("A IA principal está desabilitada ou não atende aos requisitos mínimos. Revise a Orquestração.".to_string());
         }
-        let key = secrets.get(&record.secret_ref).cloned().unwrap_or_default();
-        if record.kind != "local" && key.is_empty() {
-            continue;
+        return build_config(record, &secrets, legacy).map(Some);
+    }
+
+    for record in records.iter().filter(|record| eligible(record, false)) {
+        if let Ok(config) = build_config(record, &secrets, legacy) {
+            return Ok(Some(config));
         }
-        let parsed = reqwest::Url::parse(&record.base_url).ok();
-        if !key.is_empty() && parsed.as_ref().is_some_and(|url| !url.scheme().eq("https") && !local_http(url)) {
-            continue;
-        }
-        return Ok(Some(AgentConfig {
-            provider: record.provider.clone(),
-            base_url: record.base_url.clone(),
-            api_key: key,
-            model: record.model.clone(),
-            agent_folder: legacy.agent_folder.clone(),
-        }));
     }
     Ok(None)
+}
+
+fn build_config(
+    record: &database::ProviderConnectionRecord,
+    secrets: &HashMap<String, String>,
+    legacy: &AgentConfig,
+) -> Result<AgentConfig, String> {
+    if !safe_endpoint(&record.base_url) {
+        return Err("O endereço da IA principal não passou pela validação de segurança.".into());
+    }
+    let key = secrets.get(&record.secret_ref).cloned().unwrap_or_default();
+    if record.kind != "local" && key.is_empty() {
+        return Err("A IA principal precisa de uma credencial cadastrada.".into());
+    }
+    let parsed = reqwest::Url::parse(&record.base_url).ok();
+    if !key.is_empty() && parsed.as_ref().is_some_and(|url| !url.scheme().eq("https") && !local_http(url)) {
+        return Err("A credencial só pode ser usada com HTTPS ou loopback.".into());
+    }
+    Ok(AgentConfig {
+        provider: record.provider.clone(),
+        base_url: record.base_url.clone(),
+        api_key: key,
+        model: record.model.clone(),
+        agent_folder: legacy.agent_folder.clone(),
+    })
 }
 
 #[cfg(test)]
@@ -91,26 +113,26 @@ mod tests {
 
     #[test]
     fn conexao_local_elegivel_mesmo_com_custo_desconhecido() {
-        assert!(eligible(&record("local", "unknown", true, "qwen2.5:1.5b", "http://localhost:11434/v1")));
+        assert!(eligible(&record("local", "unknown", true, "qwen2.5:1.5b", "http://localhost:11434/v1"), false));
     }
 
     #[test]
     fn conexao_local_nao_pode_apontar_para_servidor_remoto() {
-        assert!(!eligible(&record("local", "free", true, "model", "https://api.example.com/v1")));
-        assert!(!eligible(&record("local", "free", true, "model", "http://192.168.1.20:11434/v1")));
+        assert!(!eligible(&record("local", "free", true, "model", "https://api.example.com/v1"), false));
+        assert!(!eligible(&record("local", "free", true, "model", "http://192.168.1.20:11434/v1"), false));
     }
 
     #[test]
     fn remoto_pago_ou_desconhecido_nao_e_automatico() {
-        assert!(!eligible(&record("direct", "paid", true, "model", "https://api.example.com/v1")));
-        assert!(!eligible(&record("direct", "unknown", true, "model", "https://api.example.com/v1")));
-        assert!(eligible(&record("direct", "free", true, "model", "https://api.example.com/v1")));
+        assert!(!eligible(&record("direct", "paid", true, "model", "https://api.example.com/v1"), false));
+        assert!(!eligible(&record("direct", "unknown", true, "model", "https://api.example.com/v1"), false));
+        assert!(eligible(&record("direct", "free", true, "model", "https://api.example.com/v1"), false));
     }
 
     #[test]
     fn conexao_desabilitada_ou_sem_modelo_e_ignorada() {
-        assert!(!eligible(&record("local", "free", false, "model", "http://localhost:11434/v1")));
-        assert!(!eligible(&record("local", "free", true, "", "http://localhost:11434/v1")));
+        assert!(!eligible(&record("local", "free", false, "model", "http://localhost:11434/v1"), false));
+        assert!(!eligible(&record("local", "free", true, "", "http://localhost:11434/v1"), false));
     }
 
     #[test]
