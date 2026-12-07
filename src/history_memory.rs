@@ -44,6 +44,14 @@ pub fn project_memory_dir(workspace: &str) -> Result<PathBuf, String> {
     Ok(documents_dir().join("GrifoAgente").join(safe_component(name)))
 }
 
+fn prepare_project_root(workspace: &str) -> Result<PathBuf, String> {
+    let memory_base = documents_dir().join("GrifoAgente");
+    protect_dir(&memory_base)?;
+    let project_root = project_memory_dir(workspace)?;
+    protect_dir(&project_root)?;
+    Ok(project_root)
+}
+
 fn protect_dir(path: &Path) -> Result<(), String> {
     std::fs::create_dir_all(path).map_err(|e| format!("Não foi possível criar {}: {e}", path.display()))?;
     #[cfg(unix)]
@@ -110,7 +118,7 @@ pub fn search_conversations(workspace: &str, terms: &[String]) -> Value {
 }
 
 pub fn record_context_audit(workspace: &str, task_id: i64, goal: &str, context: &Value) -> Result<Value, String> {
-    let root = project_memory_dir(workspace)?.join("Contextos").join("Contextos_Enviados");
+    let root = prepare_project_root(workspace)?.join("Contextos").join("Contextos_Enviados");
     protect_dir(&root)?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|v| v.as_nanos()).unwrap_or(0);
     let selected = context["selected"].as_array().cloned().unwrap_or_default();
@@ -151,7 +159,7 @@ pub fn archive_conversation(workspace: &str, archive: ConversationArchive) -> Re
         if total > 500_000 { return Err("Histórico excede o limite de 500 KB.".into()); }
         messages.push(ConversationMessage { role: message.role, content });
     }
-    let root = project_memory_dir(workspace)?;
+    let root = prepare_project_root(workspace)?;
     let conversations = root.join("Historico").join("Conversas");
     let snapshots = root.join("Historico").join("Sessoes_IA");
     let decisions = root.join("Historico").join("Decisoes_Antigas");
