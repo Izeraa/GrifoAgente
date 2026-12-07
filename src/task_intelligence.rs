@@ -255,7 +255,7 @@ pub fn context_packet(id: i64) -> Result<Value, String> {
     if has_history || !artifacts.is_empty() || !missions.is_empty() {
         content.push_str("\n## Estado e histórico da tarefa\n");
         content.push_str(&format!("Estado atual: {}\n", task.status));
-        for transition in history.as_array().into_iter().flatten().rev().take(20).rev() {
+        for transition in history.as_array().into_iter().flatten().take(20) {
             content.push_str(&format!(
                 "- {} → {} · origem: {} · {}\n",
                 transition["from"], transition["to"], transition["source"], transition["note"]
