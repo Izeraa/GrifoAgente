@@ -407,6 +407,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn goal_terms_are_bounded_and_ignore_short_words() {
+        let terms = goal_terms("Criar módulo Rust para memória SQLite e API HTTP");
+        assert!(terms.contains(&"módulo".to_string()));
+        assert!(terms.contains(&"memória".to_string()));
+        assert!(!terms.contains(&"para".to_string()));
+        assert!(goal_terms(&"palavra ".repeat(100)).len() <= 24);
+    }
+
+    #[test]
     fn task_packet_keeps_goal_and_selected_mode() {
         let task = WorkTask {
             id: 7, goal: "Implementar o módulo".into(), mode: "free".into(),
