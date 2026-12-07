@@ -11,7 +11,8 @@ fn db() -> rusqlite::Result<Connection> {
 }
 
 pub fn initialize() -> rusqlite::Result<()> {
-    db()?.execute_batch(
+    let conn = db()?;
+    conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS work_tasks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             goal TEXT NOT NULL,
@@ -20,12 +21,14 @@ pub fn initialize() -> rusqlite::Result<()> {
             non_goals_json TEXT NOT NULL DEFAULT '[]',
             acceptance_json TEXT NOT NULL DEFAULT '[]',
             checks_json TEXT NOT NULL DEFAULT '[]',
-            status TEXT NOT NULL DEFAULT 'queued',
+            status TEXT NOT NULL DEFAULT 'prepared',
             created_at TEXT NOT NULL DEFAULT(datetime('now')),
             updated_at TEXT NOT NULL DEFAULT(datetime('now'))
         );
-        CREATE INDEX IF NOT EXISTS idx_work_tasks_status_id ON work_tasks(status,id);"
-    )
+        CREATE INDEX IF NOT EXISTS idx_work_tasks_status_id ON work_tasks(status,id);
+        UPDATE work_tasks SET status='prepared' WHERE status='queued';"
+    )?; 
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -179,7 +182,7 @@ mod tests {
             id: 7, goal: "Implementar o módulo".into(), mode: "free".into(),
             scope: vec!["src/".into()], non_goals: vec!["Não refatorar o restante".into()],
             acceptance_criteria: vec!["cargo test passa".into()], required_checks: vec![],
-            status: "queued".into(), created_at: "now".into(), updated_at: "now".into(),
+            status: "prepared".into(), created_at: "now".into(), updated_at: "now".into(),
         };
         let packet = render_packet(&task);
         assert!(packet.contains("Implementar o módulo"));
