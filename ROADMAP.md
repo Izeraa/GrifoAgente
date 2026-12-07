@@ -82,7 +82,7 @@ Não construir uma estrutura grande de agentes antes de estabilizar o núcleo, o
 - Democratizar a capacidade de criar com modelos gratuitos, pagos e locais, respeitando os limites e a escolha do usuário.
 - Preservar a intenção original do projeto e pedir decisão humana diante de divergências relevantes não resolvidas.
 
-## Prioridade 6 — Orquestração multi-provedor
+## Prioridade 6 — Orquestração multi-provedor\n\nPrimeira camada de seleção global implementada: painel no Modo Grifo, IA principal persistida no SQLite e alternativas opcionais cadastradas sem execução em segundo plano. Ver [docs/ORQUESTRADOR-LEVE.md](docs/ORQUESTRADOR-LEVE.md). O chat principal já respeita a IA principal; a convocação automática de alternativas e a migração dos demais módulos continuam pendentes.
 
 A arquitetura completa está em docs/PROVIDER-ORCHESTRATION.md.
 
@@ -96,8 +96,8 @@ A arquitetura completa está em docs/PROVIDER-ORCHESTRATION.md.
 - [ ] Integrar catálogo ao runner e às análises de llm.rs, preservando sessão e contexto.
 - [ ] Implementar fallback classificado, sem repetir operações com efeitos colaterais.
 - [ ] Registrar saúde, latência, uso, cotas e custos conhecidos.
-- [ ] Criar painel de conexões, modelos e política de seleção.
-- [ ] Evoluir o roteador para seleção por tarefa, capacidade, custo, disponibilidade, privacidade e recursos locais.
+- [x] Criar painel inicial de seleção global: IA principal e lista de alternativas opcionais. **Painel e persistência implementados; testes de integração pendentes.**\n- [ ] Evoluir o painel para edição completa de conexões, modelos e política de seleção.
+- [ ] Evoluir o roteador para seleção por tarefa, capacidade, custo, disponibilidade, privacidade e recursos locais. **A seleção explícita da IA principal já está integrada ao chat; alternativas ainda não são convocadas.**
 
 Política atual: conexões locais são priorizadas; conexões remotas só entram no roteamento automático quando explicitamente marcadas como gratuitas. Custos e capacidades desconhecidos não podem ser tratados como gratuitos ou suportados. Serviços pagos podem ser habilitados conforme decisão explícita do usuário. A política atual ainda não é um roteador adaptativo completo.
 
