@@ -596,6 +596,13 @@ fn tool_detail(args: &Value) -> String {
     String::new()
 }
 
+async fn mark_mission_interrupted(mission_id: Option<i64>) {
+    if let Some(id) = mission_id {
+        let _ = tokio::task::spawn_blocking(move || {
+            crate::sentinel::finish_mission(id, "interrupted")
+        }).await;
+    }
+}
 pub async fn chat(
     State(state): State<SharedConfig>,
     Json(input): Json<ChatRequest>,
@@ -738,6 +745,7 @@ pub async fn chat(
                             sent_len = turn.len();
                             got_text = true;
                             if !send(json!({ "type": "text", "delta": chunk })) {
+                                mark_mission_interrupted(mission_id).await;
                                 agent.abort();
                                 return;
                             }
@@ -764,6 +772,7 @@ pub async fn chat(
                         last_error = None;
                         got_text = false;
                         if !send(json!({ "type": "reset" })) {
+                            mark_mission_interrupted(mission_id).await;
                             agent.abort();
                             return;
                         }
@@ -809,6 +818,8 @@ pub async fn chat(
                 if round < max_tool_rounds {
                     let detail = tool_detail(&args);
                     if !send(json!({ "type": "tool", "name": name, "detail": detail })) {
+                        mark_mission_interrupted(mission_id).await;
+                        agent.abort();
                         return;
                     }
 
@@ -816,6 +827,8 @@ pub async fn chat(
                     mission_had_tool_error |= failed;
 
                     if !send(json!({ "type": "tool_end", "name": name, "error": failed })) {
+                        mark_mission_interrupted(mission_id).await;
+                        agent.abort();
                         return;
                     }
 
