@@ -1,53 +1,56 @@
-# Índices §, conjuntos e subprojetos
+# Sistema de índices § — organização lógica, conjuntos e locais
 
 ## Objetivo
 
-Este documento registra a semântica dos índices usada pelo Grifo Agent. O índice é um endereço lógico dentro de uma árvore de conhecimento/projeto. Ele não deve ser confundido com o caminho físico de um arquivo no computador.
+Este documento define como interpretar os índices § do Grifo Agent. O sistema organiza projetos, pastas, arquivos, apostilas, matérias, capítulos, assuntos e até parágrafos. A estrutura lógica pode ser reutilizada em qualquer escala.
 
-A estrutura pode organizar tanto um projeto de software quanto uma apostila, uma matéria, um capítulo, um assunto ou um conjunto de parágrafos. O tipo de conteúdo é uma classificação separada da posição hierárquica.
+**O índice é um endereço dentro da organização lógica. Ele não é um caminho físico e não determina, sozinho, dependência ou relação semântica entre os elementos.**
 
-## 1. Princípio: índice lógico não é caminho físico
+## 1. Índice e local são informações diferentes
 
-Cada nó pode ter duas informações independentes:
-
-- **Índice (§):** posição do nó na organização lógica.
-- **Local (\`path\`):** caminho físico do arquivo ou diretório, quando existir.
+Cada elemento pode ter:
+- **Índice (§):** onde ele está na estrutura lógica.
+- **Local (\`path\`):** onde ele está fisicamente no computador, quando houver arquivo ou diretório real.
 
 Exemplo:
 
-| Índice | Significado | Local físico |
+| Índice lógico | Elemento | Local físico |
 |---|---|---|
-| § 1.1.0 | Subprojeto WolfStorm | \`/WolfStorm/\` |
-| § 1.2.0 | Tradução WolfStorm para Vulkan (DogRock) | \`/Creator/DogRock/\` |
-| § 1.3.0 | Tradução WolfStorm para backend (BatGalaxy) | \`/Creator/BatGalaxy/\` |
+| § 1.1.0 | Pasta/conjunto WolfStorm | \`/WolfStorm/\` |
+| § 1.2.0 | Conjunto/subprojeto de tradução para Vulkan (DogRock) | \`/Creator/DogRock/\` |
+| § 1.3.0 | Conjunto/subprojeto de tradução para backend (BatGalaxy) | \`/Creator/BatGalaxy/\` |
 
-DogRock e BatGalaxy são elementos irmãos na árvore lógica do projeto principal. Isso não significa que estejam fisicamente dentro da pasta WolfStorm. A numeração não cria, por si só, dependência técnica ou relação semântica entre eles.
+DogRock não está fisicamente dentro de \`/WolfStorm/\`. Ele é outro ramo do projeto principal, registrado em \`1.2.0\`. BatGalaxy é outro ramo, registrado em \`1.3.0\`.
 
-As relações entre nós devem ser representadas explicitamente pelas relações/setas da árvore, e não inferidas apenas porque os índices são próximos.
+Os três elementos pertencem à organização do projeto principal, mas isso **não significa que um dependa do outro, que um esteja fisicamente dentro do outro ou que todos tenham uma relação funcional entre si**. A proximidade ou o prefixo dos índices não prova dependência. Relações técnicas ou semânticas devem ser registradas explicitamente.
 
-## 2. Como ler os segmentos
+## 2. Como interpretar a numeração
 
-Os números separados por ponto representam posições sucessivas na hierarquia lógica.
+Cada número acrescentado depois de um ponto identifica uma posição em um nível mais específico da organização.
 
-- \`§ 1\`: elemento ou projeto de nível principal.
-- \`§ 1.1\`: primeira subdivisão direta desse elemento.
-- \`§ 1.1.0\`: entrada de conjunto que abre uma subdivisão.
-- \`§ 1.1.1\`, \`§ 1.1.2\`: itens pertencentes ao conjunto aberto por \`§ 1.1.0\`.
-- \`§ 1.2\`, \`§ 1.3\`: outras entradas no nível anterior, depois de sair do conjunto \`1.1.0\`.
+O exemplo básico é:
 
-O sufixo \`.0\` marca uma entrada de conjunto/agrupamento. É uma convenção estrutural, não uma afirmação de que sempre existe uma pasta física. Dependendo do conteúdo, o conjunto pode corresponder a:
+\`\`\`text
+§ 1       — nível/projeto de referência
+§ 1.1.0   — conjunto ou pasta dentro do nível 1
+§ 1.1.1   — primeiro item dentro do conjunto 1.1.0
+§ 1.1.2   — segundo item dentro do conjunto 1.1.0
 
-- uma pasta com arquivos;
-- um grupo lógico de elementos;
-- uma seção ou capítulo;
-- um parágrafo que contém subdivisões;
-- outro agrupamento adequado ao projeto.
+§ 1.2     — outro elemento no nível 1, fora do conjunto 1.1.0
+§ 1.3     — mais um elemento no nível 1, fora do conjunto 1.1.0
+\`\`\`
 
-Quando o conjunto representa uma pasta real, seu caminho físico deve ser registrado no campo de local.
+A leitura importante:
+- \`1.1.0\` abre/identifica um conjunto dentro de \`1\`.
+- \`1.1.1\` e \`1.1.2\` são elementos contidos nesse conjunto.
+- Ao sair do conjunto \`1.1.0\` e voltar ao nível anterior, a sequência continua como \`1.2\`, \`1.3\` etc.
+- Se \`1.2\` também abrir um conjunto, ele pode ser representado por \`1.2.0\`, com seus itens \`1.2.1\`, \`1.2.2\` etc.
 
-## 3. Exemplo completo: projeto WolfStorm
+O sufixo \`.0\` é um marcador estrutural de conjunto/agrupamento. Pode representar uma pasta, mas não está limitado a pastas físicas: também pode representar um conjunto lógico, uma seção, um capítulo ou até um parágrafo que contém outros elementos.
 
-O exemplo abaixo descreve uma árvore lógica com três subprojetos no segundo índice:
+**Não interpretar \`.0\` como um arquivo comum nem exigir que exista uma pasta Linux correspondente.** O tipo real do elemento e seu local físico são informações próprias.
+
+## 3. Exemplo: projeto WolfStorm com três ramos
 
 \`\`\`text
 § 1 — Projeto principal
@@ -58,86 +61,110 @@ O exemplo abaixo descreve uma árvore lógica com três subprojetos no segundo �
 │   ├── § 1.1.2 — arquivo
 │   └── § 1.1.3 — arquivo
 │
-├── § 1.2.0 — Tradução WolfStorm para Vulkan
+├── § 1.2.0 — Tradução WolfStorm para Vulkan (DogRock)
 │   Local: /Creator/DogRock/
 │   ├── § 1.2.1 — arquivo
 │   ├── § 1.2.2 — arquivo
 │   └── § 1.2.3 — arquivo
 │
-└── § 1.3.0 — Tradução WolfStorm para backend
+└── § 1.3.0 — Tradução WolfStorm para backend (BatGalaxy)
     Local: /Creator/BatGalaxy/
     ├── § 1.3.1 — arquivo
     ├── § 1.3.2 — arquivo
     └── § 1.3.3 — arquivo
 \`\`\`
 
-A posição de DogRock como \`1.2.0\` não o coloca dentro de \`/WolfStorm/\`. O índice expressa a organização do projeto; o campo \`path\` registra onde os arquivos realmente estão.
+Os três conjuntos estão no mesmo nível lógico dentro do projeto principal. O exemplo dá nomes relacionados ao WolfStorm, mas a árvore não deve inventar relações adicionais. Se DogRock depende de WolfStorm, essa dependência precisa ser registrada como relação própria.
 
-## 4. A árvore é reutilizável em qualquer escala
+## 4. Irmãos na árvore não são necessariamente relacionados
 
-A estrutura não é exclusiva de projetos de programação. Qualquer elemento que possa ser dividido pode receber uma árvore própria.
+Dois ramos podem estar lado a lado na numeração apenas porque fazem parte da mesma organização ou foram cadastrados no mesmo nível.
 
-Exemplos:
+\`\`\`text
+§ 1.1.0 — Pasta/conjunto A
+§ 1.1.1 — item dentro de A
+
+§ 1.2.0 — Pasta/conjunto B
+§ 1.2.1 — item dentro de B
+\`\`\`
+
+A e B são ramos distintos. A numeração informa posição e agrupamento; não diz que A contém B, que B depende de A ou que compartilham conteúdo. Não inferir relações a partir de vizinhança, ordem ou prefixo numérico isoladamente.
+
+A árvore pode registrar relações explícitas entre elementos quando elas existirem. Essas relações são uma dimensão separada da numeração.
+
+## 5. A estrutura serve para projetos e para conhecimento
+
+O sistema não é exclusivo de diretórios de programação. O que é considerado projeto, conjunto ou item depende do conteúdo organizado.
 
 - Uma apostila pode ser o projeto principal.
-- Uma matéria pode ser um subprojeto da apostila.
-- Um capítulo pode ser um subprojeto da matéria.
-- Um assunto pode ter subdivisões e se tornar uma árvore própria.
-- Um conjunto de parágrafos pode usar a convenção \`.0\` para abrir seus itens.
+- Uma matéria pode ser um conjunto/subprojeto dentro da apostila.
+- Um capítulo pode abrir outro conjunto.
+- Um assunto pode conter subassuntos.
+- Um parágrafo pode conter itens ou divisões.
+- Um projeto de software pode ter módulos em locais físicos completamente diferentes.
 
-A classificação do elemento (matéria, capítulo, arquivo, fórmula, conceito, exercício etc.) deve ser armazenada separadamente do endereço §.
+Um assunto, capítulo ou subprojeto pode ter sua própria estrutura interna. O nome dado ao elemento não limita sua capacidade de conter subdivisões.
 
-## 5. Profundidade e subprojetos
+A **classificação** do elemento (matéria, capítulo, arquivo, fórmula, conceito, exercício, pasta etc.) deve permanecer separada do endereço §. A numeração diz onde está; a classificação diz o que é.
 
-Cinco componentes de índice são considerados um limite prático de profundidade dentro de um mesmo mapa. Chegar a cinco subdivisões sucessivas já indica uma estrutura muito profunda e deve ser tratado como algo excepcional, não como uma obrigação.
+## 6. Quantidade de níveis e profundidade
 
-Quando uma parte do projeto crescer demais, ela pode ser representada por um mapa de subprojeto próprio e vinculada ao mapa superior. Assim, a organização pode continuar crescendo sem transformar um único índice em uma sequência interminável de segmentos.
+O sistema permite subdivisões sucessivas, mas uma estrutura que chega a cinco níveis/conjuntos encaixados já é considerada muito profunda e excepcional. Isso é uma orientação de organização, não uma afirmação de que o conhecimento não possa ser maior.
 
-É importante distinguir:
+Não confundir:
+- **Quantidade de irmãos:** quantos conjuntos ou itens existem no mesmo nível. Pode haver vários; não significa que estejam encaixados uns nos outros.
+- **Profundidade:** quantos níveis de subdivisão existem de um elemento até um item interno.
+- **Mapas de subprojetos:** mapas próprios vinculados a um elemento da árvore, permitindo continuar a organização em outro mapa.
 
-- **Profundidade do índice:** quantidade de segmentos do endereço § dentro de um mapa.
-- **Profundidade de mapas vinculados:** quantidade de níveis de subprojetos conectados entre si.
+Cinco níveis internos muito profundos são diferentes de cinco ramos irmãos. Também são diferentes da quantidade de mapas de subprojetos vinculados.
 
-O limite atual de cinco componentes no campo \`idx\` é uma regra presente no código de gravação de \`src/tree.rs\`. A navegação recursiva entre mapas também possui seus próprios limites operacionais; não se deve confundir esses limites com uma proibição conceitual de criar projetos maiores.
+### Limitação técnica atual
 
-## 6. Como isso é armazenado no SQLite atualmente
+No código atual de \`src/tree.rs\`, o vetor \`idx\` é limitado a cinco componentes ao salvar (\`take(5)\`). Isso é uma limitação de implementação existente, não deve ser tratado como definição completa da teoria do usuário. Antes de alterar esse limite, é necessário verificar como a interface monta os índices, como o manifesto os interpreta e como os mapas vinculados são percorridos.
 
-A tabela \`tree_nodes\` em \`src/tree.rs\` já mantém campos que representam partes diferentes dessa estrutura:
+## 7. Representação atual no SQLite
 
-| Campo | Função |
+A tabela \`tree_nodes\` em \`src/tree.rs\` já contém campos distintos:
+
+| Campo | Significado atual |
 |---|---|
-| \`idx\` | Componentes do índice lógico, serializados como JSON |
-| \`path\` | Local físico do arquivo ou diretório, quando informado |
-| \`node_type\` | Distingue \`file\` e \`directory\` |
-| \`parent_id\` | Identifica o nó pai na hierarquia do mapa |
+| \`idx\` | Componentes do índice lógico, serializados em JSON |
+| \`path\` | Caminho físico do arquivo ou diretório, quando informado |
+| \`node_type\` | Tipo físico do nó: \`file\` ou \`directory\` |
+| \`parent_id\` | Identificador do nó pai dentro do mapa |
 | \`link\` | Nome de outro mapa/subprojeto vinculado ao nó |
 
-A tabela \`tree_arrows\` registra relações explícitas entre nós, como \`contains\`, \`includes\`, \`calls\`, \`depends_on\` e \`coexists\`.
+A tabela \`tree_arrows\` guarda relações explícitas entre nós, incluindo \`contains\`, \`includes\`, \`calls\`, \`depends_on\` e \`coexists\`.
 
-O campo \`path\` já existe e é persistido no SQLite. No esquema atual, ele também possui restrição \`UNIQUE\` dentro de cada mapa: dois nós do mesmo mapa não podem registrar o mesmo caminho.
+O campo \`path\` é persistido no SQLite. No esquema atual, ele possui restrição \`UNIQUE\` dentro de cada mapa; portanto, dois nós do mesmo mapa não podem registrar exatamente o mesmo caminho.
 
-## 7. Regras para futuras IAs e implementações
+**Atenção:** \`parent_id\` representa a relação de pai dentro de um mapa; \`link\` aponta para outro mapa. Não substituir um pelo outro e não assumir que o caminho físico determina o pai lógico.
 
-1. Nunca deduzir o caminho físico a partir do índice.
-2. Nunca deduzir dependência ou parentesco semântico apenas pela proximidade dos números.
-3. Preservar os índices § existentes ao reorganizar, resumir ou apresentar o projeto.
-4. Interpretar \`.0\` como entrada de conjunto/subdivisão; não presumir que seja sempre uma pasta.
-5. Quando houver caminho físico, ler o valor persistido em \`path\`; não inventar ou reconstruir o caminho a partir do nome.
-6. Manter separados o endereço lógico, o caminho físico, a classificação do conteúdo e as relações entre elementos.
-7. Se um conjunto crescer muito, considerar um mapa de subprojeto vinculado em vez de aprofundar indefinidamente um único índice.
-8. Se houver ambiguidade sobre a posição ou relação de um elemento, perguntar ao usuário em vez de reorganizar silenciosamente.
+## 8. Regras obrigatórias para futuras IAs e implementações
 
-## 8. Relação com resumos e materiais didáticos
+1. Preservar o endereço § existente ao ler, resumir, reorganizar ou apresentar o projeto.
+2. Nunca deduzir o caminho físico a partir do índice ou do nome do elemento.
+3. Nunca deduzir dependência, inclusão ou relação semântica apenas pela proximidade, ordem ou prefixo dos índices.
+4. Interpretar \`.0\` como marcador de conjunto/agrupamento que pode conter subdivisões; não presumir que sempre seja uma pasta física.
+5. Interpretar \`1.2\` como outro ramo no nível anterior quando a sequência sai de \`1.1.0\`; se ele abrir um conjunto, esse conjunto pode ser \`1.2.0\`.
+6. Ler o caminho físico do campo \`path\` quando existir. Não reconstruí-lo com base no índice.
+7. Manter separadas posição lógica, local físico, classificação do conteúdo e relações explícitas.
+8. Distinguir quantidade de ramos irmãos de profundidade de níveis encaixados.
+9. Ao seguir um \`link\`, abrir o mapa de subprojeto correspondente; não procurar esse subprojeto presumindo que esteja dentro da pasta física do nó que o referencia.
+10. Se houver ambiguidade sobre a posição ou relação de um elemento, perguntar ao usuário em vez de reorganizar silenciosamente.
 
-A árvore também pode servir de fonte para diferentes apresentações do mesmo conhecimento:
+## 9. Resumos e materiais didáticos gerados a partir da árvore
 
-- um capítulo inicial com uma visão resumida do conteúdo inteiro;
-- capítulos seguintes organizados na ordem dos índices e com explicações detalhadas;
-- materiais introdutórios, intermediários ou avançados;
-- aprofundamentos de assuntos específicos sem perder o vínculo com a estrutura maior.
+A árvore pode ser apresentada em diferentes graus de detalhe sem perder a organização original. Por exemplo, uma apostila pode ter:
+- um primeiro capítulo com um resumo geral da matéria;
+- capítulos seguintes na ordem dos índices, desenvolvendo os assuntos;
+- subdivisões e aprofundamentos para temas extensos;
+- referências entre o resumo e os índices onde o conteúdo completo está explicado.
 
-O resumo é uma forma de apresentar a árvore, não precisa ser uma segunda árvore independente. Ao gerar um resumo, a IA deve preservar referências aos índices de origem para que o leitor possa localizar o conteúdo detalhado.
+O resumo é uma apresentação condensada da mesma estrutura, não precisa ser uma árvore independente. Ao produzi-lo, preservar os índices de origem para que seja possível localizar cada explicação detalhada.
 
 ---
 
-**Regra central:** § indica onde o elemento está na organização lógica; \`path\` indica onde ele está no armazenamento físico. Um não substitui o outro.
+## Regra central
+
+**§ indica a posição na organização lógica. \`path\` indica o local físico. \`.0\` identifica um conjunto que pode conter subdivisões. A numeração organiza, mas não inventa relações entre os ramos.**
