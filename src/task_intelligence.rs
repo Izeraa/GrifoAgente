@@ -26,6 +26,17 @@ pub fn initialize() -> rusqlite::Result<()> {
             updated_at TEXT NOT NULL DEFAULT(datetime('now'))
         );
         CREATE INDEX IF NOT EXISTS idx_work_tasks_status_id ON work_tasks(status,id);
+        CREATE TABLE IF NOT EXISTS work_task_status_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id INTEGER NOT NULL,
+            from_status TEXT NOT NULL,
+            to_status TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT 'user',
+            created_at TEXT NOT NULL DEFAULT(datetime('now')),
+            FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_work_task_status_history_task ON work_task_status_history(task_id,id);
         UPDATE work_tasks SET status='prepared' WHERE status='queued';"
     )?; 
     Ok(())
@@ -142,6 +153,74 @@ pub fn list() -> rusqlite::Result<Vec<WorkTask>> {
     rows.collect()
 }
 
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateWorkTaskStatus {
+    pub status: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+pub fn status_transition_allowed(from: &str, to: &str) -> bool {
+    match from {
+        "prepared" => matches!(to, "running" | "cancelled" | "needs_user"),
+        "running" => matches!(to, "partial" | "blocked" | "completed" | "failed" | "cancelled" | "needs_user"),
+        "partial" => matches!(to, "running" | "blocked" | "completed" | "cancelled" | "needs_user"),
+        "blocked" => matches!(to, "running" | "cancelled" | "needs_user"),
+        "needs_user" => matches!(to, "running" | "cancelled"),
+        "failed" => matches!(to, "running" | "cancelled"),
+        "completed" | "cancelled" => false,
+        _ => false,
+    }
+}
+
+pub fn set_status(id: i64, status: &str, note: &str) -> Result<WorkTask, String> {
+    const VALID: &[&str] = &["prepared", "running", "partial", "blocked", "completed", "failed", "cancelled", "needs_user"];
+    let next = status.trim().to_ascii_lowercase();
+    if !VALID.contains(&next.as_str()) {
+        return Err("Estado inválido.".into());
+    }
+    let note = note.trim();
+    if note.len() > 2000 {
+        return Err("A observação aceita no máximo 2.000 caracteres.".into());
+    }
+    let mut conn = db().map_err(|e| e.to_string())?;
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let current: Option<String> = tx.query_row(
+        "SELECT status FROM work_tasks WHERE id=?1", [id], |row| row.get(0)
+    ).optional().map_err(|e| e.to_string())?;
+    let current = current.ok_or_else(|| "Tarefa não encontrada.".to_string())?;
+    if !status_transition_allowed(&current, &next) {
+        return Err(format!("Transição de '{}' para '{}' não permitida.", current, next));
+    }
+    tx.execute(
+        "UPDATE work_tasks SET status=?1, updated_at=datetime('now') WHERE id=?2",
+        params![next, id],
+    ).map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO work_task_status_history(task_id,from_status,to_status,note,source) VALUES(?1,?2,?3,?4,'user')",
+        params![id, current, next, note],
+    ).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    get(id).map_err(|e| e.to_string())?
+        .ok_or_else(|| "Tarefa atualizada, mas não pôde ser recuperada.".into())
+}
+
+pub fn status_history(id: i64) -> rusqlite::Result<Vec<Value>> {
+    let conn = db()?;
+    let mut stmt = conn.prepare(
+        "SELECT from_status,to_status,note,source,created_at FROM work_task_status_history WHERE task_id=?1 ORDER BY id"
+    )?;
+    let rows = stmt.query_map([id], |row| Ok(json!({
+        "from": row.get::<_, String>(0)?,
+        "to": row.get::<_, String>(1)?,
+        "note": row.get::<_, String>(2)?,
+        "source": row.get::<_, String>(3)?,
+        "created_at": row.get::<_, String>(4)?
+    })))?;
+    rows.collect()
+}
+
 fn render_packet(task: &WorkTask) -> String {
     let bullets = |items: &[String], empty: &str| {
         if items.is_empty() { format!("- {empty}\n") }
@@ -192,7 +271,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_empty_goal_and_unknown_mode() {
+    fn status_transitions_follow_a_safe_lifecycle() {\n        assert!(status_transition_allowed("prepared", "running"));\n        assert!(status_transition_allowed("running", "partial"));\n        assert!(status_transition_allowed("partial", "running"));\n        assert!(status_transition_allowed("blocked", "needs_user") == false);\n        assert!(!status_transition_allowed("completed", "running"));\n        assert!(!status_transition_allowed("cancelled", "running"));\n        assert!(!status_transition_allowed("prepared", "completed"));\n    }\n\n    #[test]\n    fn rejects_empty_goal_and_unknown_mode() {
         assert!(create(CreateWorkTask {
             goal: " ".into(), mode: "guided".into(), scope: vec![], non_goals: vec![],
             acceptance_criteria: vec![], required_checks: vec![]
