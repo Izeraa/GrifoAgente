@@ -75,9 +75,9 @@ Não construir uma estrutura grande de agentes antes de estabilizar o núcleo, o
 - [x] Adicionar modo de chat **Liberdade da IA**, mantendo as permissões de ferramentas sob controle do Grifo.
 - [x] Separar modo orientado pelo Grifo e modo livre no contrato do runner.
 - [x] Ampliar os limites de contexto, saída, rodadas de ferramentas e resultados no modo livre, respeitando limites reais do provedor/runtime.
-- [ ] Preservar recursos nativos de cada provedor (tool calling, raciocínio estendido, cache, multimodalidade e limites reais) em vez de achatar todos os modelos em um protocolo genérico.\n- [ ] Persistir TaskSpec com objetivo, escopo, não-objetivos, permissões, critérios e modelo escolhido.
+- [ ] Preservar recursos nativos de cada provedor (tool calling, raciocínio estendido, cache, multimodalidade e limites reais) em vez de achatar todos os modelos em um protocolo genérico.\n- [x] Persistir TaskSpec inicial com objetivo, modo, escopo, não-objetivos e critérios; API e Task Packet básicos. **Edição, estado operacional, associação ao Sentinela e Context Builder ainda pendentes.**
 - [ ] Implementar Context Builder que recupere somente conhecimento relevante com proveniência e hashes.
-- [ ] Exibir prévia do Task Packet antes do despacho.
+- [x] Criar Task Packet básico e comandos `/tarefa` e `/tarefas`; o pacote já é entregue ao modelo ao usar `/tarefa`.\n- [ ] Exibir prévia editável do Task Packet antes do despacho.
 - [ ] Associar tarefas, sessões de IA, eventos do Sentinela, artefatos e handoffs versionados.
 - [ ] Permitir retomada por outro modelo com revalidação do estado atual.
 
