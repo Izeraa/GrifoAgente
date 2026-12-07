@@ -78,6 +78,28 @@ async fn get_work_task(Path(id): Path<i64>) -> Response {
     }
 }
 
+
+async fn update_work_task_status(
+    Path(id): Path<i64>,
+    Json(input): Json<crate::task_intelligence::UpdateWorkTaskStatus>,
+) -> Response {
+    let status = input.status;
+    let note = input.note;
+    match tokio::task::spawn_blocking(move || crate::task_intelligence::set_status(id, &status, &note)).await {
+        Ok(Ok(task)) => (StatusCode::OK, Json(json!({"success":true,"task":task}))).into_response(),
+        Ok(Err(error)) if error == "Tarefa não encontrada." => error_response(StatusCode::NOT_FOUND, &error).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST, &error).into_response(),
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response(),
+    }
+}
+
+async fn get_work_task_status_history(Path(id): Path<i64>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::task_intelligence::status_history(id)).await {
+        Ok(Ok(history)) => (StatusCode::OK, Json(json!({"success":true,"history":history}))).into_response(),
+        _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível consultar o histórico da tarefa.").into_response(),
+    }
+}
+
 async fn get_work_task_packet(Path(id): Path<i64>) -> Response {
     match tokio::task::spawn_blocking(move || crate::task_intelligence::packet(id)).await {
         Ok(Ok(packet)) => (StatusCode::OK, Json(packet)).into_response(),
@@ -405,6 +427,8 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
         .route("/api/work-tasks", get(list_work_tasks).post(create_work_task))
         .route("/api/work-tasks/{id}", get(get_work_task))
         .route("/api/work-tasks/{id}/packet", get(get_work_task_packet))
+        .route("/api/work-tasks/{id}/status", axum::routing::put(update_work_task_status))
+        .route("/api/work-tasks/{id}/status-history", get(get_work_task_status_history))
         .layer(Extension(scheduler));
 
     Router::new()
