@@ -244,10 +244,18 @@ fn render_packet(task: &WorkTask) -> String {
 }
 
 fn goal_terms(goal: &str) -> Vec<String> {
+    const STOPWORDS: &[&str] = &[
+        "para", "como", "com", "que", "mais", "menos", "sobre", "pelo", "pela",
+        "pelos", "pelas", "dos", "das", "uma", "uns", "nas", "nos", "por",
+        "entre", "este", "esta", "isso", "essa", "esse", "ainda", "onde",
+    ];
     let mut terms = Vec::new();
     for raw in goal.split(|c: char| !c.is_alphanumeric() && c != '_') {
         let term = raw.trim().to_lowercase();
-        if term.chars().count() >= 4 && !terms.contains(&term) {
+        if term.chars().count() >= 4
+            && !STOPWORDS.contains(&term.as_str())
+            && !terms.contains(&term)
+        {
             terms.push(term);
         }
     }
@@ -382,10 +390,6 @@ pub fn create_handoff_with_workspace(id: i64, workspace: Option<&str>) -> Result
     let handoff_id = tx.last_insert_rowid();
     tx.commit().map_err(|e| e.to_string())?;
     Ok(json!({"success":true,"handoff_id":handoff_id,"task_id":id,"version":version,"snapshot":context}))
-}
-
-pub fn create_handoff(id: i64) -> Result<Value, String> {
-    create_handoff_with_workspace(id, None)
 }
 
 pub fn list_handoffs(id: i64) -> rusqlite::Result<Vec<Value>> {
