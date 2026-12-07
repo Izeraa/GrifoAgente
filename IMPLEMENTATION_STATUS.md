@@ -171,3 +171,14 @@ Esta entrega registra a decisão arquitetural e o plano. Não declara que o núc
 | API /api/tasks e /api/tasks/{id} | Sim | Aguardando CI | Submissão HTTP 202, listagem e consulta persistente. |
 
 `GrifoAgente/tasks.sqlite3` persiste payloads, estados, resultados e evidências. Tarefas queued/running são recuperadas na inicialização e reenfileiradas quando o handler está registrado. Limitações: sem cancelamento, DAG, deduplicação, prioridades ou adaptação por pressão real de RAM. Apenas workspace.inventory está registrado. A retomada pode repetir tarefas com efeitos externos; handlers desse tipo precisam ser idempotentes ou ter deduplicação antes de ativar recuperação automática. Ainda não foram adicionadas as bibliotecas Tree-sitter, syn, petgraph, notify, FTS5, tracing ou schemars; a adoção continua vinculada às etapas específicas.
+
+
+## Grifo Sentinela — primeira implementação
+
+- Diário SQLite de missões do modo com ferramentas e eventos executados pelo runner.
+- Campos sensíveis e trechos de conteúdo/código nos argumentos são omitidos; respostas brutas das ferramentas não são duplicadas no diário.
+- Endpoint OpenAI-compatible local, desativado por padrão e restrito a localhost/loopback.
+- Análise sob demanda pelo Qwen2.5-0.5B-Instruct via llama.cpp/llamafile; propostas precisam citar IDs de eventos existentes, tipo permitido e confiança entre 0 e 1.
+- Propostas ficam pendentes de revisão; não são aplicadas automaticamente à Árvore ou à memória.
+- Rotas: GET/PUT `/api/sentinel/settings`; GET `/api/sentinel/missions`; GET `/api/sentinel/missions/{id}/events`; POST `/api/sentinel/missions/{id}/analyze`; GET `/api/sentinel/proposals`.
+- Limite: observa somente ferramentas mediadas pelo runner. CI ainda deve validar este commit; não confundir compilação com teste real do modelo.
