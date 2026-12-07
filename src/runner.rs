@@ -966,7 +966,7 @@ pub async fn chat(
 
 #[cfg(test)]
 mod workspace_tool_tests {
-    use super::{apply_unique_patch, default_chat_mode, extract_work_task_id, line_excerpt, sha256_hex, system_prompt};
+    use super::{apply_unique_patch, changed_artifacts, default_chat_mode, extract_work_task_id, line_excerpt, sha256_hex, snapshot_tool_paths, system_prompt};
 
     #[test]
     fn extracts_task_id_only_from_task_packet_header() {
@@ -974,6 +974,30 @@ mod workspace_tool_tests {
         assert_eq!(extract_work_task_id("Tarefa #42"), None);
         assert_eq!(extract_work_task_id("# Tarefa Grifo #0\n"), None);
     }
+    #[test]
+    fn sentinel_snapshots_record_only_real_file_changes_inside_workspace() {
+        let unique = format!(
+            "grifo-sentinel-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        );
+        let root = std::env::temp_dir().join(unique);
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("sample.txt");
+        std::fs::write(&file, "before").unwrap();
+        let args = json!({"path":"sample.txt"});
+        let before = snapshot_tool_paths(&root, &args);
+        std::fs::write(&file, "after").unwrap();
+        let after = snapshot_tool_paths(&root, &args);
+        let changes = changed_artifacts(&before, &after);
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0]["path"], "sample.txt");
+        assert_eq!(changes[0]["state"], "modified");
+        assert_ne!(changes[0]["before_sha256"], changes[0]["after_sha256"]);
+        assert!(snapshot_tool_paths(&root, &json!({"path":"../outside.txt"})).is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn old_chat_clients_default_to_guided_mode() {
         assert_eq!(default_chat_mode(), "guided");
