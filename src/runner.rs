@@ -772,6 +772,7 @@ pub async fn chat(
             }
 
             if stalled {
+                mission_interrupted = true;
                 agent.abort();
             }
             agent.finish().await;
@@ -847,7 +848,7 @@ pub async fn chat(
             let message = last_error.unwrap_or_else(|| "O modelo não devolveu texto.".into());
             let _ = send(json!({ "type": "error", "message": message }));
         }
-        if let Some(id)=mission_id{let status=if stalled{"interrupted"}else if mission_failed{"failed"}else if mission_had_tool_error{"partial"}else{"completed"};let _=tokio::task::spawn_blocking(move||crate::sentinel::finish_mission(id,status)).await;}
+        if let Some(id)=mission_id{let status=if mission_interrupted{"interrupted"}else if mission_failed{"failed"}else if mission_had_tool_error{"partial"}else{"completed"};let _=tokio::task::spawn_blocking(move||crate::sentinel::finish_mission(id,status)).await;}
         let _ = send(json!({ "type": "done" }));
     });
 
