@@ -185,6 +185,7 @@ mod tests {
         assert!(packet.contains("Implementar o módulo"));
         assert!(packet.contains("liberdade para escolher"));
         assert!(packet.contains("Não refatorar o restante"));
+        assert!(packet.contains("não amplia permissões"));
     }
 
     #[test]
