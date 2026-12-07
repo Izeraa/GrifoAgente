@@ -370,12 +370,19 @@ pub fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result
         crate::history_memory::search_conversations(root, &goal_terms(&task.goal))
     });
     let context_audit = if let (Some(root), Some(historical)) = (workspace, historical_context.as_ref()) {
-        let _ = crate::history_memory::record_context_audit(root, id, &task.goal, historical);
-        Some(json!({
-            "historical_memory": historical,
-            "audit_recorded": true,
-            "audit_location": "Documentos/GrifoAgente/<projeto>/Contextos/Contextos_Enviados"
-        }))
+        match crate::history_memory::record_context_audit(root, id, &task.goal, historical) {
+            Ok(record) => Some(json!({
+                "historical_memory": historical,
+                "audit_recorded": true,
+                "audit": record,
+                "audit_location": "Documentos/GrifoAgente/<projeto>/Contextos/Contextos_Enviados"
+            })),
+            Err(error) => Some(json!({
+                "historical_memory": historical,
+                "audit_recorded": false,
+                "audit_error": error
+            }))
+        }
     } else { None };
     if let Some(historical) = &historical_context {
         content.push_str("\n## Memória histórica consultada (não verificada)\n");
