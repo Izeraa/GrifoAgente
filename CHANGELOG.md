@@ -1,6 +1,4 @@
-# Changelog
-
-## Integração de 05/12/2026
+# Changelog\n\n## Orquestrador leve — 07/12/2026\n\n### Adicionado\n- Painel central no Modo Grifo para escolher uma IA principal e registrar IAs alternativas opcionais.\n- Persistência da seleção global em orchestration_settings no SQLite principal e API GET/PUT /api/orchestration.\n- O chat principal respeita a IA principal escolhida e apresenta erro em vez de trocar silenciosamente quando ela está indisponível.\n- Documentação dos limites: alternativas ainda não são convocadas automaticamente; paralelismo não é padrão.\n\n### Segurança e compatibilidade\n- Credenciais continuam no arquivo local protegido; não são devolvidas ao navegador.\n- Configuração antiga permanece como fallback apenas quando nenhuma IA principal foi escolhida.\n\n Integração de 05/12/2026
 Base: versão do ZIP (tomada como código real) sobre o repositório `main` (3 commits, versão anterior).
 
 ### Adicionado
