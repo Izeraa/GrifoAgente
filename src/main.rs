@@ -2,6 +2,7 @@ mod config;
 mod core;
 mod database;
 mod git;
+mod history_memory;
 mod indices;
 mod knowledge;
 mod llm;
