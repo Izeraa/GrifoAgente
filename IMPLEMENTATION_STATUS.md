@@ -2,6 +2,8 @@
 
 > **Atualização de continuidade (06/12/2026):** este arquivo contém registros históricos de etapas anteriores e algumas tabelas abaixo podem anteceder integrações posteriores. Para o estado atual do snapshot, consulte primeiro [AI-HANDOFF.md](AI-HANDOFF.md) e confira o HEAD/CI. Desde os registros antigos, foram integrados os módulos de cadastro/descoberta e roteamento multi-provedor (PRs #2, #3 e #11), arquitetura modular e executor/persistência de tarefas (PRs #4, #5, #8 e #9), dados locais (PR #6), Gerenciador de Projetos (PR #10) e correções associadas. O PR #11 ativou roteamento em runtime, mas **não** implementou fallback automático entre provedores, métricas reais de cotas/uso ou seleção dinâmica pelo catálogo. No snapshot de referência, o CI da main associado ao PR #11 passou; confirme sempre o resultado do commit que estiver sendo usado.
 
+> **Atualização de continuidade (07/12/2026):** a etapa atual adicionou captura de artefatos observados pelo runner, hashes antes/depois, pré-verificação na retomada, Context Builder inicial baseado em tarefa/histórico/missões/artefatos e handoffs versionados (`/handoff`, `/handoffs`, `/continuar`). Isso não é monitoramento universal: só cobre operações mediadas pelas ferramentas observadas e arquivos regulares dentro do workspace, dentro do limite de captura. Integração dinâmica com Árvore/Git/índice de símbolos e validação por critério de aceitação continuam pendentes. CI deve ser conferido no HEAD atual; ainda não foi feito E2E manual com provedor/modelo real.
+
 Legenda: **Código** = existe no repositório · **Testado** = executado com evidência · **NÃO EXECUTADO** = ninguém rodou.
 
 ## Resumo honesto
@@ -24,7 +26,7 @@ A execução #43 do GitHub Actions concluiu com sucesso em 06/12/2026: `cargo fm
 | Importar/gerar estrutura `.txt` | Sim | Sim (navegador, exemplo do usuário) | Lógica em JavaScript |
 | `/editar` + `/aplicar` + `/api/fs/write` | Sim | NÃO EXECUTADO | |
 | Bloqueio de `../` e symlinks | Herdado | NÃO EXECUTADO | |
-| Handoff | **Não** | — | Planejado |
+| Handoff de tarefas | Sim | CI | Snapshots versionados de TaskSpec, histórico, missões e artefatos; retomada por `/continuar`. E2E real ainda não executado |
 | Mascarados / Professores / Orquestrador | **Não** | — | Planejados |
 | Grifo Bridge (VS Code/VSCodium), MCP | **Não** | — | Planejados |
 | Autenticação das rotas | **Não** | — | Só `127.0.0.1` |
