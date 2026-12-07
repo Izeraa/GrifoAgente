@@ -862,7 +862,21 @@ pub async fn chat(
 
 #[cfg(test)]
 mod workspace_tool_tests {
-    use super::{apply_unique_patch, line_excerpt, sha256_hex};
+    use super::{apply_unique_patch, default_chat_mode, line_excerpt, sha256_hex, system_prompt};
+
+    #[test]
+    fn old_chat_clients_default_to_guided_mode() {
+        assert_eq!(default_chat_mode(), "guided");
+    }
+
+    #[test]
+    fn free_mode_does_not_inject_the_guided_workflow() {
+        let free = system_prompt("/workspace", &[], true);
+        let guided = system_prompt("/workspace", &[], false);
+        assert!(free.contains("livre para"));
+        assert!(!free.contains("Primeiro execute symbol_index"));
+        assert!(guided.contains("Você é o Grifo Agente"));
+    }
 
     #[test]
     fn patch_replaces_exactly_one_occurrence() {
