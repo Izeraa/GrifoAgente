@@ -113,3 +113,10 @@ Campos: name, provider (identificador livre com letras/números/hífen/underscor
 O cadastro fica em provider_connections dentro de grifo.sqlite3. O banco armazena apenas secret_ref; as chaves ficam em grifo-secrets.json, separado do banco, protegido com permissão 0600 em sistemas Unix, substituição por arquivo temporário e exclusão do Git. A API devolve apenas api_key_set. Enviar api_key vazio numa atualização mantém a credencial existente.
 
 A conexão cadastrada ainda não é usada pelo runner. O cadastro é infraestrutura administrativa; a seleção/execução multi-provedor virá após adaptadores e testes. O endpoint também não verifica cotas nem confirma se o plano é gratuito: access_tier é uma declaração de configuração do usuário, não uma descoberta automática.
+
+
+## Seleção global — primeira camada implementada (07/12/2026)
+
+O painel do Modo Grifo oferece uma IA principal e alternativas opcionais. A seleção fica em orchestration_settings no SQLite e é servida por GET/PUT /api/orchestration. O chat principal respeita a IA principal explicitamente escolhida. Uma seleção paga explícita pode ser usada; custo desconhecido continua inelegível. Se a principal falhar ou estiver desabilitada, o chat informa o erro e não muda silenciosamente de modelo.
+
+As alternativas são apenas cadastradas nesta etapa. Não são iniciadas, não são chamadas em segundo plano e não são executadas em paralelo. A convocação por tarefa, a colaboração simultânea e o uso do seletor por todos os módulos permanecem pendentes. Ver também ../docs/ORQUESTRADOR-LEVE.md.
