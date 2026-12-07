@@ -178,7 +178,9 @@ Esta entrega registra a decisão arquitetural e o plano. Não declara que o núc
 - Diário SQLite de missões do modo com ferramentas e eventos executados pelo runner.
 - Campos sensíveis e trechos de conteúdo/código nos argumentos são omitidos; respostas brutas das ferramentas não são duplicadas no diário.
 - Endpoint OpenAI-compatible local, desativado por padrão e restrito a localhost/loopback.
-- Análise sob demanda pelo Qwen2.5-0.5B-Instruct via llama.cpp/llamafile; propostas precisam citar IDs de eventos existentes, tipo permitido e confiança entre 0 e 1.
+- Botão na interface para ligar/desligar o Sentinela e módulo Rust `llama_runtime` que inicia/encerra o executável `llama-server` do llama.cpp quando gerenciado pelo Grifo.
+- Descoberta automática de um arquivo `.gguf` na pasta `guf/`; os pesos são locais, ignorados pelo Git e não são baixados automaticamente. Requer instalação externa do llama.cpp com `llama-server` no PATH.
+- Análise sob demanda via API OpenAI-compatible; propostas precisam citar IDs de eventos existentes, tipo permitido e confiança entre 0 e 1.
 - Propostas ficam pendentes de revisão; não são aplicadas automaticamente à Árvore ou à memória.
 - Rotas: GET/PUT `/api/sentinel/settings`; GET `/api/sentinel/missions`; GET `/api/sentinel/missions/{id}/events`; POST `/api/sentinel/missions/{id}/analyze`; GET `/api/sentinel/proposals`.
-- Limite: observa somente ferramentas mediadas pelo runner. CI ainda deve validar este commit; não confundir compilação com teste real do modelo.
+- Limite: observa somente ferramentas mediadas pelo runner. A integração do processo ainda precisa de teste manual com llama-server e um GGUF real; CI/compilação não comprova inferência no hardware do usuário.
