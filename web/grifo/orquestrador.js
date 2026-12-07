@@ -31,7 +31,7 @@
         const primary = $("orchestration_primary");
         const alternatives = $("orchestration_alternatives");
         if (!primary || !alternatives) return;
-        primary.replaceChildren(el("option", { value: "" }, "Usar configuração antiga (sem IA principal cadastrada)"));
+        primary.replaceChildren(el("option", { value: "" }, "Seleção automática / configuração antiga"));
         alternatives.replaceChildren();
 
         for (const item of providers) {
@@ -56,7 +56,7 @@
                 window.shared.api("/api/providers"),
                 window.shared.api("/api/orchestration")
             ]);
-            providers = providerData.providers || [];
+            providers = (providerData.providers || []).filter((item) => item.enabled);
             selection = selectionData.selection || { primary_id: null, alternative_ids: [] };
             render();
         } catch (error) {
