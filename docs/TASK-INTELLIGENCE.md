@@ -90,9 +90,13 @@ Antes de criar tabelas ou serviços novos, reutilizar e ampliar com migrações:
 
 Não confundir a fila interna do scheduler com a lista de tarefas de trabalho do usuário. Os contratos podem se relacionar por IDs, mas têm ciclos de vida diferentes.
 
-## Entrega incremental
+## Estado implementado e entrega incremental
 
-1. Criar TaskSpec persistida e API de criação/consulta/atualização.
+Primeira fatia implementada: tabela `work_tasks` em `grifo.sqlite3`, criação/listagem/consulta, geração de Task Packet e comandos `/tarefa` e `/tarefas` nos dois chats. A criação recebe objetivo e modo; a API também aceita escopo, não-objetivos, critérios de aceitação e verificações. A tarefa ainda não tem edição de campos, status operacional completo, associação automática ao Sentinela nem Context Builder dinâmico. Não confundir esse registro inicial com o fluxo completo de execução/continuidade.
+
+APIs atuais: `POST /api/work-tasks`, `GET /api/work-tasks`, `GET /api/work-tasks/{id}` e `GET /api/work-tasks/{id}/packet`.
+
+1. Completar edição e transições de estado de TaskSpec, com validação de proveniência e evidências.
 2. Construir Task Packet determinístico com referências, hashes e limites de contexto.
 3. Exibir prévia do pacote e permitir correção humana antes do despacho.
 4. Despachar ao modelo selecionado sem troca automática de provedor.
