@@ -77,6 +77,14 @@
         </section>
 
         <form class="composer" id="composer" autocomplete="off">
+            <div class="chat-mode-control">
+                <label for="chat_mode">Modo de trabalho</label>
+                <select id="chat_mode" aria-describedby="chat_mode_help">
+                    <option value="guided">Orientado pelo Grifo</option>
+                    <option value="free">Liberdade da IA</option>
+                </select>
+                <small id="chat_mode_help">No modo livre, a IA decide como abordar o trabalho usando as ferramentas autorizadas pelo Grifo.</small>
+            </div>
             <div class="composer-box" id="composer_box">
                 <textarea id="prompt" rows="1" placeholder="Use /comandos ou peça para o agente..." aria-label="Mensagem"></textarea>
                 <button type="submit" id="send" class="send" aria-label="Enviar">
