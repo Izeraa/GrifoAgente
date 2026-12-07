@@ -25,6 +25,7 @@
 - **Árvore do projeto** (módulo Tree): editor visual, um `.sqlite` por subprojeto, numeração § (Indice1–5), funções por arquivo, estado e % de conclusão, importação/exportação de estrutura `.txt`, análise de funções pela IA e o `SendSqlite` (prompt de contexto). As setas registram relações direcionais e a relação mútua `coexiste com`, com índices de entrada e saída no SQLite. Ver [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md).
 - Edição de arquivo por IA no Yoagent: `/editar` + `/aplicar` (com confirmação e `.bak`).
 - Ferramentas de workspace no runner: `read_range` recupera somente as linhas necessárias; `patch_file` aplica um trecho literal único com SHA-256 obrigatório, backup e revalidação. A escrita continua condicionada à opção de escrita. Consulte [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) para separar código presente de validação executada.
+- **Grifo Sentinela (primeira versão)**: diário SQLite das missões com ferramentas, argumentos redigidos e resultados/status. O Qwen2.5-0.5B-Instruct pode ser conectado por endpoint local compatível com OpenAI para gerar propostas com evidências; nenhuma proposta altera a Árvore automaticamente. API: `/api/sentinel/settings`, `/api/sentinel/missions`, `/api/sentinel/missions/{id}/events`, `/api/sentinel/missions/{id}/analyze` e `/api/sentinel/proposals`.
 - Histórico de conversa em SQLite (últimas 60 mensagens).
 
 ## Conhecimento relacional: árvores, genealogia e grafos
