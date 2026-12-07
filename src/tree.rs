@@ -776,7 +776,10 @@ Abaixo está o contexto dos arquivos locais, das funções que JÁ estão implem
 const PROMPT_HOW_TO_READ: &str = r#"## Como ler o mapa
 Cada linha descreve um arquivo ou pasta:
 `§ código : ícone local/arquivo — descrição | estado | % concluído | [funções]`
-- `§ código` é a posição na hierarquia: cada número é um nível (projeto, subprojeto, subprojeto do subprojeto...). Pastas terminam em `.0`. Exemplo: `§ 002.1.1` é o 1º item da pasta `§ 002.1.0`.
+- `§ código` é um endereço de posição na hierarquia, não uma classificação do conteúdo nem uma relação semântica.
+- Cada segmento separado por ponto acrescenta uma posição. O segmento final `.0` marca a pasta/conjunto; os itens dentro dele recebem posições como `.1`, `.2` etc. Exemplo: `§ 002.1.1` é o 1º item do conjunto/pasta `§ 002.1.0`.
+- Ao sair de um conjunto e voltar ao nível anterior, a sequência continua nesse nível (por exemplo, `§ 1.2`, `§ 1.3` depois dos itens de `§ 1.1.0`).
+- Dois itens vizinhos ou irmãos não são automaticamente relacionados em conteúdo. A numeração mostra localização; use as setas/relações registradas para identificar conexões explícitas.
 - `— descrição` diz para que serve o arquivo ou a pasta.
 - `[funções]` lista as funções que já existem naquele arquivo. Uma função marcada com `(falta)` foi planejada, mas AINDA NÃO existe.
 - `estado` e `% concluído` mostram o andamento do arquivo (em andamento ou concluído).
