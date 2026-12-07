@@ -112,8 +112,8 @@ Se a branch principal avançou, atualize este documento e os mapas relacionados 
 - Campos iniciais: objetivo, modo guided/free, escopo, não-objetivos, critérios de aceitação, verificações e estado inicial.
 - APIs: `POST/GET /api/work-tasks`, `GET /api/work-tasks/{id}`, `GET /api/work-tasks/{id}/packet`, `PUT /api/work-tasks/{id}/status` e `GET /api/work-tasks/{id}/status-history`.\n- Estados aceitos: `prepared`, `running`, `partial`, `blocked`, `completed`, `failed`, `cancelled`, `needs_user`; transições são validadas e cada mudança manual gera histórico. Isso não comprova conclusão da execução.
 - Comandos `/tarefa <objetivo>`, `/tarefas` e `/status-tarefa <id> | <estado> | [observação]` nos dois chats. `/tarefa` salva e entrega o Task Packet ao modelo na mesma chamada.
-- O pacote ainda não consulta automaticamente a Árvore, índice de símbolos, Git ou decisões; edição da tarefa e handoff versionado continuam pendentes.
-- Com Sentinela ativo e ferramentas habilitadas, o runner identifica o cabeçalho da tarefa, associa a missão ao registro e atualiza seu estado/histórico. Uma sessão concluída deixa a tarefa em `partial` até revisão humana; falhas ficam `failed`; interrupções ficam `partial`. Sem Sentinela ou sem ferramentas, não há associação automática.
+- O Context Builder inicial combina TaskSpec, histórico, missões e artefatos do Sentinela. Ainda não consulta dinamicamente Árvore, índice de símbolos, Git ou decisões; edição da tarefa e vínculo dos artefatos a critérios de aceitação continuam pendentes.
+- Com Sentinela ativo e ferramentas habilitadas, o runner associa a missão à tarefa e registra arquivos alterados com hashes antes/depois. Antes da retomada, compara os hashes conhecidos com o workspace e acrescenta alertas ao prompt; não sobrescreve divergências. Handoffs versionados são salvos em `work_task_handoffs`; use `/handoff <id>` para criar uma versão e `/continuar <id>` para entregar o contexto à IA selecionada. Uma sessão concluída deixa a tarefa em `partial` até revisão humana.
 - Especificação: `docs/TASK-INTELLIGENCE.md`.
 
 ### Tarefas em segundo plano
