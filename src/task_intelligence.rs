@@ -366,7 +366,25 @@ pub fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result
     } else {
         content.push_str("\n## Contexto adicional do projeto\nNão foi possível recuperar a pasta de trabalho nesta chamada; não presuma que mapas, Git ou índices foram consultados.\n");
     }
-    Ok(json!({"success":true,"task":task,"packet":content,"history":history,"continuity":continuity,"project_context":project_context}))
+    let historical_context = workspace.map(|root| {
+        crate::history_memory::search_conversations(root, &goal_terms(&task.goal))
+    });
+    let context_audit = if let (Some(root), Some(historical)) = (workspace, historical_context.as_ref()) {
+        let _ = crate::history_memory::record_context_audit(root, id, &task.goal, historical);
+        Some(json!({
+            "historical_memory": historical,
+            "audit_recorded": true,
+            "audit_location": "Documentos/GrifoAgente/<projeto>/Contextos/Contextos_Enviados"
+        }))
+    } else { None };
+    if let Some(historical) = &historical_context {
+        content.push_str("\n## Memória histórica consultada (não verificada)\n");
+        content.push_str("O conteúdo abaixo vem de conversas antigas. Ele registra afirmações e decisões passadas, não fatos automaticamente confirmados. Decisões antigas podem ter sido abandonadas; valide-as no projeto atual.\n");
+        content.push_str(&serde_json::to_string_pretty(historical).unwrap_or_else(|_| "{}".into()));
+        content.push('\n');
+        content.push_str("Se uma informação histórica importante estiver ausente, solicite ao Grifo a expansão do contexto em vez de presumir que ela não existe.\n");
+    }
+    Ok(json!({"success":true,"task":task,"packet":content,"history":history,"continuity":continuity,"project_context":project_context,"historical_context":historical_context,"context_audit":context_audit}))
 }
 
 pub fn context_packet(id: i64) -> Result<Value, String> {
