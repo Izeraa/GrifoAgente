@@ -2,7 +2,7 @@
 
 > Um agente local em Rust: interface web, modelo de IA de sua escolha, ferramentas restritas a uma pasta autorizada e memória em SQLite.
 
-**Versão em evolução de 06/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). O CI do GitHub Actions executa `cargo fmt --all -- --check`, `cargo check --locked` e `cargo test --locked`. Confira o resultado da execução correspondente ao commit que você está usando; CI verde não substitui testes de integração e validação real.
+**Versão em evolução de 07/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). O CI do GitHub Actions executa `cargo fmt --all -- --check`, `cargo check --locked` e `cargo test --locked`. Confira o resultado da execução correspondente ao commit que você está usando; CI verde não substitui testes de integração e validação real.
 
 > **Inteligência não é fazer mais. É fazer melhor.**
 >
@@ -40,7 +40,7 @@ A interface agora permite alternar entre a disposição hierárquica e uma visã
 
 ## O que ainda NÃO existe
 
-Handoff, Mascarados e Professores como módulos especializados, integração MCP e o scheduler completo continuam em evolução. A persistência inicial de tarefas já está implementada; dependências, cancelamento e deduplicação ainda estão pendentes. A visão de longo prazo inclui uma API local segura acessível pelo celular, integração com VS Code/VSCodium, tradução assistida de Rust para Kotlin e um editor próprio mais poderoso. Essas ideias ficam registradas para o futuro distante: não desviam as etapas atuais de fazer os modelos funcionarem e consolidar o núcleo.
+O orquestrador adaptativo completo, a memória com proveniência detalhada e resolução persistente de divergências, Handoff, Mascarados e Professores como módulos especializados, integração MCP e o scheduler completo continuam em evolução. A persistência inicial de tarefas já está implementada; dependências, cancelamento e deduplicação ainda estão pendentes. A visão de longo prazo inclui uma API local segura acessível pelo celular, integração com VS Code/VSCodium, tradução assistida de Rust para Kotlin e um editor próprio mais poderoso. Essas ideias ficam registradas para o futuro distante: não desviam as etapas atuais de fazer os modelos funcionarem e consolidar o núcleo.
 
 ## Requisitos e execução (Linux / Kubuntu)
 
@@ -58,14 +58,14 @@ Handoff, Mascarados e Professores como módulos especializados, integração MCP
 
 ## Configuração
 
-Em **Configurações** (ícone de engrenagem): escolha a fonte do modelo, o endereço, a API Key e o modelo quando a fonte exigir, e a pasta autorizada. Existe um modelo em `grifo-config.example.json`. O arquivo real `grifo-config.json` **não deve ser versionado**.
+Em **Configurações** (ícone de engrenagem): escolha a fonte do modelo, o endereço, a API Key e o modelo quando a fonte exigir, e a pasta autorizada. Existe um modelo em `grifo-config.example.json`. Os arquivos reais `grifo-config.json` e `grifo-secrets.json` **não devem ser versionados**.
 
 ## Segurança
 
 - O servidor escuta só em `127.0.0.1`. **Não há autenticação nas rotas `/api/*`**: não exponha em rede nem troque para `0.0.0.0` sem implementar autenticação, autorização, CORS e limites.
 - Ferramentas e rotas de arquivo ficam dentro da pasta autorizada (caminho canonicalizado, bloqueio de `../` e de links simbólicos externos).
 - Escrita: `/api/fs/write` só sobrescreve arquivo existente, exige a opção de escrita ligada e cria `<arquivo>.bak`.
-- API Keys ficam apenas em `grifo-config.json` (permissão 600 em Linux), nunca voltam ao navegador e não são registradas em log.
+- Credenciais ficam em `GrifoAgente/grifo-secrets.json`, separadas da configuração e do banco principal, com permissão 600 em Linux; não são devolvidas ao navegador.
 - Dados locais ignorados pelo Git: ver `.gitignore`.
 
 ## Limites
@@ -76,16 +76,21 @@ Resumo em [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md). O PC alvo é modesto (
 
 **Para continuidade por outras IAs:** comece por [AI-HANDOFF.md](AI-HANDOFF.md), que aponta para o [mapa do código](docs/AI-CODE-MAP.md), o [modelo de dados SQLite](docs/AI-DATA-MODEL.md) e a [referência da API](docs/AI-API-REFERENCE.md).
 
-[DADOS-LOCAIS.md](docs/DADOS-LOCAIS.md) · [ARQUITETURA-MODULAR.md](docs/ARQUITETURA-MODULAR.md) · [EXECUTOR-TAREFAS.md](docs/EXECUTOR-TAREFAS.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) · [ROADMAP.md](ROADMAP.md) · [docs/PLANO-EVOLUCAO.md](docs/PLANO-EVOLUCAO.md) · [CHANGELOG.md](CHANGELOG.md) · [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md) · [docs/PROVIDERS.md](docs/PROVIDERS.md) · [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md) · [docs/VSCODE-INTEGRATION.md](docs/VSCODE-INTEGRATION.md) · [docs/RELATORIO-INTEGRACAO.md](docs/RELATORIO-INTEGRACAO.md) · [docs/PROJETOS-E-LEITURA.md](docs/PROJETOS-E-LEITURA.md)
+- [Filosofia do Grifo](docs/FILOSOFIA.md)
+- [Orquestração, memória e democratização](docs/ORQUESTRACAO-MEMORIA-E-DEMOCRATIZACAO.md) — decisões acordadas, contratos propostos e etapas ainda planejadas.
+- [Plano de evolução](docs/PLANO-EVOLUCAO.md) · [Roadmap](ROADMAP.md) · [Status de implementação](IMPLEMENTATION_STATUS.md)
+- [Arquitetura modular](docs/ARQUITETURA-MODULAR.md) · [Executor de tarefas](docs/EXECUTOR-TAREFAS.md) · [Dados locais](docs/DADOS-LOCAIS.md)
+- [SQLite](docs/SQLITE-ARCHITECTURE.md) · [Provedores](docs/PROVIDERS.md) · [Roteamento](docs/ROTEAMENTO-PROVEDORES.md) · [Limites](docs/GRIFO-LIMITES.md)
+- [Mapa do código](docs/AI-CODE-MAP.md) · [Modelo de dados](docs/AI-DATA-MODEL.md) · [Referência da API](docs/AI-API-REFERENCE.md)
+- [CHANGELOG](CHANGELOG.md) · [ARCHITECTURE](ARCHITECTURE.md) · [VSCODE-INTEGRATION](docs/VSCODE-INTEGRATION.md) · [Projetos e leitura](docs/PROJETOS-E-LEITURA.md)
 
 ## Mascarados 🎭 e Professores 👨‍🏫 (planejado)
 
 Mascarados são personas de prompt sobre a IA do Grifo (Analista de Sistemas, Implementador, Revisor/QA): simples e econômicos, mas não especialistas estruturais. Professores são os mesmos papéis como módulos de software reais, com ferramentas e processos próprios e resultados verificáveis. Nenhum dos dois está implementado. Regra: nenhum módulo declara sucesso só porque o modelo disse que terminou; é preciso evidência (diff, compilação, teste, relatório).
 
-
 ## Filosofia e arquitetura evolutiva
 
-A filosofia do projeto está em [docs/FILOSOFIA.md](docs/FILOSOFIA.md), e o plano técnico em [docs/PLANO-EVOLUCAO.md](docs/PLANO-EVOLUCAO.md). O lema é: **Inteligência não é fazer mais. É fazer melhor.** A evolução prioriza eficácia, eficiência e adaptabilidade; simplicidade e robustez se complementam. Modelos raciocinam e planejam; o Grifo executa operações determinísticas, recupera contexto sob demanda e registra evidências.
+O lema é: **Inteligência não é fazer mais. É fazer melhor.** O Grifo combina ferramentas locais/offline, ferramentas online, bibliotecas e modelos conforme a tarefa e os recursos da pessoa. A missão inclui democratizar a capacidade de criar e preservar a intenção de quem constrói o projeto. Consulte [docs/FILOSOFIA.md](docs/FILOSOFIA.md) e [docs/ORQUESTRACAO-MEMORIA-E-DEMOCRATIZACAO.md](docs/ORQUESTRACAO-MEMORIA-E-DEMOCRATIZACAO.md).
 
 ### Memória Git no SQLite
 
