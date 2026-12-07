@@ -56,8 +56,8 @@ Se a branch principal avançou, atualize este documento e os mapas relacionados 
 
 ### Backend e interface
 - Servidor Axum e arquivos estáticos em `web/`.
-- Modo Grifo: conversa sem ferramentas de workspace.
-- Modo Yoagent: conversa com ferramentas controladas e resposta em streaming SSE.
+- Modo Grifo: conversa e planejamento; no modo livre, ferramentas de workspace podem ser ativadas explicitamente nas configurações.
+- Modo Yoagent: conversa com ferramentas controladas e resposta em streaming SSE; escrita respeita a configuração do usuário.
 - Editor visual da Árvore de conhecimento.
 - Gerenciador de Projetos com navegação por colunas e leitura de arquivos.
 - Configuração de modelo/provedor e teste de conexão.
