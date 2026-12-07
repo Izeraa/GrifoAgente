@@ -380,3 +380,6 @@ Commit / PR:
 ## Context Builder — atualização
 
 O contexto de tarefas e handoffs agora pode incluir estado Git atual e trechos de até três mapas da Árvore selecionados por correspondência lexical com o objetivo. A consulta é somente leitura e declara limites e ausência de resultados; não reconstrói índices nem altera o workspace. Consulte `docs/TASK-INTELLIGENCE.md` para o comportamento e as limitações exatas.
+
+
+A recuperação do Context Builder também pesquisa símbolos do índice de Projetos existente, restrita a raízes canônicas dentro da pasta autorizada e com timestamp da última indexação. A busca não atualiza índices automaticamente; resultados podem estar desatualizados.
