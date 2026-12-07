@@ -3,7 +3,7 @@ use rusqlite::{params, Connection};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{fs, path::{Path, PathBuf}};
+use std::{collections::HashMap, fs, path::{Path, PathBuf}};
 
 const DB: &str = "projects.sqlite3";
 const MAX_FILES: usize = 3000;
@@ -283,6 +283,56 @@ pub fn read_symbols(id: i64, path: Option<&str>) -> Result<Value,String> {
     let rows=stmt.query_map(params![id,path],|r|Ok(json!({"path":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"kind":r.get::<_,String>(2)?,"line":r.get::<_,i64>(3)?,"signature":r.get::<_,String>(4)?}))).map_err(|e|e.to_string())?;
     let mut out=Vec::new(); for row in rows { out.push(row.map_err(|e|e.to_string())?); }
     Ok(json!({"success":true,"symbols":out}))
+}
+
+/// Busca símbolos já indexados, restritos a projetos dentro da pasta autorizada.
+/// Não reconstrói o índice nem lê o conteúdo dos arquivos.
+pub fn search_symbols(workspace: &str, terms: &[String], limit: usize) -> Result<Value,String> {
+    initialize()?;
+    let root = PathBuf::from(workspace).canonicalize()
+        .map_err(|_| "Pasta de trabalho indisponível.".to_string())?;
+    let conn = connect()?;
+    let mut hits: HashMap<String,(usize,Value)> = HashMap::new();
+    for term in terms.iter().take(24) {
+        let term = term.trim().to_lowercase();
+        if term.len() < 4 { continue; }
+        let pattern = format!("%{}%", term);
+        let mut stmt = conn.prepare(
+            "SELECT p.id,p.name,p.root_path,p.last_scan,s.relative_path,s.name,s.kind,s.line,s.signature
+             FROM project_symbols s JOIN projects p ON p.id=s.project_id
+             WHERE lower(s.name) LIKE ?1 OR lower(s.signature) LIKE ?1 OR lower(s.relative_path) LIKE ?1
+             ORDER BY p.name,s.relative_path,s.line LIMIT ?2"
+        ).map_err(|e|e.to_string())?;
+        let rows = stmt.query_map(params![pattern, limit.clamp(1,100) as i64], |row| {
+            Ok((
+                row.get::<_,i64>(0)?, row.get::<_,String>(1)?, row.get::<_,String>(2)?,
+                row.get::<_,Option<String>>(3)?, row.get::<_,String>(4)?, row.get::<_,String>(5)?,
+                row.get::<_,String>(6)?, row.get::<_,i64>(7)?, row.get::<_,String>(8)?
+            ))
+        }).map_err(|e|e.to_string())?;
+        for row in rows {
+            let (project_id,project,project_root,last_scan,path,name,kind,line,signature) =
+                row.map_err(|e|e.to_string())?;
+            let project_root = match PathBuf::from(project_root).canonicalize() {
+                Ok(path) if path.starts_with(&root) => path,
+                _ => continue,
+            };
+            let _ = project_root;
+            let key = format!("{project_id}:{path}:{name}:{kind}");
+            let value = json!({
+                "project":project,"last_scan":last_scan,"path":path,
+                "name":name,"kind":kind,"line":line,"signature":signature
+            });
+            hits.entry(key).and_modify(|entry| entry.0 += 1).or_insert((1,value));
+        }
+    }
+    let mut ranked: Vec<(usize,Value)> = hits.into_values().collect();
+    ranked.sort_by(|a,b| b.0.cmp(&a.0));
+    let symbols: Vec<Value> = ranked.into_iter().take(limit.clamp(1,100)).map(|(score,mut value)| {
+        value["keyword_matches"] = json!(score);
+        value
+    }).collect();
+    Ok(json!({"success":true,"symbols":symbols,"terms_considered":terms.len()}))
 }
 
 #[cfg(test)]
