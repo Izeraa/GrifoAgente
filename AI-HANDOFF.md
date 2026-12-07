@@ -67,7 +67,7 @@ Se a branch principal avançou, atualize este documento e os mapas relacionados 
 - **Orientado pelo Grifo** preserva a instrução de fluxo e os limites econômicos anteriores.
 - **Liberdade da IA** remove o roteiro de investigação imposto, permite que o modelo escolha a sequência de ferramentas e amplia os tetos internos do runner (contexto 32.768, saída 8.192, 24 rodadas, resultado de ferramenta 20.000 caracteres).
 - Esses valores não superam os limites reais do provedor ou do servidor local.
-- No Modo Grifo, ferramentas continuam opt-in; no Modo Yoagent, ferramentas seguem habilitadas e escrita respeita a configuração.
+- No Modo Grifo, o modo orientado não ativa ferramentas; no modo livre, o runner respeita as opções de ferramentas e escrita. No Modo Yoagent, ferramentas seguem habilitadas e escrita respeita a configuração.
 - Ambos os modos continuam sujeitos à pasta autorizada e ao catálogo de ferramentas. Não há shell arbitrário.
 - A seleção é persistida no navegador; o backend mantém compatibilidade com clientes antigos, que caem no modo orientado.
 - Ver `docs/MODOS-DE-TRABALHO-IA-EXTERNA.md`.
