@@ -8,6 +8,7 @@
 window.getDefaultAskOptions = () => ({
     tools: false,
     write: false,
+    mode: document.getElementById("chat_mode")?.value || "guided",
 });
 
 // ----------------------------------------------------------
