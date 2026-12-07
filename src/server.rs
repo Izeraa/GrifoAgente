@@ -137,8 +137,14 @@ async fn get_work_task_status_history(Path(id): Path<i64>) -> Response {
     }
 }
 
-async fn get_work_task_packet(Path(id): Path<i64>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::task_intelligence::packet(id)).await {
+async fn get_work_task_packet(
+    State(state): State<SharedConfig>,
+    Path(id): Path<i64>,
+) -> Response {
+    let workspace = state.read().await.as_ref().map(|config| config.agent_folder.clone());
+    match tokio::task::spawn_blocking(move || {
+        crate::task_intelligence::context_packet_with_workspace(id, workspace.as_deref())
+    }).await {
         Ok(Ok(packet)) => (StatusCode::OK, Json(packet)).into_response(),
         Ok(Err(error)) => error_response(StatusCode::NOT_FOUND, &error).into_response(),
         _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível montar o pacote da tarefa.").into_response(),
