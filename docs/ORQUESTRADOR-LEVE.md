@@ -26,6 +26,20 @@ A seleção é persistida em orchestration_settings no SQLite principal (grifo.s
 - Uma conexão remota paga pode ser usada quando o próprio usuário a seleciona explicitamente como IA principal. A seleção de uma conexão marcada como gratuita continua sujeita às regras de segurança.
 - Credenciais continuam fora do SQLite e fora da resposta ao navegador.
 
+## Catálogo de modelos (descoberta sob demanda)
+
+O painel mantém um catálogo por conexão em `provider_models`, no mesmo SQLite principal. A lista inicial é vazia: cadastrar uma conexão não dispara requisições externas.
+
+- O usuário aciona **Consultar modelos** para uma conexão específica.
+- O Grifo consulta somente o endpoint `/models` do provedor e persiste os IDs que a API retorna.
+- A descoberta não envia prompts, não inicia processos locais e não faz chamadas de geração.
+- A interface pode abrir o catálogo salvo sem contatar o provedor.
+- A existência de um ID em `/models` confirma apenas que o provedor o anuncia. Não comprova que o modelo está disponível para a conta, que responde, nem suas capacidades ou preço.
+- Capacidades (streaming, ferramentas, visão, JSON estruturado e janela de contexto) permanecem desconhecidas até haver evidência verificável. Custo também não é inferido.
+- A descoberta usa autenticação Bearer nos provedores compatíveis com OpenAI e os cabeçalhos próprios da Anthropic quando aplicável.
+
+A consulta é manual para evitar tráfego, uso de cotas ou atividade de rede inesperada. Não existe sondagem periódica em segundo plano.
+
 ## O que alternativas significam nesta etapa
 
 As alternativas são **cadastradas e persistidas**, mas ainda não são convocadas automaticamente pelo runtime. O roteador por tarefa, a seleção por capacidades e a colaboração simultânea são etapas futuras.
@@ -61,7 +75,7 @@ Isso é intencional: não vamos simular uma orquestração inteligente antes de 
 
 - Uma única IA é suficiente para usar o Grifo.
 - Alternativas não iniciam nem consomem recursos só por estarem cadastradas.
-- Nenhuma chamada paga ocorre sem escolha/permissão explícita.
+- Nenhuma chamada paga ocorre sem escolha/permissão explícita.\n- Descoberta de modelos é manual, consulta apenas metadados e não inicia modelos nem envia prompts.\n- Capacidades e preço desconhecidos nunca são apresentados como confirmados.
 - Falhas da IA principal escolhida são visíveis; não há troca silenciosa.
 - O usuário pode limpar alternativas e continuar usando somente a principal.
 - O orquestrador explica suas escolhas e nunca transforma quantidade de modelos em objetivo.
