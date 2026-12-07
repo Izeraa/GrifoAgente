@@ -65,6 +65,32 @@ const GRIFO_COMMANDS = [
         },
     },
     {
+        name: "/continuar",
+        group: "Tarefas do Grifo",
+        arg: "<id>",
+        needsArg: true,
+        desc: "Entrega à IA o contexto e as evidências de uma tarefa anterior para continuar o trabalho",
+        ask: async (arg) => {
+            const id = Number(arg.trim());
+            if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Use: /continuar <id>");
+            const data = await window.shared.api("/api/work-tasks/" + id + "/context");
+            return data.packet;
+        },
+    },
+    {
+        name: "/handoff",
+        group: "Tarefas do Grifo",
+        arg: "<id>",
+        needsArg: true,
+        desc: "Salva uma versão imutável do pacote de continuidade da tarefa",
+        run: async (arg) => {
+            const id = Number(arg.trim());
+            if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Use: /handoff <id>");
+            const data = await window.shared.api("/api/work-tasks/" + id + "/handoffs", { method: "POST" });
+            return "Handoff v" + data.version + " salvo para a tarefa #" + id + ".";
+        },
+    },
+    {
         name: "/status-tarefa",
         group: "Tarefas do Grifo",
         arg: "<id> | <estado> | [observação]",
