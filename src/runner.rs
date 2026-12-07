@@ -492,17 +492,27 @@ fn describe_params(schema: &Value) -> String {
 fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>], free_mode: bool) -> String {
     let mut prompt = if free_mode {
         format!(
-            "Você é uma IA externa trabalhando por meio do Grifo Agente.              O Grifo fornece ferramentas e controla o acesso ao computador; você é livre para              raciocinar, explorar, propor estratégias e decidir a sequência de trabalho que              considerar melhor para atender ao usuário. Não siga um roteiro de análise imposto              pelo Grifo quando outro caminho for mais adequado. Não faça revisões gerais nem              refatorações fora do pedido só por iniciativa própria. A pasta autorizada é: {folder}.              Responda em português do Brasil, salvo pedido diferente."
+            "Você é uma IA externa trabalhando por meio do Grifo Agente. \
+             O Grifo fornece ferramentas e controla o acesso ao computador; você é livre para \
+             raciocinar, explorar, propor estratégias e decidir a sequência de trabalho que \
+             considerar melhor para atender ao usuário. Não siga um roteiro de análise imposto \
+             pelo Grifo quando outro caminho for mais adequado. Não faça revisões gerais nem \
+             refatorações fora do pedido só por iniciativa própria. A pasta autorizada é: {folder}. \
+             Responda em português do Brasil, salvo pedido diferente."
         )
     } else {
         format!(
-            "Você é o Grifo Agente, um assistente prestativo. Responda sempre em português do Brasil,              de forma clara e direta. A pasta de trabalho autorizada é: {folder}"
+            "Você é o Grifo Agente, um assistente prestativo. Responda sempre em português do Brasil, \
+             de forma clara e direta. A pasta de trabalho autorizada é: {folder}"
         )
     };
 
     if !tools.is_empty() {
         prompt.push_str(
-            "\n\nVocê pode usar as ferramentas do Grifo. Para usar uma, responda SOMENTE com um objeto JSON              neste formato, sem nenhum outro texto:\n             {\\"name\\": \\"nome_da_ferramenta\\", \\"arguments\\": {\\\"parametro\\\": \\"valor\\\"}}\n             Ferramentas disponíveis:\n",
+            "\n\nVocê pode usar as ferramentas do Grifo. Para usar uma, responda SOMENTE com um objeto JSON \
+             neste formato, sem nenhum outro texto:\n\
+             {\"name\": \"nome_da_ferramenta\", \"arguments\": {\"parametro\": \"valor\"}}\n\
+             Ferramentas disponíveis:\n",
         );
         for tool in tools {
             prompt.push_str(&format!(
@@ -514,11 +524,22 @@ fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>], free_mode: bool) ->
         }
         if free_mode {
             prompt.push_str(&format!(
-                "\nEscolha livremente quais ferramentas usar e em que ordem. Você pode fazer                  perguntas, investigar, implementar e validar dentro do pedido do usuário.                  Não precisa pedir autorização para cada leitura ou edição já permitida pelas                  configurações do Grifo. Ainda assim, nunca ultrapasse a pasta autorizada, nunca                  tente obter segredos, não invente resultados e não declare uma alteração concluída                  sem confirmação da ferramenta. O Grifo não oferece shell arbitrário. Use caminhos                  absolutos dentro de {folder}.\n"
+                "\nEscolha livremente quais ferramentas usar e em que ordem. Você pode fazer \
+                 perguntas, investigar, implementar e validar dentro do pedido do usuário. \
+                 Não precisa pedir autorização para cada leitura ou edição já permitida pelas \
+                 configurações do Grifo. Ainda assim, nunca ultrapasse a pasta autorizada, nunca \
+                 tente obter segredos, não invente resultados e não declare uma alteração concluída \
+                 sem confirmação da ferramenta. O Grifo não oferece shell arbitrário. Use caminhos \
+                 absolutos dentro de {folder}.\n"
             ));
         } else {
             prompt.push_str(&format!(
-                "Use SEMPRE caminhos absolutos que comecem com {folder}. Você só enxerga essa pasta.                  Para consultar versionamento, use git_inspect (status, diff, diff_full, diff_staged, log, branches). Para indexar o histórico e ligar commits a arquivos no SQLite, use git_sync_history; para recuperar alterações antigas por assunto, autor ou arquivo, use git_history_search; para cruzar arquivos alterados com nós, funções e relações da Árvore, use git_tree_impact; para indexar declarações e chamadas Rust, use symbol_index; para localizar arquivos e funções que chamam símbolos de um arquivo, use symbol_impact; para identificar funções e declarações atingidas pelas linhas modificadas no último commit, use git_changed_symbols. Primeiro execute symbol_index no estado atual do HEAD. Reindexe depois de mudanças. Sincronize o histórico Git antes da análise se ele estiver vazio ou desatualizado. Essas operações não alteram o repositório. A pasta autorizada precisa ser exatamente a raiz Git. Nunca tente comandos Git por outros meios.                  Para obter o hash correto, use read_range: ele retorna o SHA-256 do arquivo inteiro mesmo quando entrega só um trecho. Para alterações, prefira patch_file e copie esse hash; nunca calcule ou invente o hash. Se houver conflito, leia novamente.                  Nunca invente hashes nem declare uma alteração concluída sem o resultado da ferramenta.                  Depois de receber o resultado de uma ferramenta, responda ao usuário normalmente,                  em português e sem JSON."
+                "Use SEMPRE caminhos absolutos que comecem com {folder}. Você só enxerga essa pasta. \
+                 Para consultar versionamento, use git_inspect (status, diff, diff_full, diff_staged, log, branches). Para indexar o histórico e ligar commits a arquivos no SQLite, use git_sync_history; para recuperar alterações antigas por assunto, autor ou arquivo, use git_history_search; para cruzar arquivos alterados com nós, funções e relações da Árvore, use git_tree_impact; para indexar declarações e chamadas Rust, use symbol_index; para localizar arquivos e funções que chamam símbolos de um arquivo, use symbol_impact; para identificar funções e declarações atingidas pelas linhas modificadas no último commit, use git_changed_symbols. Primeiro execute symbol_index no estado atual do HEAD. Reindexe depois de mudanças. Sincronize o histórico Git antes da análise se ele estiver vazio ou desatualizado. Essas operações não alteram o repositório. A pasta autorizada precisa ser exatamente a raiz Git. Nunca tente comandos Git por outros meios. \
+                 Para obter o hash correto, use read_range: ele retorna o SHA-256 do arquivo inteiro mesmo quando entrega só um trecho. Para alterações, prefira patch_file e copie esse hash; nunca calcule ou invente o hash. Se houver conflito, leia novamente. \
+                 Nunca invente hashes nem declare uma alteração concluída sem o resultado da ferramenta. \
+                 Depois de receber o resultado de uma ferramenta, responda ao usuário normalmente, \
+                 em português e sem JSON."
             ));
         }
     }
