@@ -42,6 +42,8 @@ A interface agora permite alternar entre a disposição hierárquica e uma visã
 
 ## IA externa e continuidade
 
+O primeiro registro de tarefas já está disponível no SQLite: use `/tarefa <objetivo>` para salvar e enviar um pacote objetivo à IA, e `/tarefas` para listar. A API oferece criação, consulta e recuperação do pacote em `/api/work-tasks`. A recuperação automática de contexto, edição da tarefa e handoff ainda estão em evolução.
+
 O Grifo fornece as ferramentas, permissões, contexto e memória para que modelos locais ou externos trabalhem nos arquivos como agentes. O modelo escolhido mantém liberdade de raciocínio; o Grifo controla as operações no computador. A camada Task Intelligence (especificada em [docs/TASK-INTELLIGENCE.md](docs/TASK-INTELLIGENCE.md)) ainda está em implementação incremental: o seletor de modos já existe, mas o pacote automático de contexto, tarefas estruturadas e handoffs versionados ainda não devem ser considerados concluídos.
 
 ## O que ainda NÃO existe
