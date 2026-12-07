@@ -812,7 +812,8 @@ pub async fn chat(
                         return;
                     }
 
-                    let (output, failed) = run_tool(&tools, &name, args, mission_id, max_tool_chars).await;\n                    mission_had_tool_error |= failed;
+                    let (output, failed) = run_tool(&tools, &name, args, mission_id, max_tool_chars).await;
+                    mission_had_tool_error |= failed;
 
                     if !send(json!({ "type": "tool_end", "name": name, "error": failed })) {
                         return;
