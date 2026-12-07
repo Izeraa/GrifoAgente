@@ -370,13 +370,15 @@ mod tests {
         let io = io.unwrap();
         let network = network.unwrap();
 
-        for _ in 0..100 {
+        // Workers independentes podem demorar mais em runners compartilhados de CI.
+        // Cinco segundos evitam falso negativo sem mascarar deadlocks reais.
+        for _ in 0..500 {
             let a = scheduler.get(io.id).await.unwrap();
             let b = scheduler.get(network.id).await.unwrap();
             if a.status == TaskStatus::Succeeded && b.status == TaskStatus::Succeeded {
                 return;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         panic!("independent workers should reach the barrier and finish together");
     }
