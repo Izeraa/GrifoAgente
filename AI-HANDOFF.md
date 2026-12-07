@@ -107,6 +107,14 @@ Se a branch principal avançou, atualize este documento e os mapas relacionados 
 - Navegação por colunas e envio de arquivo selecionado à IA.
 - Não move nem reorganiza arquivos físicos e não substitui a Árvore.
 
+### Task Intelligence inicial
+- `src/task_intelligence.rs` persiste tarefas de trabalho do usuário na tabela `work_tasks` do banco principal `grifo.sqlite3`; isso é separado da fila interna do scheduler em `tasks.sqlite3`.
+- Campos iniciais: objetivo, modo guided/free, escopo, não-objetivos, critérios de aceitação, verificações e estado inicial.
+- APIs: `POST/GET /api/work-tasks`, `GET /api/work-tasks/{id}` e `GET /api/work-tasks/{id}/packet`.
+- Comandos `/tarefa <objetivo>` e `/tarefas` nos dois chats. `/tarefa` salva e entrega o Task Packet ao modelo na mesma chamada.
+- O pacote é básico e ainda não consulta automaticamente a Árvore, índice de símbolos, Git ou decisões; edição da tarefa, status completo, associação ao Sentinela e handoff versionado continuam pendentes.
+- Especificação: `docs/TASK-INTELLIGENCE.md`.
+
 ### Tarefas em segundo plano
 - Scheduler com filas limitadas por classe: I/O, CPU e rede.
 - Persistência de payload, estado, resultado/erro e evidências.
