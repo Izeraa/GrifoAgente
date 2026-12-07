@@ -84,6 +84,20 @@ const YOAGENT_COMMANDS = [
         },
     },
     {
+        name: "/handoffs",
+        group: "Tarefas do Grifo",
+        arg: "<id>",
+        needsArg: true,
+        desc: "Lista as versões de continuidade salvas para uma tarefa",
+        run: async (arg) => {
+            const id = Number(arg.trim());
+            if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Use: /handoffs <id>");
+            const data = await window.shared.api("/api/work-tasks/" + id + "/handoffs");
+            if (!data.handoffs.length) return "A tarefa #" + id + " ainda não possui handoffs salvos.";
+            return data.handoffs.map(item => "Handoff v" + item.version + " · " + item.created_at).join("\n");
+        },
+    },
+    {
         name: "/status-tarefa",
         group: "Tarefas do Grifo",
         arg: "<id> | <estado> | [observação]",
