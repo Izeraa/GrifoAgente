@@ -70,6 +70,19 @@ A árvore e o grafo continuam sendo duas visualizações da mesma rede de conhec
 
 Não construir uma estrutura grande de agentes antes de estabilizar o núcleo, o workspace e a memória. Especialização deve significar competência real, não apenas nomes ou prompts diferentes.
 
+## Prioridade 9 — Task Intelligence e liberdade da IA externa
+
+- [x] Adicionar modo de chat **Liberdade da IA**, mantendo as permissões de ferramentas sob controle do Grifo.
+- [x] Separar modo orientado pelo Grifo e modo livre no contrato do runner.
+- [x] Ampliar os limites de contexto, saída, rodadas de ferramentas e resultados no modo livre, respeitando limites reais do provedor/runtime.
+- [ ] Persistir TaskSpec com objetivo, escopo, não-objetivos, permissões, critérios e modelo escolhido.
+- [ ] Implementar Context Builder que recupere somente conhecimento relevante com proveniência e hashes.
+- [ ] Exibir prévia do Task Packet antes do despacho.
+- [ ] Associar tarefas, sessões de IA, eventos do Sentinela, artefatos e handoffs versionados.
+- [ ] Permitir retomada por outro modelo com revalidação do estado atual.
+
+A especificação está em [docs/TASK-INTELLIGENCE.md](docs/TASK-INTELLIGENCE.md). O modo livre não dá acesso fora das ferramentas autorizadas e não convoca provedores pagos alternativos automaticamente.
+
 ## Critérios permanentes de evolução
 
 - Eficácia antes de complexidade.
