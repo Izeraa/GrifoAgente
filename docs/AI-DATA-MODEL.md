@@ -20,7 +20,11 @@ GrifoAgente/
 
 O diretório recebe modo Unix 0700; configuração e segredos recebem 0600. Permissões não equivalem a criptografia.
 
-## Memória histórica externa (fora dos bancos SQLite)\n\nA memória de conversas implementada em `src/history_memory.rs` é armazenada em arquivos JSON fora do workspace, sob `XDG_DOCUMENTS_DIR` ou `~/Documentos/GrifoAgente/<projeto>/Historico/Conversas/`. A auditoria de contexto enviado fica em `Contextos/Contextos_Enviados/`. Esses arquivos não são tabelas do `grifo.sqlite3`; não os confundir com `chat_history` nem com conhecimento confirmado. Consulte `docs/MEMORIA-HISTORICA-E-CONTEXTO.md` para limites e classificação.\n\n## 2. Banco principal — `grifo.sqlite3`
+## Memória histórica externa (fora dos bancos SQLite)
+
+A memória de conversas implementada em `src/history_memory.rs` é armazenada em arquivos JSON fora do workspace, sob `XDG_DOCUMENTS_DIR` ou `~/Documentos/GrifoAgente/<projeto>/Historico/Conversas/`. A auditoria de contexto enviado fica em `Contextos/Contextos_Enviados/`. Esses arquivos não são tabelas do `grifo.sqlite3`; não os confundir com `chat_history` nem com conhecimento confirmado. Consulte `docs/MEMORIA-HISTORICA-E-CONTEXTO.md` para limites e classificação.
+
+## 2. Banco principal — `grifo.sqlite3`
 
 Conexão e schema central em `src/database.rs`; outros módulos também acrescentam tabelas ao mesmo arquivo.
 
