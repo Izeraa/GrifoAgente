@@ -258,6 +258,8 @@ fn goal_terms(goal: &str) -> Vec<String> {
 /// Recupera apenas mapas já cadastrados e estado Git atual. Não varre nem modifica o projeto.
 fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
     let terms = goal_terms(goal);
+    let indexed_symbols = crate::modules::workspace::projects::search_symbols(workspace, &terms, 24)
+        .unwrap_or_else(|_| json!({"success":false,"symbols":[]}));
     let mut candidates: Vec<(usize, String, String)> = Vec::new();
     let tree_list = crate::tree::list().unwrap_or_else(|_| json!({"trees":[]}));
     if let Some(names) = tree_list["trees"].as_array() {
@@ -298,6 +300,7 @@ fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
         "recent_git_commits":git_log,
         "tree_candidates":sections,
         "tree_catalog_count":tree_list["trees"].as_array().map_or(0, |v| v.len()),
+        "indexed_project_symbols":indexed_symbols["symbols"],
         "notes":[
             "Mapas da Árvore são dados cadastrados e podem estar desatualizados em relação aos arquivos.",
             "A seleção usa correspondência lexical simples; não é busca semântica.",
