@@ -45,24 +45,24 @@ fn db() -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
-async fn connection(id: i64) -> Result<(String, String), String> {
+async fn connection(id: i64) -> Result<(String, String, String), String> {
     let conn = db().map_err(|_| "Não foi possível abrir o catálogo SQLite.".to_string())?;
     let row: Option<(String, String)> = conn.query_row(
-        "SELECT base_url, secret_ref FROM provider_connections WHERE id=?1 AND enabled=1",
-        [id], |r| Ok((r.get(0)?, r.get(1)?))
+        "SELECT provider, base_url, secret_ref FROM provider_connections WHERE id=?1 AND enabled=1",
+        [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))
     ).ok();
-    let (base_url, secret_ref) = row.ok_or_else(|| "Conexão não encontrada ou desabilitada.".to_string())?;
+    let (provider, base_url, secret_ref) = row.ok_or_else(|| "Conexão não encontrada ou desabilitada.".to_string())?;
     let secrets: HashMap<String, String> = match tokio::fs::read_to_string(crate::storage::paths::data_file("grifo-secrets.json")).await {
         Ok(data) => serde_json::from_str(&data).map_err(|_| "Arquivo de credenciais inválido.".to_string())?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => HashMap::new(),
         Err(_) => return Err("Não foi possível ler as credenciais.".into()),
     };
     let key = secrets.get(&secret_ref).cloned().unwrap_or_default();
-    Ok((base_url, key))
+    Ok((provider, base_url, key))
 }
 
 async fn discover(Path(id): Path<i64>) -> Response {
-    let (base_url, key) = match connection(id).await {
+    let (provider, base_url, key) = match connection(id).await {
         Ok(value) => value,
         Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({"success":false,"error":e}))).into_response(),
     };
@@ -71,7 +71,13 @@ async fn discover(Path(id): Path<i64>) -> Response {
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"success":false,"error":"Não foi possível criar cliente HTTP."}))).into_response(),
     };
     let mut request = client.get(format!("{}/models", base_url.trim_end_matches('/')));
-    if !key.is_empty() { request = request.bearer_auth(key); }
+    if !key.is_empty() {
+        if provider == "anthropic" {
+            request = request.header("x-api-key", key).header("anthropic-version", "2023-06-01");
+        } else {
+            request = request.bearer_auth(key);
+        }
+    }
     let response = match request.send().await {
         Ok(r) => r,
         Err(e) => return (StatusCode::BAD_GATEWAY, Json(json!({"success":false,"error":format!("Falha de conexão: {e}")}))).into_response(),
