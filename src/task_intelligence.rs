@@ -37,7 +37,17 @@ pub fn initialize() -> rusqlite::Result<()> {
             FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS idx_work_task_status_history_task ON work_task_status_history(task_id,id);
-        UPDATE work_tasks SET status='prepared' WHERE status='queued';"
+        UPDATE work_tasks SET status='prepared' WHERE status='queued';
+        CREATE TABLE IF NOT EXISTS work_task_handoffs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id INTEGER NOT NULL,
+            version INTEGER NOT NULL,
+            snapshot_json TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT(datetime('now')),
+            UNIQUE(task_id,version),
+            FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_work_task_handoffs_task ON work_task_handoffs(task_id,version);"
     )?; 
     Ok(())
 }
@@ -233,11 +243,74 @@ fn render_packet(task: &WorkTask) -> String {
     )
 }
 
-pub fn packet(id: i64) -> Result<Value, String> {
+pub fn context_packet(id: i64) -> Result<Value, String> {
     let task = get(id).map_err(|e| e.to_string())?
         .ok_or_else(|| "Tarefa não encontrada.".to_string())?;
-    let content = render_packet(&task);
-    Ok(json!({"success":true,"task":task,"packet":content}))
+    let history = status_history(id).map_err(|e| e.to_string())?;
+    let continuity = crate::sentinel::task_continuity(id).map_err(|e| e.to_string())?;
+    let mut content = render_packet(&task);
+    let artifacts = continuity["artifacts"].as_array().cloned().unwrap_or_default();
+    let missions = continuity["missions"].as_array().cloned().unwrap_or_default();
+    if !artifacts.is_empty() || !missions.is_empty() {
+        content.push_str("\n## Continuidade observada pelo Sentinela\n");
+        content.push_str("Use os registros abaixo como histórico, não como garantia de que os arquivos continuam iguais. Confira os hashes atuais antes de editar.\n");
+        for artifact in artifacts.iter().take(40) {
+            content.push_str(&format!(
+                "- {} · {} · antes: {} · depois: {} · validação: {}\n",
+                artifact["path"].as_str().unwrap_or("?"),
+                artifact["operation"].as_str().unwrap_or("operação"),
+                artifact["before_sha256"].as_str().unwrap_or("ausente"),
+                artifact["after_sha256"].as_str().unwrap_or("ausente"),
+                artifact["validation_status"].as_str().unwrap_or("não verificado")
+            ));
+        }
+        for mission in missions.iter().take(10) {
+            content.push_str(&format!(
+                "- Missão #{}: {} · {} · eventos: {}\n",
+                mission["id"], mission["status"], mission["started_at"], mission["event_count"]
+            ));
+        }
+    }
+    Ok(json!({"success":true,"task":task,"packet":content,"history":history,"continuity":continuity}))
+}
+
+pub fn packet(id: i64) -> Result<Value, String> {
+    context_packet(id)
+}
+
+pub fn create_handoff(id: i64) -> Result<Value, String> {
+    let context = context_packet(id)?;
+    let snapshot = serde_json::to_string(&context).map_err(|e| e.to_string())?;
+    let conn = db().map_err(|e| e.to_string())?;
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let version: i64 = tx.query_row(
+        "SELECT COALESCE(MAX(version),0)+1 FROM work_task_handoffs WHERE task_id=?1",
+        [id], |row| row.get(0)
+    ).map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO work_task_handoffs(task_id,version,snapshot_json) VALUES(?1,?2,?3)",
+        params![id,version,snapshot]
+    ).map_err(|e| e.to_string())?;
+    let handoff_id = tx.last_insert_rowid();
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(json!({"success":true,"handoff_id":handoff_id,"task_id":id,"version":version,"snapshot":context}))
+}
+
+pub fn list_handoffs(id: i64) -> rusqlite::Result<Vec<Value>> {
+    let conn = db()?;
+    let mut stmt = conn.prepare(
+        "SELECT id,version,snapshot_json,created_at FROM work_task_handoffs WHERE task_id=?1 ORDER BY version DESC LIMIT 50"
+    )?;
+    let rows = stmt.query_map([id], |row| {
+        let raw: String = row.get(2)?;
+        Ok(json!({
+            "id": row.get::<_,i64>(0)?,
+            "version": row.get::<_,i64>(1)?,
+            "snapshot": serde_json::from_str::<Value>(&raw).unwrap_or(Value::Null),
+            "created_at": row.get::<_,String>(3)?
+        }))
+    })?;
+    rows.collect()
 }
 
 #[cfg(test)]
