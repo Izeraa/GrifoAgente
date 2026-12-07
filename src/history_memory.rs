@@ -168,7 +168,7 @@ pub fn archive_conversation(workspace: &str, archive: ConversationArchive) -> Re
     let sent = root.join("Contextos").join("Contextos_Enviados");
     let expanded = root.join("Contextos").join("Contextos_Recuperados");
     let indices = root.join("Indices");
-    for dir in [&conversations,&snapshots,&decisions,&completed,&confirmed,&hypotheses,&current,&pending,&sent,&expanded,&indices] {
+    for dir in [&root, &root.join("Historico"), &root.join("Memoria"), &root.join("Contextos"), &conversations,&snapshots,&decisions,&completed,&confirmed,&hypotheses,&current,&pending,&sent,&expanded,&indices] {
         protect_dir(dir)?;
     }
     let payload = json!({
