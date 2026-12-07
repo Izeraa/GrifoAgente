@@ -93,8 +93,14 @@ async fn update_work_task_status(
     }
 }
 
-async fn get_work_task_context(Path(id): Path<i64>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::task_intelligence::context_packet(id)).await {
+async fn get_work_task_context(
+    State(state): State<SharedConfig>,
+    Path(id): Path<i64>,
+) -> Response {
+    let workspace = state.read().await.as_ref().map(|config| config.agent_folder.clone());
+    match tokio::task::spawn_blocking(move || {
+        crate::task_intelligence::context_packet_with_workspace(id, workspace.as_deref())
+    }).await {
         Ok(Ok(context)) => (StatusCode::OK, Json(context)).into_response(),
         Ok(Err(error)) if error == "Tarefa não encontrada." => error_response(StatusCode::NOT_FOUND, &error).into_response(),
         Ok(Err(error)) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error).into_response(),
@@ -102,8 +108,14 @@ async fn get_work_task_context(Path(id): Path<i64>) -> Response {
     }
 }
 
-async fn create_work_task_handoff(Path(id): Path<i64>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::task_intelligence::create_handoff(id)).await {
+async fn create_work_task_handoff(
+    State(state): State<SharedConfig>,
+    Path(id): Path<i64>,
+) -> Response {
+    let workspace = state.read().await.as_ref().map(|config| config.agent_folder.clone());
+    match tokio::task::spawn_blocking(move || {
+        crate::task_intelligence::create_handoff_with_workspace(id, workspace.as_deref())
+    }).await {
         Ok(Ok(handoff)) => (StatusCode::CREATED, Json(handoff)).into_response(),
         Ok(Err(error)) if error == "Tarefa não encontrada." => error_response(StatusCode::NOT_FOUND, &error).into_response(),
         Ok(Err(error)) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error).into_response(),
