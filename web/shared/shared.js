@@ -146,7 +146,7 @@ async function api(path, options) {
     let data = {};
     try { data = await response.json(); } catch (_) { /* sem JSON */ }
     if (!response.ok || data.success === false) {
-        throw new Error(data.message || `Erro HTTP ${response.status}`);
+        throw new Error(data.message || data.error || `Erro HTTP ${response.status}`);
     }
     return data;
 }
