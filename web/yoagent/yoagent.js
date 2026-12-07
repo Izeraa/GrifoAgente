@@ -57,6 +57,28 @@ const YOAGENT_COMMANDS = [
             ).join("\n\n");
         },
     },
+    {
+        name: "/status-tarefa",
+        group: "Tarefas do Grifo",
+        arg: "<id> | <estado> | [observação]",
+        needsArg: true,
+        desc: "Atualiza o estado de uma tarefa e registra a transição no histórico",
+        run: async (arg) => {
+            const [rawId, rawStatus, ...noteParts] = arg.split("|");
+            const id = Number(rawId.trim());
+            const status = (rawStatus || "").trim();
+            const note = noteParts.join("|").trim();
+            if (!Number.isSafeInteger(id) || id <= 0 || !status) {
+                throw new Error("Use: /status-tarefa <id> | <estado> | [observação]");
+            }
+            const data = await window.shared.api("/api/work-tasks/" + id + "/status", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status, note }),
+            });
+            return "Tarefa #" + data.task.id + ": " + data.task.status + (note ? "\nObservação registrada: " + note : "");
+        },
+    },
 
     {
         name: "/editar",
