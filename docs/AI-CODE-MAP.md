@@ -28,7 +28,7 @@ Este mapa descreve os caminhos observados no snapshot de referência do [AI-HAND
 | `server.rs` | Estado compartilhado, handlers e montagem das rotas HTTP; serve arquivos de `web/`. | Não concentrar regras de domínio ou SQL novo aqui sem necessidade. Revisar autenticação e limites em cada rota. |
 | `runner.rs` | Integração Yoagent, chat SSE, construção de ferramentas, execução e limites de contexto/rodadas/saída. | Ferramentas com escrita têm efeito colateral; fallback/retry precisa considerar idempotência. Não oferecer shell livre. |
 | `llm.rs` | Chamada HTTP simples a endpoint compatível com OpenAI, sem o ciclo completo de ferramentas do runner. | Não confundir com o chat Yoagent; é caminho separado usado pela análise da Árvore. |
-| `database.rs` | Histórico de chat, conexões de provedores, modelos e histórico Git no banco principal. | Alterações de schema devem ser compatíveis e testadas com bancos já existentes. |
+| `database.rs` | Histórico de chat, conexões de provedores, modelos e histórico Git no banco principal. | Alterações de schema devem ser compatíveis e testadas com bancos já existentes. |\n| `history_memory.rs` | Arquivo externo de sessões históricas por projeto, seleção lexical limitada e auditoria de contexto enviado. | Histórico é evidência não verificada; preservar isolamento fora do workspace e permissões privadas. |
 | `tree.rs` | Persistência, importação/exportação, varredura, manifesto, prompt e operações da Árvore. | Um SQLite por subprojeto; preservar IDs e relações em migrações. |
 | `git.rs` | Inspeção Git e sincronização/pesquisa de metadados. | Integração intencionalmente somente leitura; raiz Git deve ser a pasta autorizada. |
 | `symbols.rs` | Índice lexical Rust de declarações e referências de chamadas; impacto e símbolos do diff. | Não é parser semântico; homônimos e chamadas dinâmicas podem ser ambíguos. |
@@ -54,7 +54,7 @@ Este mapa descreve os caminhos observados no snapshot de referência do [AI-HAND
 |---|---|
 | `web/index.html` | Portal/entrada da aplicação |
 | `web/shared/shared.js` | Código compartilhado: chat, configuração e fonte do modelo |
-| `web/grifo/grifo.html` | Tela do Modo Grifo |
+| `web/grifo/grifo.html` | Tela do Modo Grifo; usa os assets do mascote Grifo cientista |
 | `web/grifo/grifo.js` | Lógica do Modo Grifo |
 | `web/grifo/grifo.css` | Estilos do Modo Grifo |
 | `web/grifo/arvore.html` | Editor visual da Árvore |
@@ -99,7 +99,7 @@ As versões exatas ficam no `Cargo.toml` e no `Cargo.lock`.
 
 | Documento | Para que serve |
 |---|---|
-| `AI-HANDOFF.md` | Continuidade geral por IA |
+| `AI-HANDOFF.md` | Continuidade geral por IA |\n| `docs/MEMORIA-HISTORICA-E-CONTEXTO.md` | Memória externa, seleção lexical e auditoria de contexto |\n| `docs/IDENTIDADE-VISUAL-GRIFO.md` | Especificação do mascote oficial |\n| `docs/REVISAO-POR-OUTRA-IA.md` | Protocolo de revisão colaborativa por outra IA |
 | `docs/AI-CODE-MAP.md` | Mapa de arquivos e responsabilidades |
 | `docs/AI-DATA-MODEL.md` | Bancos, tabelas e relações |
 | `docs/AI-API-REFERENCE.md` | Inventário de rotas HTTP |
