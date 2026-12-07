@@ -77,7 +77,7 @@ Resumo em [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md). O PC alvo é modesto (
 **Para continuidade por outras IAs:** comece por [AI-HANDOFF.md](AI-HANDOFF.md), que aponta para o [mapa do código](docs/AI-CODE-MAP.md), o [modelo de dados SQLite](docs/AI-DATA-MODEL.md) e a [referência da API](docs/AI-API-REFERENCE.md).
 
 - [Filosofia do Grifo](docs/FILOSOFIA.md)
-- [Orquestração, memória e democratização](docs/ORQUESTRACAO-MEMORIA-E-DEMOCRATIZACAO.md) — decisões acordadas, contratos propostos e etapas ainda planejadas.
+- [Orquestrador leve — IA principal e alternativas](docs/ORQUESTRADOR-LEVE.md) — uma IA basta; alternativas não iniciam nem consomem recursos só por estarem cadastradas.\n- [Orquestração, memória e democratização](docs/ORQUESTRACAO-MEMORIA-E-DEMOCRATIZACAO.md) — decisões acordadas, contratos propostos e etapas ainda planejadas.
 - [Plano de evolução](docs/PLANO-EVOLUCAO.md) · [Roadmap](ROADMAP.md) · [Status de implementação](IMPLEMENTATION_STATUS.md)
 - [Arquitetura modular](docs/ARQUITETURA-MODULAR.md) · [Executor de tarefas](docs/EXECUTOR-TAREFAS.md) · [Dados locais](docs/DADOS-LOCAIS.md)
 - [SQLite](docs/SQLITE-ARCHITECTURE.md) · [Provedores](docs/PROVIDERS.md) · [Roteamento](docs/ROTEAMENTO-PROVEDORES.md) · [Limites](docs/GRIFO-LIMITES.md)
