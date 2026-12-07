@@ -18,3 +18,6 @@
 
 # Cópias de segurança criadas pelo /aplicar
 *.bak
+
+# Modelos GGUF podem ocupar vários GB; nunca versionar pesos locais
+/guf/*.gguf
