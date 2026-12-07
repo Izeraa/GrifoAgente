@@ -77,7 +77,11 @@ pub struct ChatRequest {
     /// Liga também write_file e edit_file.
     #[serde(default)]
     pub write: bool,
+    /// guided: orientação e contexto enxutos do Grifo; free: autonomia de abordagem da IA.
+    #[serde(default = "default_chat_mode")]
+    pub mode: String,
 }
+fn default_chat_mode() -> String { "guided".to_string() }
 
 fn json_error(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({ "success": false, "message": message }))).into_response()
@@ -485,18 +489,20 @@ fn describe_params(schema: &Value) -> String {
         .unwrap_or_default()
 }
 
-fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>]) -> String {
-    let mut prompt = format!(
-        "Você é o Grifo Agente, um assistente prestativo. Responda sempre em português do Brasil, \
-         de forma clara e direta. A pasta de trabalho autorizada é: {folder}"
-    );
+fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>], free_mode: bool) -> String {
+    let mut prompt = if free_mode {
+        format!(
+            "Você é uma IA externa trabalhando por meio do Grifo Agente.              O Grifo fornece ferramentas e controla o acesso ao computador; você é livre para              raciocinar, explorar, propor estratégias e decidir a sequência de trabalho que              considerar melhor para atender ao usuário. Não siga um roteiro de análise imposto              pelo Grifo quando outro caminho for mais adequado. Não faça revisões gerais nem              refatorações fora do pedido só por iniciativa própria. A pasta autorizada é: {folder}.              Responda em português do Brasil, salvo pedido diferente."
+        )
+    } else {
+        format!(
+            "Você é o Grifo Agente, um assistente prestativo. Responda sempre em português do Brasil,              de forma clara e direta. A pasta de trabalho autorizada é: {folder}"
+        )
+    };
 
     if !tools.is_empty() {
         prompt.push_str(
-            "\n\nVocê pode usar ferramentas. Para usar uma, responda SOMENTE com um objeto JSON \
-             neste formato, sem nenhum outro texto:\n\
-             {\"name\": \"nome_da_ferramenta\", \"arguments\": {\"parametro\": \"valor\"}}\n\
-             Ferramentas disponíveis:\n",
+            "\n\nVocê pode usar as ferramentas do Grifo. Para usar uma, responda SOMENTE com um objeto JSON              neste formato, sem nenhum outro texto:\n             {\\"name\\": \\"nome_da_ferramenta\\", \\"arguments\\": {\\\"parametro\\\": \\"valor\\\"}}\n             Ferramentas disponíveis:\n",
         );
         for tool in tools {
             prompt.push_str(&format!(
@@ -506,14 +512,15 @@ fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>]) -> String {
                 tool.description()
             ));
         }
-        prompt.push_str(&format!(
-            "Use SEMPRE caminhos absolutos que comecem com {folder}. Você só enxerga essa pasta. \
-             Para consultar versionamento, use git_inspect (status, diff, diff_full, diff_staged, log, branches). Para indexar o histórico e ligar commits a arquivos no SQLite, use git_sync_history; para recuperar alterações antigas por assunto, autor ou arquivo, use git_history_search; para cruzar arquivos alterados com nós, funções e relações da Árvore, use git_tree_impact; para indexar declarações e chamadas Rust, use symbol_index; para localizar arquivos e funções que chamam símbolos de um arquivo, use symbol_impact; para identificar funções e declarações atingidas pelas linhas modificadas no último commit, use git_changed_symbols. Primeiro execute symbol_index no estado atual do HEAD. Reindexe depois de mudanças. Sincronize o histórico Git antes da análise se ele estiver vazio ou desatualizado. Essas operações não alteram o repositório. A pasta autorizada precisa ser exatamente a raiz Git. Nunca tente comandos Git por outros meios. \
-             Para obter o hash correto, use read_range: ele retorna o SHA-256 do arquivo inteiro mesmo quando entrega só um trecho. Para alterações, prefira patch_file e copie esse hash; nunca calcule ou invente o hash. Se houver conflito, leia novamente. \
-             Nunca invente hashes nem declare uma alteração concluída sem o resultado da ferramenta. \
-             Depois de receber o resultado de uma ferramenta, responda ao usuário normalmente, \
-             em português e sem JSON."
-        ));
+        if free_mode {
+            prompt.push_str(&format!(
+                "\nEscolha livremente quais ferramentas usar e em que ordem. Você pode fazer                  perguntas, investigar, implementar e validar dentro do pedido do usuário.                  Não precisa pedir autorização para cada leitura ou edição já permitida pelas                  configurações do Grifo. Ainda assim, nunca ultrapasse a pasta autorizada, nunca                  tente obter segredos, não invente resultados e não declare uma alteração concluída                  sem confirmação da ferramenta. O Grifo não oferece shell arbitrário. Use caminhos                  absolutos dentro de {folder}.\n"
+            ));
+        } else {
+            prompt.push_str(&format!(
+                "Use SEMPRE caminhos absolutos que comecem com {folder}. Você só enxerga essa pasta.                  Para consultar versionamento, use git_inspect (status, diff, diff_full, diff_staged, log, branches). Para indexar o histórico e ligar commits a arquivos no SQLite, use git_sync_history; para recuperar alterações antigas por assunto, autor ou arquivo, use git_history_search; para cruzar arquivos alterados com nós, funções e relações da Árvore, use git_tree_impact; para indexar declarações e chamadas Rust, use symbol_index; para localizar arquivos e funções que chamam símbolos de um arquivo, use symbol_impact; para identificar funções e declarações atingidas pelas linhas modificadas no último commit, use git_changed_symbols. Primeiro execute symbol_index no estado atual do HEAD. Reindexe depois de mudanças. Sincronize o histórico Git antes da análise se ele estiver vazio ou desatualizado. Essas operações não alteram o repositório. A pasta autorizada precisa ser exatamente a raiz Git. Nunca tente comandos Git por outros meios.                  Para obter o hash correto, use read_range: ele retorna o SHA-256 do arquivo inteiro mesmo quando entrega só um trecho. Para alterações, prefira patch_file e copie esse hash; nunca calcule ou invente o hash. Se houver conflito, leia novamente.                  Nunca invente hashes nem declare uma alteração concluída sem o resultado da ferramenta.                  Depois de receber o resultado de uma ferramenta, responda ao usuário normalmente,                  em português e sem JSON."
+            ));
+        }
     }
     prompt
 }
@@ -591,6 +598,7 @@ pub async fn chat(
     let config = selected_config.as_ref().unwrap_or(&config);
 
     // Separa a última mensagem (o prompt) do histórico anterior
+    let free_mode = input.mode.trim().eq_ignore_ascii_case("free");
     let mut messages = input.messages;
     let last = match messages.pop() {
         Some(last) if last.role == "user" && !last.content.trim().is_empty() => last,
@@ -622,8 +630,8 @@ pub async fn chat(
 
     // Llamafile fala o protocolo OpenAI; o endereço já termina em /v1
     let mut model = ModelConfig::local(config.base_url.clone(), config.model_id());
-    model.context_window = CONTEXT_TOKENS;
-    model.max_tokens = MAX_OUTPUT_TOKENS;
+    model.context_window = if free_mode { 32768 } else { CONTEXT_TOKENS };
+    model.max_tokens = if free_mode { 8192 } else { MAX_OUTPUT_TOKENS };
 
     let use_tools = input.tools || input.write;
     let write = input.write;
@@ -646,18 +654,19 @@ pub async fn chat(
             Vec::new()
         };
         let known: Vec<String> = tools.iter().map(|t| t.name().to_string()).collect();
+        let max_tool_rounds = if free_mode { 24 } else { MAX_TOOL_ROUNDS };
 
         let mut agent = Agent::from_config(model)
             // Llamafile/Ollama ignoram a chave, mas o Yoagent não gosta de chave vazia
             .with_api_key(api_key)
-            .with_system_prompt(system_prompt(&folder, &tools))
+            .with_system_prompt(system_prompt(&folder, &tools, free_mode))
             .with_messages(history);
 
         let mut next_prompt = last.content;
         let mut got_text = false;
         let mut last_error: Option<String> = None;
 
-        for round in 0..=MAX_TOOL_ROUNDS {
+        for round in 0..=max_tool_rounds {
             let mut events = agent.prompt(next_prompt.clone()).await;
 
             let mut turn = String::new();
@@ -772,7 +781,7 @@ pub async fn chat(
             let wants_tool = call.is_some();
 
             if let Some((name, args)) = call {
-                if round < MAX_TOOL_ROUNDS {
+                if round < max_tool_rounds {
                     let detail = tool_detail(&args);
                     if !send(json!({ "type": "tool", "name": name, "detail": detail })) {
                         return;
