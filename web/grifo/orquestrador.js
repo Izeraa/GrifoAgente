@@ -149,6 +149,10 @@
         const firstLabel = dialog.querySelector('label[for="provider"]');
         if (firstLabel) dialog.querySelector(".settings-inner").insertBefore(panel, firstLabel);
         $("orchestration_primary")?.addEventListener("change", saveSelection);
+        $("open_orchestration")?.addEventListener("click", () => {
+            window.shared.openSettings();
+            $("orchestration_panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
         load();
     }
 
