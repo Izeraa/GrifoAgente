@@ -116,7 +116,7 @@ APIs atuais: `POST /api/work-tasks`, `GET /api/work-tasks`, `GET /api/work-tasks
 
 ## Context Builder — recuperação inicial do projeto
 
-A rota `GET /api/work-tasks/{id}/context` e a criação de handoffs agora recebem a pasta de trabalho configurada e acrescentam um bloco de contexto recuperado em modo somente leitura:
+As rotas `GET /api/work-tasks/{id}/packet` e `GET /api/work-tasks/{id}/context`, além da criação de handoffs, recebem a pasta de trabalho configurada e acrescentam um bloco de contexto recuperado em modo somente leitura:
 
 - estado Git atual (`status --short --branch`) e commits recentes (`log`), quando a pasta é um repositório Git válido;
 - catálogo de mapas já existentes da Árvore, com seleção lexical dos até três mapas que mais coincidem com termos do objetivo;
