@@ -548,34 +548,16 @@ fn parse_tool_call(text: &str, known: &[String]) -> Option<(String, Value)> {
 }
 
 /// Executa uma ferramenta do Yoagent. Devolve (texto, deu_erro).
-async fn run_tool(tools: &[Box<dyn AgentTool>], name: &str, args: Value) -> (String, bool) {
-    let Some(tool) = tools.iter().find(|t| t.name() == name) else {
-        return ("Ferramenta desconhecida.".to_string(), true);
-    };
-
-    match tool.execute(args, ToolContext::new("call", name)).await {
-        Ok(result) => {
-            let text = result
-                .content
-                .iter()
-                .filter_map(|part| match part {
-                    Content::Text { text } => Some(text.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-
-            let clipped: String = text.chars().take(MAX_TOOL_CHARS).collect();
-            if clipped.len() < text.len() {
-                (format!("{clipped}\n[resultado cortado]"), false)
-            } else {
-                (clipped, false)
-            }
-        }
-        Err(error) => (format!("Erro: {error}"), true),
-    }
+async fn run_tool(tools:&[Box<dyn AgentTool>],name:&str,args:Value,mission_id:Option<i64>)->(String,bool){
+ let Some(tool)=tools.iter().find(|t|t.name()==name)else{return("Ferramenta desconhecida.".into(),true)};
+ let observed=args.clone();
+ let(output,failed)=match tool.execute(args,ToolContext::new("call",name)).await{
+  Ok(result)=>{let text=result.content.iter().filter_map(|p|match p{Content::Text{text}=>Some(text.as_str()),_=>None}).collect::<Vec<_>>().join("\n");let clipped:String=text.chars().take(MAX_TOOL_CHARS).collect();if clipped.len()<text.len(){(format!("{}\n[resultado cortado]",clipped),false)}else{(clipped,false)}},
+  Err(e)=>(format!("Erro: {}",e),true)
+ };
+ if let Some(id)=mission_id{let n=name.to_string();let recorded=output.clone();let _=tokio::task::spawn_blocking(move||crate::sentinel::record_tool_event(id,&n,observed,&recorded,failed)).await;}
+ (output,failed)
 }
-
 /// Resumo curto do argumento principal de uma ferramenta, para mostrar na tela.
 fn tool_detail(args: &Value) -> String {
     for key in ["path", "pattern", "command", "start"] {
@@ -648,6 +630,8 @@ pub async fn chat(
     let folder = config.agent_folder.clone();
     let api_key = config.api_key_or_dummy();
 
+    let mission_goal=last.content.clone();
+    let mission_id=if use_tools{match tokio::task::spawn_blocking(move||crate::sentinel::start_mission(&mission_goal)).await{Ok(Ok(id))=>Some(id),Ok(Err(e))=>{eprintln!("Sentinela: {}",e);None},Err(e)=>{eprintln!("Sentinela: {}",e);None}}}else{None};
     let (tx, rx) = mpsc::unbounded_channel::<String>();
 
     tokio::spawn(async move {
@@ -793,7 +777,7 @@ pub async fn chat(
                         return;
                     }
 
-                    let (output, failed) = run_tool(&tools, &name, args).await;
+                    let (output, failed) = run_tool(&tools, &name, args, mission_id).await;
 
                     if !send(json!({ "type": "tool_end", "name": name, "error": failed })) {
                         return;
@@ -830,6 +814,7 @@ pub async fn chat(
             let message = last_error.unwrap_or_else(|| "O modelo não devolveu texto.".into());
             let _ = send(json!({ "type": "error", "message": message }));
         }
+        if let Some(id)=mission_id{let status=if last_error.is_some(){"failed"}else{"completed"};let _=tokio::task::spawn_blocking(move||crate::sentinel::finish_mission(id,status)).await;}
         let _ = send(json!({ "type": "done" }));
     });
 
