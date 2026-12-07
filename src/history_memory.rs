@@ -94,7 +94,7 @@ pub fn archive_conversation(workspace: &str, archive: ConversationArchive) -> Re
         "session_id": archive.session_id,
         "project": Path::new(workspace).file_name().and_then(|v| v.to_str()).unwrap_or("projeto"),
         "classification": "historical_unverified",
-        "updated_at": chrono::Utc::now().to_rfc3339(),
+        "updated_at": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|v| v.as_secs()).unwrap_or(0).to_string(),
         "messages": messages,
         "notice": "Registro histórico. Não trate declarações como fatos confirmados sem evidências independentes."
     });
