@@ -93,6 +93,31 @@ async fn update_work_task_status(
     }
 }
 
+async fn get_work_task_context(Path(id): Path<i64>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::task_intelligence::context_packet(id)).await {
+        Ok(Ok(context)) => (StatusCode::OK, Json(context)).into_response(),
+        Ok(Err(error)) if error == "Tarefa não encontrada." => error_response(StatusCode::NOT_FOUND, &error).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error).into_response(),
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response(),
+    }
+}
+
+async fn create_work_task_handoff(Path(id): Path<i64>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::task_intelligence::create_handoff(id)).await {
+        Ok(Ok(handoff)) => (StatusCode::CREATED, Json(handoff)).into_response(),
+        Ok(Err(error)) if error == "Tarefa não encontrada." => error_response(StatusCode::NOT_FOUND, &error).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error).into_response(),
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response(),
+    }
+}
+
+async fn list_work_task_handoffs(Path(id): Path<i64>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::task_intelligence::list_handoffs(id)).await {
+        Ok(Ok(handoffs)) => (StatusCode::OK, Json(json!({"success":true,"handoffs":handoffs}))).into_response(),
+        _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível consultar os handoffs.").into_response(),
+    }
+}
+
 async fn get_work_task_status_history(Path(id): Path<i64>) -> Response {
     match tokio::task::spawn_blocking(move || crate::task_intelligence::status_history(id)).await {
         Ok(Ok(history)) => (StatusCode::OK, Json(json!({"success":true,"history":history}))).into_response(),
@@ -427,6 +452,8 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
         .route("/api/work-tasks", get(list_work_tasks).post(create_work_task))
         .route("/api/work-tasks/{id}", get(get_work_task))
         .route("/api/work-tasks/{id}/packet", get(get_work_task_packet))
+        .route("/api/work-tasks/{id}/context", get(get_work_task_context))
+        .route("/api/work-tasks/{id}/handoffs", get(list_work_task_handoffs).post(create_work_task_handoff))
         .route("/api/work-tasks/{id}/status", axum::routing::put(update_work_task_status))
         .route("/api/work-tasks/{id}/status-history", get(get_work_task_status_history))
         .layer(Extension(scheduler));
