@@ -1,19 +1,29 @@
 //! Seleção de uma conexão cadastrada para uso real pelo chat.
-//! A política inicial é conservadora: conexões locais são elegíveis; conexões
-//! remotas só entram quando o usuário as marcou explicitamente como gratuitas.
-//! Planos pagos e custos desconhecidos não são usados automaticamente.
+//! A política inicial é conservadora: conexões locais só são elegíveis quando
+//! apontam para loopback; conexões remotas só entram quando o usuário as
+//! marcou explicitamente como gratuitas. Planos pagos e custos desconhecidos
+//! não são usados automaticamente.
 use crate::{config::AgentConfig, database};
 use std::collections::HashMap;
 
+fn loopback_host(url: &reqwest::Url) -> bool {
+    matches!(url.host_str(), Some("localhost") | Some("127.0.0.1") | Some("::1"))
+}
+
 fn local_http(url: &reqwest::Url) -> bool {
-    url.scheme() == "http"
-        && matches!(url.host_str(), Some("localhost") | Some("127.0.0.1") | Some("::1"))
+    url.scheme() == "http" && loopback_host(url)
 }
 
 fn eligible(record: &database::ProviderConnectionRecord) -> bool {
     record.enabled
         && !record.model.trim().is_empty()
-        && (record.kind == "local" || record.access_tier == "free")
+        && if record.kind == "local" {
+            reqwest::Url::parse(&record.base_url)
+                .ok()
+                .is_some_and(|url| loopback_host(&url))
+        } else {
+            record.access_tier == "free"
+        }
 }
 
 fn safe_endpoint(raw: &str) -> bool {
@@ -71,29 +81,36 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
 mod tests {
     use super::*;
 
-    fn record(kind: &str, tier: &str, enabled: bool, model: &str) -> database::ProviderConnectionRecord {
+    fn record(kind: &str, tier: &str, enabled: bool, model: &str, base_url: &str) -> database::ProviderConnectionRecord {
         database::ProviderConnectionRecord {
             id: 1, name: "teste".into(), provider: "ollama".into(), kind: kind.into(),
-            base_url: "http://localhost:11434/v1".into(), model: model.into(),
+            base_url: base_url.into(), model: model.into(),
             access_tier: tier.into(), enabled, priority: 0, secret_ref: String::new(),
         }
     }
 
     #[test]
     fn conexao_local_elegivel_mesmo_com_custo_desconhecido() {
-        assert!(eligible(&record("local", "unknown", true, "qwen2.5:1.5b")));
+        assert!(eligible(&record("local", "unknown", true, "qwen2.5:1.5b", "http://localhost:11434/v1")));
+    }
+
+    #[test]
+    fn conexao_local_nao_pode_apontar_para_servidor_remoto() {
+        assert!(!eligible(&record("local", "free", true, "model", "https://api.example.com/v1")));
+        assert!(!eligible(&record("local", "free", true, "model", "http://192.168.1.20:11434/v1")));
     }
 
     #[test]
     fn remoto_pago_ou_desconhecido_nao_e_automatico() {
-        assert!(!eligible(&record("direct", "paid", true, "model")));
-        assert!(!eligible(&record("direct", "unknown", true, "model")));
+        assert!(!eligible(&record("direct", "paid", true, "model", "https://api.example.com/v1")));
+        assert!(!eligible(&record("direct", "unknown", true, "model", "https://api.example.com/v1")));
+        assert!(eligible(&record("direct", "free", true, "model", "https://api.example.com/v1")));
     }
 
     #[test]
     fn conexao_desabilitada_ou_sem_modelo_e_ignorada() {
-        assert!(!eligible(&record("local", "free", false, "model")));
-        assert!(!eligible(&record("local", "free", true, "")));
+        assert!(!eligible(&record("local", "free", false, "model", "http://localhost:11434/v1")));
+        assert!(!eligible(&record("local", "free", true, "", "http://localhost:11434/v1")));
     }
 
     #[test]
