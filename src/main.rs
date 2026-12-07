@@ -4,6 +4,7 @@ mod database;
 mod git;
 mod knowledge;
 mod llm;
+mod llama_runtime;
 mod modules;
 mod orchestration;
 mod provider_catalog;
