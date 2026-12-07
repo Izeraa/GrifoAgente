@@ -1,5 +1,5 @@
 //! Grifo Sentinela: diário local de missões, eventos e propostas.
-use rusqlite::{params,Connection};
+use rusqlite::{params,Connection,OptionalExtension};
 use serde::{Deserialize,Serialize};
 use serde_json::{json,Value};
 fn db()->rusqlite::Result<Connection>{let c=Connection::open(crate::storage::paths::data_file("grifo.sqlite3"))?;c.busy_timeout(std::time::Duration::from_secs(5))?;Ok(c)}
