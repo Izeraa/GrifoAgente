@@ -76,7 +76,7 @@ Não construir uma estrutura grande de agentes antes de estabilizar o núcleo, o
 - [x] Separar modo orientado pelo Grifo e modo livre no contrato do runner.
 - [x] Ampliar os limites de contexto, saída, rodadas de ferramentas e resultados no modo livre, respeitando limites reais do provedor/runtime.
 - [ ] Preservar recursos nativos de cada provedor (tool calling, raciocínio estendido, cache, multimodalidade e limites reais) em vez de achatar todos os modelos em um protocolo genérico.
-- [x] Persistir TaskSpec inicial com objetivo, modo, escopo, não-objetivos e critérios; API e Task Packet básicos. **Edição, estado operacional, associação ao Sentinela e Context Builder ainda pendentes.**
+- [x] Persistir TaskSpec inicial com objetivo, modo, escopo, não-objetivos e critérios; API e Task Packet básicos.\n- [x] Adicionar ciclo de estados explícito e histórico auditável de transições da tarefa. **Atualização manual via API; ainda não é sincronizado automaticamente com a execução.**\n- [ ] Associar automaticamente execução, sessão do modelo e eventos do Sentinela à tarefa.
 - [ ] Implementar Context Builder que recupere somente conhecimento relevante com proveniência e hashes.
 - [x] Criar Task Packet básico e comandos `/tarefa` e `/tarefas`; o pacote já é entregue ao modelo ao usar `/tarefa`.
 - [ ] Exibir prévia editável do Task Packet antes do despacho.
