@@ -55,6 +55,87 @@ fn protect_dir(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+pub fn search_conversations(workspace: &str, terms: &[String]) -> Value {
+    let root = match project_memory_dir(workspace) {
+        Ok(path) => path.join("Historico").join("Conversas"),
+        Err(error) => return json!({"available":false,"reason":error,"selected":[],"omitted":0}),
+    };
+    let entries = match std::fs::read_dir(&root) {
+        Ok(value) => value,
+        Err(_) => return json!({"available":true,"selected":[],"omitted":0,"note":"Ainda não há conversas arquivadas."}),
+    };
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries.filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.extension().and_then(|v| v.to_str()) != Some("json") { return None; }
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((modified, path))
+        }).collect();
+    files.sort_by(|a,b| b.0.cmp(&a.0));
+    let total = files.len();
+    let mut candidates = Vec::new();
+    for (_, path) in files.into_iter().take(80) {
+        let raw = match std::fs::read_to_string(&path) { Ok(v) => v, Err(_) => continue };
+        let value: Value = match serde_json::from_str(&raw) { Ok(v) => v, Err(_) => continue };
+        let messages = value["messages"].as_array().cloned().unwrap_or_default();
+        let transcript = messages.iter().filter_map(|m| {
+            let role = m["role"].as_str()?;
+            let content = m["content"].as_str()?;
+            Some(format!("{role}: {content}"))
+        }).collect::<Vec<_>>().join("\\n");
+        let haystack = format!("{} {}", value["project"].as_str().unwrap_or(""), transcript).to_lowercase();
+        let score = terms.iter().filter(|term| haystack.contains(term.as_str())).count();
+        if score > 0 {
+            candidates.push((score, value["session_id"].as_str().unwrap_or("sessao").to_string(), transcript));
+        }
+    }
+    candidates.sort_by(|a,b| b.0.cmp(&a.0));
+    let omitted = total.saturating_sub(candidates.len().min(3));
+    let mut remaining = 5000usize;
+    let selected: Vec<Value> = candidates.into_iter().take(3).filter_map(|(score, session, transcript)| {
+        if remaining == 0 { return None; }
+        let excerpt: String = transcript.chars().take(remaining.min(1600)).collect();
+        remaining = remaining.saturating_sub(excerpt.len());
+        Some(json!({"session_id":session,"keyword_matches":score,"excerpt":excerpt}))
+    }).collect();
+    json!({
+        "available":true,
+        "classification":"historical_unverified",
+        "selected":selected,
+        "omitted":omitted,
+        "searched_sessions":total,
+        "selection_method":"lexical_keyword_match",
+        "warning":"Histórico registra o que foi dito, não comprova que as afirmações sejam verdadeiras. Verifique decisões e fatos no projeto atual."
+    })
+}
+
+pub fn record_context_audit(workspace: &str, task_id: i64, goal: &str, context: &Value) -> Result<Value, String> {
+    let root = project_memory_dir(workspace)?.join("Contextos").join("Contextos_Enviados");
+    protect_dir(&root)?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|v| v.as_secs()).unwrap_or(0);
+    let selected = context["selected"].as_array().cloned().unwrap_or_default();
+    let audit = json!({
+        "task_id":task_id,
+        "goal":goal,
+        "created_at_unix":now,
+        "selected_sessions":selected.iter().map(|v|v["session_id"].clone()).collect::<Vec<_>>(),
+        "selected_count":selected.len(),
+        "omitted_sessions":context["omitted"],
+        "searched_sessions":context["searched_sessions"],
+        "selection_method":context["selection_method"],
+        "warning":context["warning"]
+    });
+    let path = root.join(format!("task-{task_id}-{now}.json"));
+    let bytes = serde_json::to_vec_pretty(&audit).map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+    }
+    Ok(json!({"path":path,"audit":audit}))
+}
+
 pub fn initialize() -> Result<(), String> {
     // A raiz é criada por projeto quando o workspace é conhecido.
     Ok(())
