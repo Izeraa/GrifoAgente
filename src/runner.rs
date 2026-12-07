@@ -600,8 +600,12 @@ pub async fn chat(
         }
     };
 
-    // Usa a conexão multi-provedor elegível; se não houver uma, preserva a configuração legada.
-    let selected_config = crate::provider_runtime::select(&config).await.ok().flatten();
+    // A seleção global tem precedência. Erros na IA principal escolhida são
+    // apresentados ao usuário; não trocamos silenciosamente para outro modelo.
+    let selected_config = match crate::provider_runtime::select(&config).await {
+        Ok(value) => value,
+        Err(error) => return json_error(StatusCode::BAD_GATEWAY, &error),
+    };
     let config = selected_config.as_ref().unwrap_or(&config);
 
     // Separa a última mensagem (o prompt) do histórico anterior
