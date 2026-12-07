@@ -576,11 +576,11 @@ fn parse_tool_call(text: &str, known: &[String]) -> Option<(String, Value)> {
 }
 
 /// Executa uma ferramenta do Yoagent. Devolve (texto, deu_erro).
-async fn run_tool(tools:&[Box<dyn AgentTool>],name:&str,args:Value,mission_id:Option<i64>)->(String,bool){
+async fn run_tool(tools:&[Box<dyn AgentTool>],name:&str,args:Value,mission_id:Option<i64>,max_chars:usize)->(String,bool){
  let Some(tool)=tools.iter().find(|t|t.name()==name)else{return("Ferramenta desconhecida.".into(),true)};
  let observed=args.clone();
  let(output,failed)=match tool.execute(args,ToolContext::new("call",name)).await{
-  Ok(result)=>{let text=result.content.iter().filter_map(|p|match p{Content::Text{text}=>Some(text.as_str()),_=>None}).collect::<Vec<_>>().join("\n");let clipped:String=text.chars().take(MAX_TOOL_CHARS).collect();if clipped.len()<text.len(){(format!("{}\n[resultado cortado]",clipped),false)}else{(clipped,false)}},
+  Ok(result)=>{let text=result.content.iter().filter_map(|p|match p{Content::Text{text}=>Some(text.as_str()),_=>None}).collect::<Vec<_>>().join("\n");let clipped:String=text.chars().take(max_chars).collect();if clipped.len()<text.len(){(format!("{}\n[resultado cortado]",clipped),false)}else{(clipped,false)}},
   Err(e)=>(format!("Erro: {}",e),true)
  };
  if let Some(id)=mission_id{let n=name.to_string();let recorded=output.clone();let _=tokio::task::spawn_blocking(move||crate::sentinel::record_tool_event(id,&n,observed,&recorded,failed)).await;}
@@ -676,6 +676,7 @@ pub async fn chat(
         };
         let known: Vec<String> = tools.iter().map(|t| t.name().to_string()).collect();
         let max_tool_rounds = if free_mode { 24 } else { MAX_TOOL_ROUNDS };
+        let max_tool_chars = if free_mode { 20000 } else { MAX_TOOL_CHARS };
 
         let mut agent = Agent::from_config(model)
             // Llamafile/Ollama ignoram a chave, mas o Yoagent não gosta de chave vazia
@@ -808,7 +809,7 @@ pub async fn chat(
                         return;
                     }
 
-                    let (output, failed) = run_tool(&tools, &name, args, mission_id).await;
+                    let (output, failed) = run_tool(&tools, &name, args, mission_id, max_tool_chars).await;
 
                     if !send(json!({ "type": "tool_end", "name": name, "error": failed })) {
                         return;
