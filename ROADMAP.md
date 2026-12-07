@@ -75,9 +75,11 @@ Não construir uma estrutura grande de agentes antes de estabilizar o núcleo, o
 - [x] Adicionar modo de chat **Liberdade da IA**, mantendo as permissões de ferramentas sob controle do Grifo.
 - [x] Separar modo orientado pelo Grifo e modo livre no contrato do runner.
 - [x] Ampliar os limites de contexto, saída, rodadas de ferramentas e resultados no modo livre, respeitando limites reais do provedor/runtime.
-- [ ] Preservar recursos nativos de cada provedor (tool calling, raciocínio estendido, cache, multimodalidade e limites reais) em vez de achatar todos os modelos em um protocolo genérico.\n- [x] Persistir TaskSpec inicial com objetivo, modo, escopo, não-objetivos e critérios; API e Task Packet básicos. **Edição, estado operacional, associação ao Sentinela e Context Builder ainda pendentes.**
+- [ ] Preservar recursos nativos de cada provedor (tool calling, raciocínio estendido, cache, multimodalidade e limites reais) em vez de achatar todos os modelos em um protocolo genérico.
+- [x] Persistir TaskSpec inicial com objetivo, modo, escopo, não-objetivos e critérios; API e Task Packet básicos. **Edição, estado operacional, associação ao Sentinela e Context Builder ainda pendentes.**
 - [ ] Implementar Context Builder que recupere somente conhecimento relevante com proveniência e hashes.
-- [x] Criar Task Packet básico e comandos `/tarefa` e `/tarefas`; o pacote já é entregue ao modelo ao usar `/tarefa`.\n- [ ] Exibir prévia editável do Task Packet antes do despacho.
+- [x] Criar Task Packet básico e comandos `/tarefa` e `/tarefas`; o pacote já é entregue ao modelo ao usar `/tarefa`.
+- [ ] Exibir prévia editável do Task Packet antes do despacho.
 - [ ] Associar tarefas, sessões de IA, eventos do Sentinela, artefatos e handoffs versionados.
 - [ ] Permitir retomada por outro modelo com revalidação do estado atual.
 
@@ -95,7 +97,9 @@ A especificação está em [docs/TASK-INTELLIGENCE.md](docs/TASK-INTELLIGENCE.md
 - Democratizar a capacidade de criar com modelos gratuitos, pagos e locais, respeitando os limites e a escolha do usuário.
 - Preservar a intenção original do projeto e pedir decisão humana diante de divergências relevantes não resolvidas.
 
-## Prioridade 6 — Orquestração multi-provedor\n\nPrimeira camada de seleção global implementada: painel no Modo Grifo, IA principal persistida no SQLite e alternativas opcionais cadastradas sem execução em segundo plano. Ver [docs/ORQUESTRADOR-LEVE.md](docs/ORQUESTRADOR-LEVE.md). O chat principal já respeita a IA principal; a convocação automática de alternativas e a migração dos demais módulos continuam pendentes.
+## Prioridade 6 — Orquestração multi-provedor
+
+Primeira camada de seleção global implementada: painel no Modo Grifo, IA principal persistida no SQLite e alternativas opcionais cadastradas sem execução em segundo plano. Ver [docs/ORQUESTRADOR-LEVE.md](docs/ORQUESTRADOR-LEVE.md). O chat principal já respeita a IA principal; a convocação automática de alternativas e a migração dos demais módulos continuam pendentes.
 
 A arquitetura completa está em docs/PROVIDER-ORCHESTRATION.md.
 
@@ -109,7 +113,8 @@ A arquitetura completa está em docs/PROVIDER-ORCHESTRATION.md.
 - [ ] Integrar catálogo ao runner e às análises de llm.rs, preservando sessão e contexto.
 - [ ] Implementar fallback classificado, sem repetir operações com efeitos colaterais.
 - [ ] Registrar saúde, latência, uso, cotas e custos conhecidos.
-- [x] Criar painel inicial de seleção global: IA principal e lista de alternativas opcionais. **Painel e persistência implementados; testes de integração pendentes.**\n- [ ] Evoluir o painel para edição completa de conexões, modelos e política de seleção.
+- [x] Criar painel inicial de seleção global: IA principal e lista de alternativas opcionais. **Painel e persistência implementados; testes de integração pendentes.**
+- [ ] Evoluir o painel para edição completa de conexões, modelos e política de seleção.
 - [ ] Evoluir o roteador para seleção por tarefa, capacidade, custo, disponibilidade, privacidade e recursos locais. **A seleção explícita da IA principal já está integrada ao chat; alternativas ainda não são convocadas.**
 
 Política atual: conexões locais são priorizadas; conexões remotas só entram no roteamento automático quando explicitamente marcadas como gratuitas. Custos e capacidades desconhecidos não podem ser tratados como gratuitos ou suportados. Serviços pagos podem ser habilitados conforme decisão explícita do usuário. A política atual ainda não é um roteador adaptativo completo.
