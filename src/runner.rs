@@ -600,7 +600,7 @@ fn snapshot_tool_paths(root:&Path,args:&Value)->Vec<Value>{
    (parent.join(name),false)
   };
   let Ok(relative)=path.strip_prefix(&root) else{continue};
-  let relative=relative.to_string_lossy().replace('\\'," /").replace(" /","/");
+  let relative=relative.to_string_lossy().replace('\\', "/");
   let mut hash=Value::Null;
   let mut size=Value::Null;
   if exists {
@@ -741,18 +741,20 @@ pub async fn chat(
     let api_key = config.api_key_or_dummy();
 
     let mission_task_id=extract_work_task_id(&last.content);
-    if let Some(task_id)=mission_task_id {
-        let workspace=folder.clone();
-        if let Ok(Ok(report))=tokio::task::spawn_blocking(move||crate::sentinel::revalidate_task_artifacts(task_id,&workspace)).await {
-            let changed=report["changed_or_missing"].as_u64().unwrap_or(0);
-            last.content.push_str(&format!(
-                "\\n\\n## Pré-verificação de continuidade\\nO Grifo conferiu {} artefato(s) registrados. {} estão diferentes, ausentes ou indisponíveis. Confira os caminhos e hashes antes de editar; não sobrescreva mudanças posteriores sem entender a divergência.\\n{}",
-                report["checked"], changed, report["artifacts"]
-            ));
+    let sentinel_enabled=tokio::task::spawn_blocking(crate::sentinel::is_enabled).await.unwrap_or(false);
+    if use_tools && sentinel_enabled {
+        if let Some(task_id)=mission_task_id {
+            let workspace=folder.clone();
+            if let Ok(Ok(report))=tokio::task::spawn_blocking(move||crate::sentinel::revalidate_task_artifacts(task_id,&workspace)).await {
+                let changed=report["changed_or_missing"].as_u64().unwrap_or(0);
+                last.content.push_str(&format!(
+                    "\n\n## Pré-verificação de continuidade\nO Grifo conferiu {} artefato(s) registrados. {} estão diferentes, ausentes ou indisponíveis. Confira os caminhos e hashes antes de editar; não sobrescreva mudanças posteriores sem entender a divergência.\n{}",
+                    report["checked"], changed, report["artifacts"]
+                ));
+            }
         }
     }
     let mission_goal=last.content.clone();
-    let sentinel_enabled=tokio::task::spawn_blocking(crate::sentinel::is_enabled).await.unwrap_or(false);
     let mission_id=if use_tools && sentinel_enabled{match tokio::task::spawn_blocking(move||crate::sentinel::start_mission(&mission_goal,mission_task_id)).await{Ok(Ok(id))=>Some(id),Ok(Err(e))=>{eprintln!("Sentinela: {}",e);None},Err(e)=>{eprintln!("Sentinela: {}",e);None}}}else{None};
     let (tx, rx) = mpsc::unbounded_channel::<String>();
 
