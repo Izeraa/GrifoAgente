@@ -2,7 +2,7 @@ use axum::{
     extract::{Extension, Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post, put},
     Json, Router,
 };
 
@@ -510,6 +510,15 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
     .route("/api/symbols/index", post(symbols_index))
     .route("/api/symbols/impact", get(symbols_impact))
     .route("/api/symbols/changed", get(symbols_changed))
+    // Catálogo lógico §: independente dos mapas visuais da Árvore.
+    .route("/api/indices", get(indices_list).post(indices_upsert))
+    .route("/api/indices/manifest", get(indices_manifest))
+    .route("/api/indices/maps/{tree_name}", put(indices_sync_map))
+    .route("/api/indices/relations", post(indices_add_relation))
+    .route("/api/indices/relations/{id}", delete(indices_delete_relation))
+    .route("/api/indices/{id}", get(indices_get).delete(indices_delete))
+    .route("/api/indices/{id}/files", post(indices_add_file))
+    .route("/api/indices/files/{file_id}", delete(indices_delete_file))
     // Árvore: um .sqlite por subprojeto (pasta ./trees)
     .route("/api/trees", get(trees_list).post(trees_create))
     .route("/api/trees/{name}", get(trees_get).put(trees_put).delete(trees_delete))
@@ -1071,6 +1080,19 @@ async fn run(f: impl FnOnce() -> Result<Value, String> + Send + 'static) -> Resp
         Err(e) => error_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
 }
+
+async fn indices_list(Query(q): Query<crate::indices::IndexListQuery>) -> Response { run(move || crate::indices::list(q.project.as_deref(),q.q.as_deref())).await }
+async fn indices_upsert(Json(input): Json<crate::indices::IndexUpsertInput>) -> Response { run(move || crate::indices::upsert(input)).await }
+async fn indices_add_file(Path(id): Path<i64>, Json(input): Json<crate::indices::IndexFileInput>) -> Response { run(move || crate::indices::add_file(id,input)).await }
+async fn indices_delete_file(Path(file_id): Path<i64>) -> Response { run(move || crate::indices::delete_file(file_id)).await }
+async fn indices_manifest(Query(q): Query<crate::indices::IndexListQuery>) -> Response {
+    run(move || { let p=q.project.as_deref().ok_or_else(||"Informe project.".to_string())?; Ok(json!({"manifest":crate::indices::manifest(p)?})) }).await
+}
+async fn indices_sync_map(Path(tree_name): Path<String>, Json(input): Json<crate::indices::IndexMapSyncInput>) -> Response { run(move || crate::indices::sync_map(&tree_name,input)).await }
+async fn indices_get(Path(id): Path<i64>) -> Response { run(move || crate::indices::get(id)).await }
+async fn indices_delete(Path(id): Path<i64>) -> Response { run(move || crate::indices::delete(id)).await }
+async fn indices_add_relation(Json(input): Json<crate::indices::IndexRelationInput>) -> Response { run(move || crate::indices::add_relation(input)).await }
+async fn indices_delete_relation(Path(id): Path<i64>) -> Response { run(move || crate::indices::delete_relation(id)).await }
 
 async fn trees_list() -> Response { run(tree::list).await }
 async fn trees_create(Json(b): Json<NameBody>) -> Response { run(move || tree::create(&b.name)).await }

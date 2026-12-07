@@ -2,6 +2,7 @@ mod config;
 mod core;
 mod database;
 mod git;
+mod indices;
 mod knowledge;
 mod llm;
 mod llama_runtime;
@@ -57,6 +58,9 @@ async fn main() {
 
     if let Err(error) = database::initialize() {
         eprintln!("Erro ao inicializar banco SQLite: {error}");
+    }
+    if let Err(error) = indices::initialize() {
+        eprintln!("Erro ao inicializar catálogo de índices lógicos: {error}");
     }
     if let Err(error) = task_intelligence::initialize() {
         eprintln!("Erro ao inicializar tarefas de trabalho: {error}");

@@ -308,8 +308,11 @@ fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
         "recent_git_commits":git_log,
         "tree_candidates":sections,
         "tree_catalog_count":tree_list["trees"].as_array().map_or(0, |v| v.len()),
+        "logical_indices":crate::indices::search(workspace, &terms, 16).unwrap_or_else(|_| json!({"matches":[]})),
         "indexed_project_symbols":indexed_symbols["symbols"],
         "notes":[
+            "O catálogo lógico é independente dos mapas visuais; associações de arquivos também podem ficar desatualizadas e devem ser conferidas no workspace.",
+            "Índices identificam divisões lógicas; não deduza caminhos nem dependências a partir do código §.",
             "Mapas da Árvore são dados cadastrados e podem estar desatualizados em relação aos arquivos.",
             "A seleção usa correspondência lexical simples; não é busca semântica.",
             "Nenhum índice foi reconstruído e nenhum arquivo do projeto foi alterado.",

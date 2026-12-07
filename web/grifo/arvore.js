@@ -14,11 +14,11 @@ const nid=()=>++seq;
 function fromServer(name,g){
   const m=g.meta||{};
   (g.nodes||[]).forEach(n=>seq=Math.max(seq,n.id));(g.arrows||[]).forEach(a=>seq=Math.max(seq,a.id));
-  return{name,style:m.style||'u',view:m.view||{x:200,y:60,z:1},prefix:m.prefix||[],parent:m.parent||null,
+  return{name,project:m.project||rootDir||(m.parent?m.parent:name),style:m.style||'u',view:m.view||{x:200,y:60,z:1},prefix:m.prefix||[],parent:m.parent||null,
     nodes:(g.nodes||[]).map(n=>({...n,t:SHAPES[n.shape]?n.shape:'Archives',idx:[0,1,2,3,4].map(i=>(n.idx||[])[i]||'')})),
     edges:(g.arrows||[]).map(a=>({id:a.id,from:a.from_node_id,to:a.to_node_id,type:a.arrow_type,label:a.label||''}))};
 }
-const toServer=p=>({meta:{style:p.style,view:p.view,prefix:p.prefix||[],parent:p.parent||null},
+const toServer=p=>({meta:{project:p.project||rootDir||p.name,style:p.style,view:p.view,prefix:p.prefix||[],parent:p.parent||null},
   nodes:p.nodes.map(n=>({...n,...(typeof displayMode!=='undefined'&&displayMode==='graph'&&graphSnapshot&&graphSnapshot.has(n.id)?graphSnapshot.get(n.id):{}),shape:n.t,node_type:n.t=='Archives'?'file':'directory',link:n.link||null})),
   arrows:p.edges.map(e=>({id:e.id,from_node_id:e.from,to_node_id:e.to,arrow_type:e.type||'depends_on',label:e.label||null}))});
 function flush(){
@@ -225,42 +225,47 @@ $('#scan').onclick=async()=>{
 };
 $('#aty').onchange=e=>{const x=page.edges.find(x=>x.id==sel.id);x.type=newType=e.target.value;edges();sv()};
 $('#alb').oninput=e=>{const x=page.edges.find(x=>x.id==sel.id);x.label=e.target.value;edges();sv()};
-/* ---------- Numeração § (Indice1..5), subprojetos e manifesto ---------- */
-const pad=n=>String(n).padStart(3,'0'), isDir=n=>n.t!='Archives';
-function numerate(){
-  const kids={},hasParent=new Set(),seen=new Set();let deep=false;
-  page.edges.filter(e=>e.type=='contains').forEach(e=>{(kids[e.from]=kids[e.from]||[]).push(e.to);hasParent.add(e.to)});
-  const put=(list,prefix)=>list.sort((a,b)=>a.x-b.x||a.y-b.y).forEach((n,i)=>{
-    if(seen.has(n.id))return;seen.add(n.id);
-    const segs=[...prefix,prefix.length?String(i+1):pad(i+1)],full=isDir(n)?[...segs,'0']:segs;
-    if(full.length>5)deep=true;
-    n.idx=[0,1,2,3,4].map(j=>full[j]||'');
-    put((kids[n.id]||[]).map(node).filter(Boolean),segs);
+/* ---------- Índices lógicos §: edição manual e sincronização do catálogo ---------- */
+const isDir=n=>n.t!='Archives';
+async function registerIndices(){
+  if(!page)return;
+  await flush();
+  const entries=page.nodes.flatMap(n=>{
+    const parts=n.idx.map(v=>String(v||'').trim());
+    while(parts.length&&!parts[parts.length-1])parts.pop();
+    if(!parts.length||parts.some(v=>!v))return [];
+    return [{
+      code:parts.join('.'),
+      name:(n.name||'').trim()||'Componente sem nome',
+      classification:isDir(n)?'system':'file',
+      description:n.note||'',
+      tree_node_id:n.id,
+      path:n.path||null
+    }];
   });
-  const roots=page.nodes.filter(n=>!hasParent.has(n.id));
-  if(!page.prefix.length&&roots.length==1&&isDir(roots[0])){const r=roots[0];seen.add(r.id);r.idx=['000','0','','',''];put((kids[r.id]||[]).map(node).filter(Boolean),[])}
-  else put(roots,page.prefix);
-  render();sv();
-  status(deep?'Passou de 5 índices: use Subprojeto ⤵ para continuar numa nova página.':'Numeração § aplicada ✓');
+  try{
+    const project=page.project||rootDir||page.name;
+    const r=await api('/api/indices/maps/'+encodeURIComponent(page.name),{method:'PUT',body:body({project,entries})});
+    status(r.distinct_indices+' índice(s) lógico(s), '+r.mapped_nodes+' associação(ões) registradas ✓');
+  }catch(e){status('Erro ao registrar índices: '+e.message)}
 }
 async function openSub(){
   const n=sel&&sel.k=='n'&&node(sel.id);if(!n||!isDir(n))return;
   try{
     if(!n.link){
       const segs=n.idx.filter(x=>x&&x!='0');
-      if(!segs.length)return status('Numere primeiro (Numerar §).');
       const guess=(n.name||'').trim().replace(/[^\p{L}\p{N}_ -]/gu,'')||'sub-'+segs.join('-');
       const nm=(prompt('Nome do .sqlite deste subprojeto:',guess)||'').trim();if(!nm)return;
       let created=true;
       try{await api('/api/trees',{method:'POST',body:body({name:nm})})}catch(e){if(/Já existe/.test(e.message))created=false;else throw e}
-      if(created)await api(T(nm),{method:'PUT',body:body({nodes:[],arrows:[],meta:{prefix:segs,parent:page.name}})});
+      if(created)await api(T(nm),{method:'PUT',body:body({nodes:[],arrows:[],meta:{prefix:segs,parent:page.name,project:page.project||rootDir||page.name}})});
       if(!names.includes(nm))names=[...names,nm].sort();
       n.link=nm;
     }
     await openTree(n.link);
   }catch(e){status(e.message)}
 }
-$('#num').onclick=numerate;
+$('#num').onclick=registerIndices;
 $('#sub').onclick=openSub;
 $('#up').onclick=()=>page.parent&&names.includes(page.parent)&&openTree(page.parent).catch(e=>status(e.message));
 $('#man').onclick=async()=>{try{await flush();const r=await api(T(page.name)+'/manifest');$('#mtxt').value=r.manifest;$('#mdlg').showModal()}catch(e){status(e.message)}};

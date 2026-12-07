@@ -542,8 +542,8 @@ fn walk(
     p: &Path,
     parent: Option<i64>,
     depth: usize,
-    pos: usize,
-    prefix: &[String],
+    _pos: usize,
+    _prefix: &[String],
     leaf: &mut f64,
     cnt: &mut usize,
 ) -> R<(i64, f64)> {
@@ -554,20 +554,6 @@ fn walk(
     let dir = p.is_dir();
     let path = p.to_string_lossy().to_string();
     *cnt += 1;
-
-    // Segmentos do código deste item
-    let mut segs: Vec<String> = prefix.to_vec();
-    let mut full: Vec<String> = if depth == 0 {
-        vec!["000".to_string()]
-    } else {
-        segs.push(if prefix.is_empty() { format!("{:03}", pos) } else { pos.to_string() });
-        segs.clone()
-    };
-    if dir {
-        full.push("0".to_string());
-    }
-    full.truncate(5); // só existem Indice1..5; mais fundo = criar subprojeto
-    let idx = serde_json::to_string(&full).unwrap_or_else(|_| "[]".into());
 
     let found: Option<i64> =
         tx.query_row("SELECT id FROM tree_nodes WHERE path=?1", [&path], |r| r.get(0)).ok();
@@ -585,10 +571,10 @@ fn walk(
         }
         None => {
             tx.execute(
-                "INSERT INTO tree_nodes(name,path,node_type,emoji,parent_id,shape,x,y,w,h,idx)
-                 VALUES(?1,?2,?3,?4,?5,?6,0,?7,220,?8,?9)",
+                "INSERT INTO tree_nodes(name,path,node_type,emoji,parent_id,shape,x,y,w,h)
+                 VALUES(?1,?2,?3,?4,?5,?6,0,?7,220,?8)",
                 params![name, path, if dir { "directory" } else { "file" }, emoji(&name, dir),
-                        parent, shape, depth as f64 * 320.0, h, idx],
+                        parent, shape, depth as f64 * 320.0, h],
             )
             .map_err(s)?;
             tx.last_insert_rowid()
@@ -623,7 +609,7 @@ fn walk(
                 continue;
             }
             next_pos += 1;
-            xs.push(walk(tx, &k, Some(id), depth + 1, next_pos, &segs, leaf, cnt)?.1);
+            xs.push(walk(tx, &k, Some(id), depth + 1, next_pos, &[], leaf, cnt)?.1);
         }
     }
     // Layout automático: folhas lado a lado, pai centralizado sobre os filhos
@@ -693,7 +679,7 @@ fn build_manifest(name: &str) -> R<Built> {
             .filter(|x| !x.trim().is_empty())
             .collect();
         let key: Vec<u32> = code.iter().map(|x| x.parse().unwrap_or(0)).collect();
-        let code_txt = if code.is_empty() { "???".to_string() } else { code.join(".") };
+        let code_txt = if code.is_empty() { "(sem §)".to_string() } else { code.join(".") };
 
         let mut label = match (&r.2, &root) {
             (Some(p), Some(root)) => {
@@ -737,7 +723,7 @@ fn build_manifest(name: &str) -> R<Built> {
         (false, true) => Ordering::Less,
         _ => a.0.cmp(&b.0),
     });
-    let mut text = String::from("# § indice1.indice2... : local/arquivo | estado | % concluído | [funções; (falta) = ainda não existe]\n");
+    let mut text = String::from("# § código lógico (opcional) : local/arquivo | estado | % concluído | [funções; (falta) = ainda não existe]\n");
     for (_, line) in &entries {
         text.push_str(line);
         text.push('\n');
@@ -754,7 +740,15 @@ fn build_manifest(name: &str) -> R<Built> {
 
 pub fn manifest(name: &str) -> R<Value> {
     let b = build_manifest(name)?;
-    Ok(json!({ "manifest": b.text, "count": b.count }))
+    let project = project_key(name);
+    let mut text = b.text;
+    if let Ok(catalog) = crate::indices::manifest(&project) {
+        if catalog.lines().count() > 2 {
+            text.push_str("\n# Catálogo independente de índices lógicos §\n");
+            text.push_str(&catalog);
+        }
+    }
+    Ok(json!({ "manifest": text, "count": b.count }))
 }
 
 // ---------- SendSqlite: prompt de contexto para a IA ----------
@@ -775,15 +769,17 @@ Abaixo está o contexto dos arquivos locais, das funções que JÁ estão implem
 
 const PROMPT_HOW_TO_READ: &str = r#"## Como ler o mapa
 Cada linha descreve um arquivo ou pasta:
-`§ código : ícone local/arquivo — descrição | estado | % concluído | [funções]`
-- `§ código` é um endereço de posição na hierarquia, não uma classificação do conteúdo nem uma relação semântica.
-- Cada segmento separado por ponto acrescenta uma posição. O segmento final `.0` marca a pasta/conjunto; os itens dentro dele recebem posições como `.1`, `.2` etc. Exemplo: `§ 002.1.1` é o 1º item do conjunto/pasta `§ 002.1.0`.
-- Ao sair de um conjunto e voltar ao nível anterior, a sequência continua nesse nível (por exemplo, `§ 1.2`, `§ 1.3` depois dos itens de `§ 1.1.0`).
-- Dois itens vizinhos ou irmãos não são automaticamente relacionados em conteúdo. A numeração mostra localização; use as setas/relações registradas para identificar conexões explícitas.
-- `— descrição` diz para que serve o arquivo ou a pasta.
-- `[funções]` lista as funções que já existem naquele arquivo. Uma função marcada com `(falta)` foi planejada, mas AINDA NÃO existe.
-- `estado` e `% concluído` mostram o andamento do arquivo (em andamento ou concluído).
-- `→ subprojeto "X"` indica que a pasta tem um mapa próprio, incluído mais abaixo."#;
+§ código lógico : ícone local/arquivo — descrição | estado | % concluído | [funções]
+- § código é um endereço lógico opcional que identifica uma divisão do projeto. Não é caminho físico e não é calculado automaticamente pela posição do nó na árvore.
+- Os componentes numéricos separados por ponto permitem até cinco níveis operacionais. Dois ou três costumam bastar; níveis adicionais são opcionais.
+- Um mesmo índice lógico pode estar associado a vários arquivos e nós. Um nó também pode existir sem índice.
+- O sufixo .0 pode identificar um conjunto, mas não exige uma pasta física correspondente.
+- A hierarquia visual vem de parent_id e das relações contains; relações funcionais devem ser explícitas (calls, depends_on, coexists etc.). Ser irmão na árvore não prova dependência.
+- O caminho mostrado vem do campo físico path; nunca o deduza a partir do índice.
+- A descrição informa para que serve o arquivo ou a pasta.
+- [funções] lista as funções existentes. Uma função marcada com (falta) foi planejada, mas ainda não existe.
+- estado e percentual mostram o andamento do arquivo.
+- → subprojeto "X" indica que o nó tem um mapa próprio, incluído mais abaixo."#;
 
 const PROMPT_EXPECT: &str = r#"## O que eu espero de você
 1. Compare o objetivo com o mapa e diga o que JÁ existe e pode ser reaproveitado.
@@ -813,6 +809,14 @@ fn clip(text: &str, budget: &mut usize) -> String {
     *budget = 0;
     out.push_str(&format!("… ({} linhas omitidas por limite de tamanho)\n", omitted));
     out
+}
+
+/// Identidade do workspace compartilhada pelos mapas visuais do mesmo projeto.
+fn project_key(name: &str) -> String {
+    let Ok(c)=open(name,false) else { return name.trim().to_string(); };
+    let raw=c.query_row("SELECT value FROM tree_meta WHERE key='meta'",[],|r|r.get::<_,String>(0)).ok();
+    let meta=raw.and_then(|v|serde_json::from_str::<Value>(&v).ok()).unwrap_or_else(||json!({}));
+    meta["project"].as_str().or(meta["parent"].as_str()).unwrap_or(name).to_string()
 }
 
 /// Monta o prompt que a IA recebe: contexto da árvore (+ subprojetos) e o objetivo.
@@ -856,6 +860,16 @@ pub fn prompt(name: &str, goal: &str, with_sub: bool) -> R<Value> {
     };
 
     let mut p = format!("# Contexto do projeto \"{}\"\n\n{}\n\n{}\n\n## Mapa do projeto\n", name.trim(), PROMPT_INTRO, PROMPT_HOW_TO_READ);
+    let project = project_key(name);
+    if let Ok(catalog) = crate::indices::manifest(&project) {
+        if catalog.lines().count() > 2 {
+            p.push_str("\n## Catálogo independente de índices lógicos §\n");
+            let excerpt:String=catalog.chars().take(12_000).collect();
+            p.push_str(&excerpt);
+            if catalog.chars().count()>12_000 { p.push_str("\n… catálogo truncado pelo limite de contexto."); }
+            p.push('\n');
+        }
+    }
     let mut budget = PROMPT_MAX_CHARS;
     for (i, (sub_name, b)) in sections.iter().enumerate() {
         let title = if i == 0 { format!("Projeto \"{}\"", sub_name) } else { format!("Subprojeto \"{}\"", sub_name) };

@@ -109,36 +109,49 @@ A **classificação** do elemento (matéria, capítulo, arquivo, fórmula, conce
 
 ## 6. Quantidade de níveis e profundidade
 
-O sistema permite subdivisões sucessivas, mas uma estrutura que chega a cinco níveis/conjuntos encaixados já é considerada muito profunda e excepcional. Isso é uma orientação de organização, não uma afirmação de que o conhecimento não possa ser maior.
+A arquitetura aceita até cinco componentes numéricos por código §. Dois ou três níveis devem bastar para a maioria dos projetos; quatro e cinco ficam disponíveis para casos excepcionais. Não existe obrigação de preencher todos os níveis.
 
 Não confundir:
-- **Quantidade de irmãos:** quantos conjuntos ou itens existem no mesmo nível. Pode haver vários; não significa que estejam encaixados uns nos outros.
-- **Profundidade:** quantos níveis de subdivisão existem de um elemento até um item interno.
-- **Mapas de subprojetos:** mapas próprios vinculados a um elemento da árvore, permitindo continuar a organização em outro mapa.
+- **Quantidade de irmãos:** quantas divisões existem no mesmo nível. Pode crescer sem transformar-se em profundidade.
+- **Profundidade do índice:** quantos componentes numéricos formam o endereço lógico.
+- **Profundidade da árvore visual:** quantos níveis de nós estão encaixados no mapa.
+- **Quantidade de mapas vinculados:** quantos mapas de subprojetos estão conectados.
 
-Cinco níveis internos muito profundos são diferentes de cinco ramos irmãos. Também são diferentes da quantidade de mapas de subprojetos vinculados.
+Essas medidas são independentes. Uma árvore visual pode ser profunda sem que cada nó precise de um índice profundo; vários sistemas podem ser irmãos lógicos sem depender uns dos outros.
 
-### Limitação técnica atual
+### Regra operacional
 
-No código atual de \`src/tree.rs\`, o vetor \`idx\` é limitado a cinco componentes ao salvar (\`take(5)\`). Isso é uma limitação de implementação existente, não deve ser tratado como definição completa da teoria do usuário. Antes de alterar esse limite, é necessário verificar como a interface monta os índices, como o manifesto os interpreta e como os mapas vinculados são percorridos.
+O catálogo lógico valida códigos com um a cinco componentes numéricos. Os cinco campos SVG são opcionais e manuais. O botão Registrar § sincroniza os códigos preenchidos; não calcula índices pela hierarquia visual.
 
-## 7. Representação atual no SQLite
+A varredura de pastas constrói nós e relações de contenção para a Árvore, mas não cria índices lógicos a partir da profundidade dos diretórios. O limite de cinco é uma capacidade operacional inicial, não a definição conceitual do sistema.
 
-A tabela \`tree_nodes\` em \`src/tree.rs\` já contém campos distintos:
+## 7. Representação no SQLite
 
-| Campo | Significado atual |
+O catálogo lógico é persistido no banco principal `GrifoAgente/grifo.sqlite3`:
+
+| Tabela | Responsabilidade |
 |---|---|
-| \`idx\` | Componentes do índice lógico, serializados em JSON |
-| \`path\` | Caminho físico do arquivo ou diretório, quando informado |
-| \`node_type\` | Tipo físico do nó: \`file\` ou \`directory\` |
-| \`parent_id\` | Identificador do nó pai dentro do mapa |
-| \`link\` | Nome de outro mapa/subprojeto vinculado ao nó |
+| `logical_indices` | Identidade do projeto, código §, nome, classificação e descrição |
+| `logical_index_nodes` | Associação entre índice, mapa visual, nó e caminho físico |
+| `logical_index_relations` | Relações explícitas entre índices |
 
-A tabela \`tree_arrows\` guarda relações explícitas entre nós, incluindo \`contains\`, \`includes\`, \`calls\`, \`depends_on\` e \`coexists\`.
+Um índice pode estar associado a vários nós/arquivos. Também pode existir sem mapa visual. A sincronização de um mapa atualiza apenas suas associações, sem apagar a identidade dos índices.
 
-O campo \`path\` é persistido no SQLite. No esquema atual, ele possui restrição \`UNIQUE\` dentro de cada mapa; portanto, dois nós do mesmo mapa não podem registrar exatamente o mesmo caminho.
+Os mapas visuais continuam em bancos próprios dentro de `GrifoAgente/trees/`. Neles, `tree_nodes` mantém a geometria, a hierarquia local, o caminho físico, as funções e os cinco campos § editáveis que aparecem no SVG. Esses campos são a representação editável do código no mapa; o catálogo central é a referência compartilhada para pesquisa.
 
-**Atenção:** \`parent_id\` representa a relação de pai dentro de um mapa; \`link\` aponta para outro mapa. Não substituir um pelo outro e não assumir que o caminho físico determina o pai lógico.
+| Campo de `tree_nodes` | Significado |
+|---|---|
+| `idx` | Componentes do índice lógico exibido/editado no nó; opcional |
+| `path` | Caminho físico registrado para o arquivo ou diretório |
+| `node_type` | Tipo físico do nó: `file` ou `directory` |
+| `parent_id` | Pai na hierarquia visual deste mapa |
+| `link` | Nome de outro mapa/subprojeto vinculado ao nó |
+
+A tabela `tree_arrows` guarda relações explícitas entre nós, incluindo `contains`, `includes`, `calls`, `depends_on` e `coexists`. A tabela `logical_index_relations` registra relações entre divisões lógicas; são relações diferentes das setas visuais.
+
+O campo `path` não é calculado a partir do índice. No esquema atual, ele possui restrição `UNIQUE` dentro de cada mapa; portanto, dois nós do mesmo mapa não podem registrar exatamente o mesmo caminho.
+
+**Atenção:** `parent_id` representa a hierarquia dentro de um mapa; `link` aponta para outro mapa; o índice § identifica uma divisão lógica. Não substituir um pelo outro.
 
 ## 8. Regras obrigatórias para futuras IAs e implementações
 
@@ -164,6 +177,74 @@ A árvore pode ser apresentada em diferentes graus de detalhe sem perder a organ
 O resumo é uma apresentação condensada da mesma estrutura, não precisa ser uma árvore independente. Ao produzi-lo, preservar os índices de origem para que seja possível localizar cada explicação detalhada.
 
 ---
+
+
+
+## 10. Separação arquitetural: índice lógico e Tree Builder
+
+A finalidade principal do índice § no Grifo é identificar divisões lógicas de um projeto — por exemplo, WolfStorm DSL, DogRock, FoxHat e Hamster — para que o agente encontre a divisão certa e depois consulte seus arquivos e funções. O índice não foi criado para impor a estrutura de diretórios. A Árvore continua sendo uma funcionalidade importante para visualizar hierarquias e conexões, mas não é pré-requisito para a existência nem para a consulta dos índices.
+
+O Grifo mantém modelos independentes:
+
+| Modelo | Responsabilidade |
+|---|---|
+| Catálogo de índices lógicos | Identificar projetos, sistemas e subsistemas; permitir busca por § |
+| Tree Builder | Construir e visualizar hierarquias, mapas e conexões |
+| SQLite | Persistir índices, caminhos associados, funções, relações e proveniência |
+| Sistema de arquivos | Manter os arquivos nos locais físicos escolhidos |
+
+### Catálogo lógico no SQLite principal
+
+O catálogo é persistido em GrifoAgente/grifo.sqlite3:
+
+- logical_indices: identidade do projeto, código §, nome, classificação e descrição.
+- logical_index_nodes: associa um índice a nós de mapas visuais.
+- logical_index_files: associa caminhos físicos diretamente aos índices, mesmo sem mapa visual; também registra quando a associação veio de um mapa.
+- logical_index_relations: relações explícitas entre índices.
+
+Um índice pode existir sem estar ligado a um mapa visual. Um nó da Árvore pode existir sem índice. Vários arquivos/nós podem compartilhar o mesmo índice lógico. O caminho físico é guardado como associação própria; nunca é calculado a partir do código §.
+
+O identificador de projeto usado pelo catálogo é a raiz do workspace configurado no Grifo. Assim, o Context Builder consegue consultar os índices do mesmo workspace ao preparar uma tarefa para a IA.
+
+### Profundidade operacional
+
+O catálogo aceita de um a cinco componentes numéricos (1, 1.2, 1.2.0, 1.2.1.1.1). A profundidade 2 ou 3 deve atender à maioria dos projetos. Quatro e cinco ficam disponíveis para casos excepcionais. Não há limite equivalente para a quantidade de divisões irmãs.
+
+A profundidade máxima é uma capacidade operacional inicial, não uma regra que obrigue cada projeto a preencher cinco níveis. O código não deduz dependências a partir de prefixos ou da proximidade dos índices.
+
+### Árvore e SVG
+
+A hierarquia visual continua sendo construída por parent_id e pelas relações registradas no mapa. A visão de grafo continua usando as setas explícitas. A numeração § deixou de ser calculada automaticamente a partir das setas contains ou da profundidade física das pastas.
+
+Os cinco campos presentes no desenho são opcionais e manuais. O botão Registrar § sincroniza os códigos preenchidos com o catálogo central. A varredura de diretórios cria nós e relações visuais, mas não inventa índices lógicos a partir dos caminhos.
+
+O layout dos campos SVG pode futuramente ser reorganizado em duas ou três filas sem alterar o formato dos índices ou o banco. Isso é apenas apresentação: não muda o modelo de dados.
+
+### Consulta pela IA
+
+O Context Builder consulta o catálogo lógico pelo workspace e inclui os resultados relacionados ao objetivo da tarefa. O prompt da Árvore também pode apresentar o manifesto do catálogo. A IA recebe o endereço lógico e os caminhos associados como informações separadas.
+
+### API
+
+- GET /api/indices?project=...: lista o catálogo de um projeto.
+- GET /api/indices/{id}: consulta um índice, seus nós/caminhos associados e suas relações.
+- GET /api/indices/manifest?project=...: gera um manifesto textual.
+- PUT /api/indices/maps/{tree_name}: sincroniza as associações de um mapa sem apagar índices lógicos independentes.
+- POST /api/indices/relations: registra uma relação explícita entre dois índices.
+- DELETE /api/indices/relations/{id}: remove uma relação.
+- DELETE /api/indices/{id}: remove um índice e suas associações.
+
+Relações aceitas: contains, includes, calls, depends_on e coexists.
+
+### Exemplo WolfStorm
+
+- § 1 — WolfStorm (projeto)
+- § 1.1 — WolfStorm DSL
+- § 1.2 — DogRock
+- § 1.3 — FoxHat
+- § 1.4 — Hamster
+
+O SQLite associa cada divisão aos arquivos e funções reais, mesmo que DogRock esteja em /Creator/DogRock/ e WolfStorm DSL esteja em outro diretório. Se DogRock depende da DSL, essa relação é registrada explicitamente; o número 1.2 não cria essa dependência.
 
 ## Regra central
 
