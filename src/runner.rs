@@ -810,11 +810,12 @@ pub async fn chat(
             break;
         }
 
+        let mission_failed=last_error.is_some();
         if !got_text {
             let message = last_error.unwrap_or_else(|| "O modelo não devolveu texto.".into());
             let _ = send(json!({ "type": "error", "message": message }));
         }
-        if let Some(id)=mission_id{let status=if last_error.is_some(){"failed"}else{"completed"};let _=tokio::task::spawn_blocking(move||crate::sentinel::finish_mission(id,status)).await;}
+        if let Some(id)=mission_id{let status=if mission_failed{"failed"}else{"completed"};let _=tokio::task::spawn_blocking(move||crate::sentinel::finish_mission(id,status)).await;}
         let _ = send(json!({ "type": "done" }));
     });
 
