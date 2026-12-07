@@ -141,8 +141,8 @@ pub fn list() -> rusqlite::Result<Vec<WorkTask>> {
 
 fn render_packet(task: &WorkTask) -> String {
     let bullets = |items: &[String], empty: &str| {
-        if items.is_empty() { format!("- {empty}\\n") }
-        else { items.iter().map(|item| format!("- {item}\\n")).collect::<String>() }
+        if items.is_empty() { format!("- {empty}\n") }
+        else { items.iter().map(|item| format!("- {item}\n")).collect::<String>() }
     };
     let mode_instruction = if task.mode == "free" {
         "Você tem liberdade para escolher a estratégia e a ordem das ferramentas. Preserve o objetivo e o escopo."
@@ -150,7 +150,7 @@ fn render_packet(task: &WorkTask) -> String {
         "Siga o objetivo e o escopo. Use somente o contexto necessário e evite trabalho fora do pedido."
     };
     format!(
-        "# Tarefa Grifo #{}\\n\\n## Objetivo\\n{}\\n\\n## Modo\\n{}\\n\\n## Escopo autorizado\\n{}\\n## Não solicitado\\n{}\\n## Critérios de conclusão\\n{}\\n## Verificações necessárias\\n{}\\n## Instruções\\n{}\\n\\nExecute o trabalho usando as ferramentas disponíveis do Grifo. Não declare sucesso sem evidências. Se faltar uma informação essencial ou houver conflito com a intenção do usuário, pare a parte afetada e peça esclarecimento.\\n",
+        "# Tarefa Grifo #{}\n\n## Objetivo\n{}\n\n## Modo\n{}\n\n## Escopo autorizado\n{}\n## Não solicitado\n{}\n## Critérios de conclusão\n{}\n## Verificações necessárias\n{}\n## Instruções\n{}\n\nExecute o trabalho usando as ferramentas disponíveis do Grifo. Não declare sucesso sem evidências. Se faltar uma informação essencial ou houver conflito com a intenção do usuário, pare a parte afetada e peça esclarecimento.\n",
         task.id,
         task.goal,
         task.mode,
