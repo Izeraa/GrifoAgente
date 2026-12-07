@@ -686,7 +686,9 @@ pub async fn chat(
 
         let mut next_prompt = last.content;
         let mut got_text = false;
-        let mut last_error: Option<String> = None;\n        let mut mission_had_tool_error = false;
+        let mut last_error: Option<String> = None;
+        let mut mission_had_tool_error = false;
+        let mut mission_interrupted = false;
 
         for round in 0..=max_tool_rounds {
             let mut events = agent.prompt(next_prompt.clone()).await;
