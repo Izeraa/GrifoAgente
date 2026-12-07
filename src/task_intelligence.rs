@@ -271,7 +271,18 @@ mod tests {
     }
 
     #[test]
-    fn status_transitions_follow_a_safe_lifecycle() {\n        assert!(status_transition_allowed("prepared", "running"));\n        assert!(status_transition_allowed("running", "partial"));\n        assert!(status_transition_allowed("partial", "running"));\n        assert!(status_transition_allowed("blocked", "needs_user") == false);\n        assert!(!status_transition_allowed("completed", "running"));\n        assert!(!status_transition_allowed("cancelled", "running"));\n        assert!(!status_transition_allowed("prepared", "completed"));\n    }\n\n    #[test]\n    fn rejects_empty_goal_and_unknown_mode() {
+    fn status_transitions_follow_a_safe_lifecycle() {
+        assert!(status_transition_allowed("prepared", "running"));
+        assert!(status_transition_allowed("running", "partial"));
+        assert!(status_transition_allowed("partial", "running"));
+        assert!(status_transition_allowed("blocked", "needs_user"));
+        assert!(!status_transition_allowed("completed", "running"));
+        assert!(!status_transition_allowed("cancelled", "running"));
+        assert!(!status_transition_allowed("prepared", "completed"));
+    }
+
+    #[test]
+    fn rejects_empty_goal_and_unknown_mode() {
         assert!(create(CreateWorkTask {
             goal: " ".into(), mode: "guided".into(), scope: vec![], non_goals: vec![],
             acceptance_criteria: vec![], required_checks: vec![]
