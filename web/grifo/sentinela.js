@@ -15,7 +15,7 @@
         try {
             const response = await fetch("/api/sentinel/runtime");
             const data = await response.json();
-            if (!response.ok) throw new Error(data.error || "Não foi possível consultar o Sentinela.");
+            if (!response.ok) throw new Error(data.message || "Não foi possível consultar o Sentinela.");
             enabled = Boolean(data.enabled);
             const runtime = data.runtime === "online" ? "llama.cpp online" : "llama.cpp offline";
             const model = data.model_file ? data.model_file : "nenhum .gguf em /guf";
@@ -35,7 +35,7 @@
                 body: JSON.stringify({ enabled: !enabled })
             });
             const data = await response.json();
-            if (!response.ok) throw new Error(data.error || "Falha ao alterar o Sentinela.");
+            if (!response.ok) throw new Error(data.message || "Falha ao alterar o Sentinela.");
             enabled = Boolean(data.enabled);
             const runtime = data.runtime === "online" ? "llama.cpp online" : "llama.cpp offline";
             const model = data.model_file ? data.model_file : "nenhum .gguf em /guf";
