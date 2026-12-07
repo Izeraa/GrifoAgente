@@ -93,6 +93,32 @@ async fn update_work_task_status(
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct ArchiveConversationBody {
+    session_id: String,
+    #[serde(default)]
+    messages: Vec<crate::history_memory::ConversationMessage>,
+}
+
+async fn archive_project_conversation(
+    State(state): State<SharedConfig>,
+    Json(body): Json<ArchiveConversationBody>,
+) -> Response {
+    let workspace = match state.read().await.as_ref() {
+        Some(config) => config.agent_folder.clone(),
+        None => return error_response(StatusCode::BAD_REQUEST, "Configure a pasta do projeto antes de arquivar conversas.").into_response(),
+    };
+    let archive = crate::history_memory::ConversationArchive {
+        session_id: body.session_id,
+        messages: body.messages,
+    };
+    match tokio::task::spawn_blocking(move || crate::history_memory::archive_conversation(&workspace, archive)).await {
+        Ok(Ok(result)) => (StatusCode::OK, Json(result)).into_response(),
+        Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
 async fn get_work_task_context(
     State(state): State<SharedConfig>,
     Path(id): Path<i64>,
@@ -492,6 +518,7 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
     .route("/api/test", post(test_connection))
     .route("/api/chat", post(crate::runner::chat))
     .route("/api/history", get(get_history).post(save_history))
+    .route("/api/memory/conversations", post(archive_project_conversation))
     .route("/api/fs/list", get(fs_list))
     .route("/api/fs/read", get(fs_read))
     .route("/api/fs/write", post(fs_write))
