@@ -658,3 +658,28 @@ button { cursor: pointer; }
     overflow-wrap: anywhere;
 }
 .sentinel-power-status[data-state="error"] { color: var(--bad, #d36b6b); }
+
+/* ---------- Modos de trabalho da IA ---------- */
+.chat-mode-control {
+    display: grid;
+    grid-template-columns: auto minmax(180px, 260px);
+    align-items: center;
+    gap: 5px 10px;
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: .82rem;
+}
+.chat-mode-control label { color: var(--cream); font-weight: 600; }
+.chat-mode-control select {
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text);
+    background: var(--panel);
+}
+.chat-mode-control small { grid-column: 1 / -1; font-size: .74rem; line-height: 1.35; }
+@media (max-width: 520px) {
+    .chat-mode-control { grid-template-columns: 1fr; }
+    .chat-mode-control small { grid-column: 1; }
+}
