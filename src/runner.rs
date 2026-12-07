@@ -686,7 +686,7 @@ pub async fn chat(
 
         let mut next_prompt = last.content;
         let mut got_text = false;
-        let mut last_error: Option<String> = None;
+        let mut last_error: Option<String> = None;\n        let mut mission_had_tool_error = false;
 
         for round in 0..=max_tool_rounds {
             let mut events = agent.prompt(next_prompt.clone()).await;
@@ -809,7 +809,7 @@ pub async fn chat(
                         return;
                     }
 
-                    let (output, failed) = run_tool(&tools, &name, args, mission_id, max_tool_chars).await;
+                    let (output, failed) = run_tool(&tools, &name, args, mission_id, max_tool_chars).await;\n                    mission_had_tool_error |= failed;
 
                     if !send(json!({ "type": "tool_end", "name": name, "error": failed })) {
                         return;
@@ -847,7 +847,7 @@ pub async fn chat(
             let message = last_error.unwrap_or_else(|| "O modelo não devolveu texto.".into());
             let _ = send(json!({ "type": "error", "message": message }));
         }
-        if let Some(id)=mission_id{let status=if mission_failed{"failed"}else{"completed"};let _=tokio::task::spawn_blocking(move||crate::sentinel::finish_mission(id,status)).await;}
+        if let Some(id)=mission_id{let status=if stalled{"interrupted"}else if mission_failed{"failed"}else if mission_had_tool_error{"partial"}else{"completed"};let _=tokio::task::spawn_blocking(move||crate::sentinel::finish_mission(id,status)).await;}
         let _ = send(json!({ "type": "done" }));
     });
 
