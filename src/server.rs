@@ -310,6 +310,13 @@ struct OrchestrationSelectionInput {
     alternative_ids: Vec<i64>,
 }
 
+async fn sentinel_get_settings()->Response{match tokio::task::spawn_blocking(crate::sentinel::load_settings).await{Ok(Ok(s))=>(StatusCode::OK,Json(json!({"success":true,"settings":s}))).into_response(),_=>error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao carregar configurações do Sentinela.").into_response()}}
+async fn sentinel_save_settings(Json(s):Json<crate::sentinel::Settings>)->Response{match tokio::task::spawn_blocking(move||crate::sentinel::save_settings(&s)).await{Ok(Ok(()))=>sentinel_get_settings().await,Ok(Err(e))=>error_response(StatusCode::BAD_REQUEST,e).into_response(),Err(e)=>error_response(StatusCode::INTERNAL_SERVER_ERROR,e.to_string()).into_response()}}
+async fn sentinel_missions()->Response{match tokio::task::spawn_blocking(crate::sentinel::list_missions).await{Ok(Ok(v))=>(StatusCode::OK,Json(v)).into_response(),_=>error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao consultar missões.").into_response()}}
+async fn sentinel_events(Path(id):Path<i64>)->Response{match tokio::task::spawn_blocking(move||crate::sentinel::list_events(id)).await{Ok(Ok(v))=>(StatusCode::OK,Json(v)).into_response(),_=>error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao consultar eventos.").into_response()}}
+async fn sentinel_analyze(Path(id):Path<i64>)->Response{match crate::sentinel::analyze_mission(id).await{Ok(v)=>(StatusCode::OK,Json(v)).into_response(),Err(e)=>error_response(StatusCode::BAD_GATEWAY,e).into_response()}}
+async fn sentinel_proposals()->Response{match tokio::task::spawn_blocking(crate::sentinel::list_proposals).await{Ok(Ok(v))=>(StatusCode::OK,Json(v)).into_response(),_=>error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao consultar propostas.").into_response()}}
+
 async fn get_orchestration_selection() -> Response {
     match tokio::task::spawn_blocking(crate::orchestration::load).await {
         Ok(Ok(selection)) => (StatusCode::OK, Json(json!({"success":true,"selection":selection}))).into_response(),
@@ -362,6 +369,11 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
     .route("/api/providers", get(list_providers).post(save_provider))
     .route("/api/providers/{id}", axum::routing::delete(delete_provider))
     .route("/api/orchestration", get(get_orchestration_selection).put(save_orchestration_selection))
+    .route("/api/sentinel/settings", get(sentinel_get_settings).put(sentinel_save_settings))
+    .route("/api/sentinel/missions", get(sentinel_missions))
+    .route("/api/sentinel/missions/{id}/events", get(sentinel_events))
+    .route("/api/sentinel/missions/{id}/analyze", post(sentinel_analyze))
+    .route("/api/sentinel/proposals", get(sentinel_proposals))
     .merge(crate::provider_catalog::routes())
     .route("/api/test", post(test_connection))
     .route("/api/chat", post(crate::runner::chat))
