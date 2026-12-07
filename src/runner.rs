@@ -596,6 +596,11 @@ fn tool_detail(args: &Value) -> String {
     String::new()
 }
 
+fn extract_work_task_id(packet: &str) -> Option<i64> {
+    let first_line = packet.lines().next()?.trim();
+    let id = first_line.strip_prefix("# Tarefa Grifo #")?.trim().parse::<i64>().ok()?;
+    (id > 0).then_some(id)
+}
 async fn mark_mission_interrupted(mission_id: Option<i64>) {
     if let Some(id) = mission_id {
         let _ = tokio::task::spawn_blocking(move || {
@@ -667,8 +672,9 @@ pub async fn chat(
     let api_key = config.api_key_or_dummy();
 
     let mission_goal=last.content.clone();
+    let mission_task_id=extract_work_task_id(&mission_goal);
     let sentinel_enabled=tokio::task::spawn_blocking(crate::sentinel::is_enabled).await.unwrap_or(false);
-    let mission_id=if use_tools && sentinel_enabled{match tokio::task::spawn_blocking(move||crate::sentinel::start_mission(&mission_goal)).await{Ok(Ok(id))=>Some(id),Ok(Err(e))=>{eprintln!("Sentinela: {}",e);None},Err(e)=>{eprintln!("Sentinela: {}",e);None}}}else{None};
+    let mission_id=if use_tools && sentinel_enabled{match tokio::task::spawn_blocking(move||crate::sentinel::start_mission(&mission_goal,mission_task_id)).await{Ok(Ok(id))=>Some(id),Ok(Err(e))=>{eprintln!("Sentinela: {}",e);None},Err(e)=>{eprintln!("Sentinela: {}",e);None}}}else{None};
     let (tx, rx) = mpsc::unbounded_channel::<String>();
 
     tokio::spawn(async move {
@@ -879,8 +885,14 @@ pub async fn chat(
 
 #[cfg(test)]
 mod workspace_tool_tests {
-    use super::{apply_unique_patch, default_chat_mode, line_excerpt, sha256_hex, system_prompt};
+    use super::{apply_unique_patch, default_chat_mode, extract_work_task_id, line_excerpt, sha256_hex, system_prompt};
 
+    #[test]
+    fn extracts_task_id_only_from_task_packet_header() {
+        assert_eq!(extract_work_task_id("# Tarefa Grifo #42\n\nObjetivo"), Some(42));
+        assert_eq!(extract_work_task_id("Tarefa #42"), None);
+        assert_eq!(extract_work_task_id("# Tarefa Grifo #0\n"), None);
+    }
     #[test]
     fn old_chat_clients_default_to_guided_mode() {
         assert_eq!(default_chat_mode(), "guided");
