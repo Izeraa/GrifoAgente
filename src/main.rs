@@ -58,11 +58,11 @@ async fn main() {
     if let Err(error) = database::initialize() {
         eprintln!("Erro ao inicializar banco SQLite: {error}");
     }
-    if let Err(error) = sentinel::initialize() {
-        eprintln!("Erro ao inicializar diário do Sentinela: {error}");
-    }
     if let Err(error) = task_intelligence::initialize() {
         eprintln!("Erro ao inicializar tarefas de trabalho: {error}");
+    }
+    if let Err(error) = sentinel::initialize() {
+        eprintln!("Erro ao inicializar diário do Sentinela: {error}");
     }
     if let Err(error) = modules::workspace::projects::initialize() {
         eprintln!("Erro ao inicializar banco de projetos: {error}");
