@@ -4,6 +4,8 @@
 
 **Versão em evolução de 07/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). O CI do GitHub Actions executa `cargo fmt --all -- --check`, `cargo check --locked` e `cargo test --locked`. Confira o resultado da execução correspondente ao commit que você está usando; CI verde não substitui testes de integração e validação real.
 
+> **Grifo Agent — não é um agente de IA. É o agente que permite que qualquer IA seja um agente.** 🤣
+>
 > **Inteligência não é fazer mais. É fazer melhor.**
 >
 > **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**
@@ -44,7 +46,7 @@ A interface agora permite alternar entre a disposição hierárquica e uma visã
 
 O primeiro registro de tarefas já está disponível no SQLite: use `/tarefa <objetivo>` para salvar e enviar um pacote objetivo à IA, e `/tarefas` para listar. A API oferece criação, consulta e recuperação do pacote em `/api/work-tasks`. A recuperação automática de contexto, edição da tarefa e handoff ainda estão em evolução.
 
-O Grifo fornece as ferramentas, permissões, contexto e memória para que modelos locais ou externos trabalhem nos arquivos como agentes. O modelo escolhido mantém liberdade de raciocínio; o Grifo controla as operações no computador. A camada Task Intelligence (especificada em [docs/TASK-INTELLIGENCE.md](docs/TASK-INTELLIGENCE.md)) ainda está em implementação incremental: o seletor de modos já existe, mas o pacote automático de contexto, tarefas estruturadas e handoffs versionados ainda não devem ser considerados concluídos.
+O Grifo fornece as ferramentas, permissões, contexto e memória para que modelos locais ou externos trabalhem nos arquivos como agentes. **Não é um agente de IA no sentido de ser um modelo autônomo: é o agente coordenador que permite que qualquer IA atue como agente.** O modelo escolhido mantém liberdade de raciocínio; o Grifo controla as operações no computador. A camada Task Intelligence (especificada em [docs/TASK-INTELLIGENCE.md](docs/TASK-INTELLIGENCE.md)) ainda está em implementação incremental: o seletor de modos já existe, mas o pacote automático de contexto, tarefas estruturadas e handoffs versionados ainda não devem ser considerados concluídos.
 
 ## O que ainda NÃO existe
 
