@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS sentinel_settings(id INTEGER PRIMARY KEY CHECK(id=1),
 CREATE TABLE IF NOT EXISTS sentinel_proposals(id INTEGER PRIMARY KEY AUTOINCREMENT,mission_id INTEGER NOT NULL,proposal_json TEXT NOT NULL,evidence_json TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT(datetime('now')),FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE);
 INSERT OR IGNORE INTO sentinel_settings(id,enabled,base_url,model) VALUES(1,0,'http://127.0.0.1:8080/v1','Qwen2.5-0.5B-Instruct');")?;c.execute("UPDATE sentinel_missions SET status='interrupted',finished_at=datetime('now') WHERE status='running'",[])?;Ok(())}
 #[derive(Debug,Clone,Serialize,Deserialize)]pub struct Settings{pub enabled:bool,pub base_url:String,pub model:String}
+pub fn is_enabled()->bool{load_settings().map(|s|s.enabled).unwrap_or(false)}
 pub fn load_settings()->rusqlite::Result<Settings>{let c=db()?;c.query_row("SELECT enabled,base_url,model FROM sentinel_settings WHERE id=1",[],|r|Ok(Settings{enabled:r.get::<_,i64>(0)?!=0,base_url:r.get(1)?,model:r.get(2)?}))}
 pub fn save_settings(s:&Settings)->Result<(),String>{
  let u=s.base_url.trim().trim_end_matches('/');
