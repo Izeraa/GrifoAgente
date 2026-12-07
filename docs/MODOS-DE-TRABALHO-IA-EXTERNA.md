@@ -43,6 +43,12 @@ Na primeira implementação, o modo livre aumenta os limites internos do runner 
 - Selecionar uma IA paga como principal continua sendo uma decisão explícita no Orquestrador. O modo livre não convoca provedores alternativos nem cria cobranças por conta própria.
 - O Sentinela registra operações mediadas pelo Grifo quando está ligado. Ele não observa magicamente ferramentas ou agentes que operem fora dos pontos de integração.
 
+## Preservação dos recursos nativos de cada provedor
+
+O modo livre remove o roteiro rígido do Grifo e amplia os tetos internos do runner, mas ainda não significa paridade total com todos os recursos nativos de cada fornecedor. O runner atual constrói `ModelConfig::local` e reconhece pedidos de ferramentas pelo protocolo JSON no texto. Isso é compatível com vários servidores OpenAI-compatible, mas pode não expor recursos específicos de APIs nativas, como formatos próprios de tool calling, controles de raciocínio estendido, cache de prompt ou modalidades adicionais.
+
+A próxima evolução do runner deve selecionar o adaptador nativo correto conforme o tipo de conexão e usar capacidades/limites verificados do modelo. Quando a capacidade for desconhecida, o Grifo não deve inventá-la nem reduzir silenciosamente o modelo a um perfil genérico. O usuário deve poder escolher os parâmetros avançados quando o provedor os oferecer.
+
 ## Relação com o Sentinela
 
 O modo livre não desliga nem altera o Sentinela. Quando habilitado, o Sentinela registra os eventos que passam pelas ferramentas mediadas pelo runner. O modo observador não bloqueia o raciocínio da IA. A interpretação dos eventos e os handoffs versionados serão ampliados em etapas.
