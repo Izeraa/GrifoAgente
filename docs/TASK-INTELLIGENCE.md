@@ -120,11 +120,12 @@ A rota `GET /api/work-tasks/{id}/context` e a criação de handoffs agora recebe
 
 - estado Git atual (`status --short --branch`) e commits recentes (`log`), quando a pasta é um repositório Git válido;
 - catálogo de mapas já existentes da Árvore, com seleção lexical dos até três mapas que mais coincidem com termos do objetivo;
+- símbolos já existentes no índice de Projetos (nome, assinatura, arquivo e linha), limitados aos projetos cuja raiz canônica permanece dentro da pasta de trabalho autorizada; cada resultado informa quando o projeto foi indexado;
 - trechos dos manifestos selecionados, limitados a um orçamento total;
 - notas explícitas sobre frescor, ausência de resultados e limites da correspondência lexical.
 
-A recuperação não faz varredura de arquivos, não reconstrói o índice de símbolos, não sincroniza histórico automaticamente e não modifica o projeto. A Árvore pode estar desatualizada; o Git representa o estado observado no momento da consulta. Correspondência lexical é uma heurística de seleção, não busca semântica nem prova de relevância. O packet informa essas limitações.
+A recuperação não faz varredura de arquivos, não reconstrói o índice de símbolos, não sincroniza histórico automaticamente e não modifica o projeto. A busca de símbolos usa apenas o índice já existente em `projects.sqlite3`; projetos sem índice atualizado podem não aparecer, e a data `last_scan` acompanha os resultados. A Árvore pode estar desatualizada; o Git representa o estado observado no momento da consulta. Correspondência lexical é uma heurística de seleção, não busca semântica nem prova de relevância. O packet informa essas limitações.
 
 Os snapshots criados por `POST /api/work-tasks/{id}/handoffs` incluem esse contexto dinâmico. O endpoint legado de packet sem estado de configuração continua oferecendo o contexto básico, sem inventar uma pasta de trabalho.
 
-Próxima fatia: integrar índice de símbolos e projetos cadastrados com hashes/frescor, melhorar a pontuação de relevância e apresentar uma prévia editável do packet antes do despacho.
+Próxima fatia: relacionar os símbolos e mapas selecionados a hashes/frescor dos arquivos, melhorar a pontuação de relevância e apresentar uma prévia editável do packet antes do despacho.
