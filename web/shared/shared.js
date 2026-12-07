@@ -427,7 +427,8 @@ async function runCommand(text) {
             setBusy(true);
             const prompt = await command.ask(arg);
             setBusy(false);
-            await askModel(prompt, text, command.options || {});
+            const defaults = window.getDefaultAskOptions ? window.getDefaultAskOptions() : {};
+            await askModel(prompt, text, { ...defaults, ...(command.options || {}) });
             return;
         }
 
