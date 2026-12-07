@@ -251,7 +251,16 @@ pub fn context_packet(id: i64) -> Result<Value, String> {
     let mut content = render_packet(&task);
     let artifacts = continuity["artifacts"].as_array().cloned().unwrap_or_default();
     let missions = continuity["missions"].as_array().cloned().unwrap_or_default();
-    if !artifacts.is_empty() || !missions.is_empty() {
+    let has_history = history.as_array().map_or(false, |items| !items.is_empty());
+    if has_history || !artifacts.is_empty() || !missions.is_empty() {
+        content.push_str("\n## Estado e histórico da tarefa\n");
+        content.push_str(&format!("Estado atual: {}\n", task.status));
+        for transition in history.as_array().into_iter().flatten().rev().take(20).rev() {
+            content.push_str(&format!(
+                "- {} → {} · origem: {} · {}\n",
+                transition["from"], transition["to"], transition["source"], transition["note"]
+            ));
+        }
         content.push_str("\n## Continuidade observada pelo Sentinela\n");
         content.push_str("Use os registros abaixo como histórico, não como garantia de que os arquivos continuam iguais. Confira os hashes atuais antes de editar.\n");
         for artifact in artifacts.iter().take(40) {
