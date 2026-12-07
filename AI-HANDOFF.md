@@ -58,13 +58,7 @@ O Grifo não é apenas uma interface para conversar com um modelo. Ele é a cama
 
 ## 3. Estado de referência desta documentação
 
-Esta documentação foi preparada a partir da branch `main`, commit:
-
-```text
-4cdcbf145c275b04419581e446f07a496997d591
-```
-
-Esse SHA é uma referência histórica do snapshot inspecionado. Antes de trabalhar, confira o HEAD atual:
+O SHA `4cdcbf145c275b04419581e446f07a496997d591` citado em versões anteriores é apenas uma referência histórica e não representa o estado atual. A atualização de continuidade no início deste documento registra a base inspecionada mais recente antes desta revisão. Sempre confira o HEAD atual da `main` antes de trabalhar. Antes de trabalhar, confira o HEAD atual:
 
 ```bash
 git status --short
