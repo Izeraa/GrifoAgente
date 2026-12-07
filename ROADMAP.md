@@ -82,8 +82,9 @@ Não construir uma estrutura grande de agentes antes de estabilizar o núcleo, o
 - [ ] Implementar Context Builder que recupere somente conhecimento relevante com proveniência e hashes.
 - [x] Criar Task Packet básico e comandos `/tarefa`, `/tarefas` e `/status-tarefa`; o pacote já é entregue ao modelo ao usar `/tarefa`.
 - [ ] Exibir prévia editável do Task Packet antes do despacho.
-- [ ] Associar artefatos, hashes e evidências por critério de aceitação; gerar handoffs versionados.
-- [ ] Permitir retomada por outro modelo com revalidação do estado atual.
+- [x] Registrar arquivos alterados por ferramentas observadas, hashes antes/depois e pré-verificação de integridade na retomada.
+- [x] Criar handoffs versionados e comando `/continuar <id>`.
+- [ ] Associar cada artefato aos critérios de aceitação e recuperar contexto adicional da Árvore, Git e índice de símbolos.
 
 A especificação está em [docs/TASK-INTELLIGENCE.md](docs/TASK-INTELLIGENCE.md). O modo livre não dá acesso fora das ferramentas autorizadas e não convoca provedores pagos alternativos automaticamente.
 
