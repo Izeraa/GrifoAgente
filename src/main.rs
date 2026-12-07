@@ -5,6 +5,7 @@ mod git;
 mod knowledge;
 mod llm;
 mod modules;
+mod orchestration;
 mod provider_catalog;
 mod provider_runtime;
 mod providers;
