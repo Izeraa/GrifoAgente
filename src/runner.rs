@@ -575,15 +575,84 @@ fn parse_tool_call(text: &str, known: &[String]) -> Option<(String, Value)> {
     Some((name, args))
 }
 
+fn snapshot_tool_paths(root:&Path,args:&Value)->Vec<Value>{
+ let root=match root.canonicalize(){Ok(p)=>p,Err(_)=>return Vec::new()};
+ let mut requested=Vec::new();
+ for key in ["path","file_path","file"] {
+  if let Some(path)=args.get(key).and_then(Value::as_str){requested.push(path.to_string());}
+ }
+ if let Some(paths)=args.get("paths").and_then(Value::as_array){
+  for path in paths.iter().filter_map(Value::as_str){requested.push(path.to_string());}
+ }
+ let mut snapshots=Vec::new();
+ for raw in requested {
+  let input=Path::new(raw.trim());
+  if raw.trim().is_empty(){continue;}
+  let candidate=if input.is_absolute(){input.to_path_buf()}else{root.join(input)};
+  let (path,exists)=if let Ok(canonical)=candidate.canonicalize(){
+   if !canonical.starts_with(&root){continue;}
+   (canonical,true)
+  }else{
+   let Some(parent)=candidate.parent() else{continue};
+   let Ok(parent)=parent.canonicalize() else{continue};
+   if !parent.starts_with(&root){continue;}
+   let Some(name)=candidate.file_name() else{continue};
+   (parent.join(name),false)
+  };
+  let Ok(relative)=path.strip_prefix(&root) else{continue};
+  let relative=relative.to_string_lossy().replace('\\'," /").replace(" /","/");
+  let mut hash=Value::Null;
+  let mut size=Value::Null;
+  if exists {
+   if let Ok(metadata)=std::fs::metadata(&path){
+    if metadata.is_file() && metadata.len()<=2_000_000 {
+     if let Ok(bytes)=std::fs::read(&path){
+      let digest=Sha256::digest(&bytes).iter().map(|b|format!("{b:02x}")).collect::<String>();
+      hash=json!(digest);size=json!(metadata.len() as i64);
+     }
+    }
+   }
+  }
+  snapshots.push(json!({"path":relative,"exists":exists,"sha256":hash,"size_bytes":size}));
+ }
+ snapshots
+}
+
+fn changed_artifacts(before:&[Value],after:&[Value])->Vec<Value>{
+ let mut changed=Vec::new();
+ for current in after {
+  let path=current["path"].as_str().unwrap_or("");
+  let previous=before.iter().find(|v|v["path"].as_str()==Some(path));
+  let before_exists=previous.map(|v|v["exists"].as_bool().unwrap_or(false)).unwrap_or(false);
+  let after_exists=current["exists"].as_bool().unwrap_or(false);
+  let before_hash=previous.and_then(|v|v["sha256"].as_str());
+  let after_hash=current["sha256"].as_str();
+  if before_exists==after_exists && before_hash==after_hash {continue;}
+  let state=if !before_exists&&after_exists{"created"}else if before_exists&&!after_exists{"deleted"}else{"modified"};
+  changed.push(json!({
+   "path":path,"before_sha256":before_hash,"after_sha256":after_hash,
+   "size_bytes":current["size_bytes"].as_i64(),"state":state
+  }));
+ }
+ changed
+}
+
 /// Executa uma ferramenta do Yoagent. Devolve (texto, deu_erro).
-async fn run_tool(tools:&[Box<dyn AgentTool>],name:&str,args:Value,mission_id:Option<i64>,max_chars:usize)->(String,bool){
+async fn run_tool(tools:&[Box<dyn AgentTool>],name:&str,args:Value,mission_id:Option<i64>,max_chars:usize,workspace:&str)->(String,bool){
  let Some(tool)=tools.iter().find(|t|t.name()==name)else{return("Ferramenta desconhecida.".into(),true)};
  let observed=args.clone();
+ let root=PathBuf::from(workspace);
+ let before=snapshot_tool_paths(&root,&observed);
  let(output,failed)=match tool.execute(args,ToolContext::new("call",name)).await{
   Ok(result)=>{let text=result.content.iter().filter_map(|p|match p{Content::Text{text}=>Some(text.as_str()),_=>None}).collect::<Vec<_>>().join("\n");let clipped:String=text.chars().take(max_chars).collect();if clipped.len()<text.len(){(format!("{}\n[resultado cortado]",clipped),false)}else{(clipped,false)}},
   Err(e)=>(format!("Erro: {}",e),true)
  };
- if let Some(id)=mission_id{let n=name.to_string();let recorded=output.clone();let _=tokio::task::spawn_blocking(move||crate::sentinel::record_tool_event(id,&n,observed,&recorded,failed)).await;}
+ if let Some(id)=mission_id{
+  let after=snapshot_tool_paths(&root,&observed);
+  let artifacts=changed_artifacts(&before,&after);
+  let n=name.to_string();let recorded=output.clone();
+  let _=tokio::task::spawn_blocking(move||crate::sentinel::record_tool_event(id,&n,observed,&recorded,failed,artifacts)).await;
+ }
  (output,failed)
 }
 /// Resumo curto do argumento principal de uma ferramenta, para mostrar na tela.
@@ -633,7 +702,7 @@ pub async fn chat(
     // Separa a última mensagem (o prompt) do histórico anterior
     let free_mode = input.mode.trim().eq_ignore_ascii_case("free");
     let mut messages = input.messages;
-    let last = match messages.pop() {
+    let mut last = match messages.pop() {
         Some(last) if last.role == "user" && !last.content.trim().is_empty() => last,
         _ => {
             return json_error(
@@ -671,8 +740,18 @@ pub async fn chat(
     let folder = config.agent_folder.clone();
     let api_key = config.api_key_or_dummy();
 
+    let mission_task_id=extract_work_task_id(&last.content);
+    if let Some(task_id)=mission_task_id {
+        let workspace=folder.clone();
+        if let Ok(Ok(report))=tokio::task::spawn_blocking(move||crate::sentinel::revalidate_task_artifacts(task_id,&workspace)).await {
+            let changed=report["changed_or_missing"].as_u64().unwrap_or(0);
+            last.content.push_str(&format!(
+                "\\n\\n## Pré-verificação de continuidade\\nO Grifo conferiu {} artefato(s) registrados. {} estão diferentes, ausentes ou indisponíveis. Confira os caminhos e hashes antes de editar; não sobrescreva mudanças posteriores sem entender a divergência.\\n{}",
+                report["checked"], changed, report["artifacts"]
+            ));
+        }
+    }
     let mission_goal=last.content.clone();
-    let mission_task_id=extract_work_task_id(&mission_goal);
     let sentinel_enabled=tokio::task::spawn_blocking(crate::sentinel::is_enabled).await.unwrap_or(false);
     let mission_id=if use_tools && sentinel_enabled{match tokio::task::spawn_blocking(move||crate::sentinel::start_mission(&mission_goal,mission_task_id)).await{Ok(Ok(id))=>Some(id),Ok(Err(e))=>{eprintln!("Sentinela: {}",e);None},Err(e)=>{eprintln!("Sentinela: {}",e);None}}}else{None};
     let (tx, rx) = mpsc::unbounded_channel::<String>();
@@ -829,7 +908,7 @@ pub async fn chat(
                         return;
                     }
 
-                    let (output, failed) = run_tool(&tools, &name, args, mission_id, max_tool_chars).await;
+                    let (output, failed) = run_tool(&tools, &name, args, mission_id, max_tool_chars, &folder).await;
                     mission_had_tool_error |= failed;
 
                     if !send(json!({ "type": "tool_end", "name": name, "error": failed })) {
