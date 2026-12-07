@@ -50,6 +50,8 @@ A árvore e o grafo continuam sendo duas visualizações da mesma rede de conhec
 - Criar Handoff para retomar tarefas entre modelos: objetivo, estado, passos, decisões, arquivos, pendências e evidências.
 - Registrar operações, diffs, backups, validações e resultados.
 - Criar migrações e backup/restauração antes de substituir estruturas existentes.
+- Distinguir fatos observados, interpretações de IA, decisões humanas, hipóteses e divergências.
+- Preservar histórico de mudanças sem converter automaticamente interpretações em fatos.
 
 ## Prioridade 4 — Execução verificável e QA
 
@@ -76,7 +78,9 @@ Não construir uma estrutura grande de agentes antes de estabilizar o núcleo, o
 - Compatibilidade com modelos locais e remotos.
 - Migração segura e preservação do conhecimento útil.
 - Nenhuma alegação de validação sem evidência.
-
+- Escolher ferramentas e dependências pela adequação ao problema, sem rejeição automática de módulos de terceiros.
+- Democratizar a capacidade de criar com modelos gratuitos, pagos e locais, respeitando os limites e a escolha do usuário.
+- Preservar a intenção original do projeto e pedir decisão humana diante de divergências relevantes não resolvidas.
 
 ## Prioridade 6 — Orquestração multi-provedor
 
@@ -84,26 +88,18 @@ A arquitetura completa está em docs/PROVIDER-ORCHESTRATION.md.
 
 - [x] Definir contratos internos para tipo de provedor, nível de acesso, capacidades, saúde, requisitos de tarefa e política de roteamento.
 - [x] Implementar ranking determinístico inicial com política gratuita-primeiro e testes unitários.
-- [ ] Persistir múltiplas conexões e modelos sem quebrar grifo-config.json legado.
+- [x] Persistir múltiplas conexões e modelos sem quebrar grifo-config.json legado.
+- [x] Isolar credenciais em arquivo local protegido e ignorado pelo Git.
+- [x] Expor API CRUD de conexões sem devolver chaves ao navegador.
 - [ ] Implementar adaptadores e testes HTTP simulados para APIs próprias, agregadores e backends locais.
 - [ ] Criar catálogo de modelos com capacidades verificadas e origem dos dados.
-- [ ] Integrar roteador ao runner e às análises de llm.rs, preservando a sessão e o contexto.
+- [ ] Integrar catálogo ao runner e às análises de llm.rs, preservando sessão e contexto.
 - [ ] Implementar fallback classificado, sem repetir operações com efeitos colaterais.
 - [ ] Registrar saúde, latência, uso, cotas e custos conhecidos.
 - [ ] Criar painel de conexões, modelos e política de seleção.
+- [ ] Evoluir o roteador para seleção por tarefa, capacidade, custo, disponibilidade, privacidade e recursos locais.
 
-Política do projeto: gratuitos primeiro; pagos somente quando habilitados explicitamente. Custo e capacidade desconhecidos não podem ser tratados como gratuitos ou suportados.
-
-
-## Prioridade 6 — Orquestração multi-provedor (continuação)
-
-- [x] Persistir conexões múltiplas no SQLite sem substituir a configuração legada.
-- [x] Isolar credenciais em arquivo local protegido e ignorado pelo Git.
-- [x] Expor API CRUD de conexões sem devolver chaves ao navegador.
-- [ ] Implementar descoberta de modelos e capacidades por conexão.
-- [ ] Integrar painel visual para gerenciar conexões.
-- [ ] Conectar adaptadores ao runner e habilitar roteamento/fallback seguro.
-
+Política atual: conexões locais são priorizadas; conexões remotas só entram no roteamento automático quando explicitamente marcadas como gratuitas. Custos e capacidades desconhecidos não podem ser tratados como gratuitos ou suportados. Serviços pagos podem ser habilitados conforme decisão explícita do usuário. A política atual ainda não é um roteador adaptativo completo.
 
 ## Prioridade 7 — Arquitetura modular e execução concorrente
 
@@ -119,9 +115,33 @@ A decisão arquitetural está documentada em [docs/ARQUITETURA-MODULAR.md](docs/
 - [ ] Migrar indexação, Git, relações, contexto e validação para módulos especializados.
 - [ ] Medir memória, CPU, latência e concorrência antes/depois.
 
-As bibliotecas não serão adicionadas antecipadamente só para constar no Cargo.toml. Cada dependência entra junto da funcionalidade que a utiliza e de seus testes.
-
+As bibliotecas não devem ser adicionadas sem uma funcionalidade que as utilize, mas também não devem ser rejeitadas por serem externas ou aumentarem o número de dependências. Cada peça entra quando houver benefício concreto, contrato, avaliação de licença/segurança e testes.
 
 ### Executor inicial
 
 A primeira versão executável e suas limitações estão descritas em [docs/EXECUTOR-TAREFAS.md](docs/EXECUTOR-TAREFAS.md). O handler workspace.inventory é a primeira tarefa especializada. A persistência inicial está em `GrifoAgente/tasks.sqlite3`; dependências DAG, cancelamento, deduplicação e demais trabalhadores continuam pendentes.
+
+## Prioridade 8 — Intenção humana, divergências e orquestração eficaz
+
+Decisões detalhadas e critérios estão em [docs/ORQUESTRACAO-MEMORIA-E-DEMOCRATIZACAO.md](docs/ORQUESTRACAO-MEMORIA-E-DEMOCRATIZACAO.md).
+
+- [ ] Persistir requisitos, objetivos, restrições e decisões humanas com escopo de projeto e proveniência.
+- [ ] Recuperar decisões relevantes antes de planejar ou executar tarefas relacionadas.
+- [ ] Criar registros de divergência entre modelos, vinculados às evidências e versões analisadas.
+- [ ] Executar verificações determinísticas e solicitar análises adicionais antes de pedir decisão humana.
+- [ ] Quando a divergência relevante permanecer, pausar a parte dependente e solicitar decisão do usuário; permitir progresso apenas em tarefas independentes.
+- [ ] Implementar eventos de evolução do projeto a partir de Git, filesystem, indexadores e resultados de testes.
+- [ ] Criar catálogo de ferramentas com capacidades, custos conhecidos, permissões, privacidade, requisitos online/offline e efeitos colaterais.
+- [ ] Fazer o orquestrador escolher operações locais antes de gastar tokens em tarefas determinísticas.
+- [ ] Permitir composição avaliada de ferramentas, bibliotecas e módulos internos ou de terceiros.
+- [ ] Exibir a justificativa da seleção e registrar ferramentas/modelos usados, evidências, custos conhecidos e limitações.
+
+### Critérios de aceite desta prioridade
+
+- O Grifo nunca confunde consenso de modelos com prova.
+- Nenhuma decisão humana explícita é sobrescrita por uma interpretação automática.
+- O usuário é consultado antes de uma escolha não resolvida que possa alterar a intenção do projeto.
+- Ferramentas offline são usadas quando resolvem a tarefa com segurança e evitam chamadas desnecessárias a modelos.
+- Modelos locais, gratuitos e pagos podem participar conforme capacidade e permissão.
+- Dependências de terceiros são avaliadas por utilidade, segurança, licença, compatibilidade e manutenção.
+- A memória mostra o que mudou, como foi observado e o que ainda é interpretação.
