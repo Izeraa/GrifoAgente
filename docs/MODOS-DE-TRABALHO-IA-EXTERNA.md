@@ -36,7 +36,7 @@ Na primeira implementação, o modo livre aumenta os limites internos do runner 
 
 - A raiz de workspace continua definida pelo usuário.
 - Ferramentas de escrita só aparecem quando a escrita está habilitada.
-- No Modo Grifo, ferramentas continuam opt-in; no modo livre elas só são usadas se o usuário as habilitou nas configurações.
+- No Modo Grifo, o modo orientado não ativa ferramentas de workspace; no modo livre, o runner respeita as opções atuais de leitura e escrita configuradas pelo usuário. A escrita permanece desligada por padrão.
 - No Modo Yoagent, ferramentas continuam disponíveis conforme a configuração atual, e escrita respeita a opção do usuário.
 - Não há shell arbitrário.
 - O modelo não recebe credenciais do cofre local.
