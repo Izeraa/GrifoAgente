@@ -88,11 +88,11 @@ O Sentinela não deve alegar observar agentes externos quando suas operações n
 ### Etapa 1 — Fundamento confiável
 - ampliar os eventos atuais com sessão do agente, objetivo e resultados estruturados;
 - registrar artefatos e hashes antes/depois quando disponíveis;
-- finalizar missões também em caminhos de erro, cancelamento e saída antecipada;
+- [x] finalizar missões em caminhos de erro, cancelamento, desconexão e saída antecipada;
 - testar o ciclo de observação com ferramentas reais do runner.
 
 ### Etapa 2 — Estado de trabalho
-- introduzir itens de trabalho com estados e evidências;
+- [x] introduzir estados de tarefa e histórico de transições;\n- [x] vincular missões do Sentinela às tarefas e atualizar estado operacional sem declarar conclusão automática;\n- introduzir itens de trabalho detalhados com evidências por arquivo e critério;
 - reconstruir o que foi concluído, parcial, pendente, bloqueado ou incerto;
 - distinguir declarações do agente de resultados verificados.
 
