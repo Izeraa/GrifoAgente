@@ -310,6 +310,14 @@ struct OrchestrationSelectionInput {
     alternative_ids: Vec<i64>,
 }
 
+#[derive(Debug, Deserialize)]
+struct SentinelPowerInput { enabled: bool }
+async fn sentinel_runtime_status()->Response { (StatusCode::OK,Json(crate::llama_runtime::status().await)).into_response() }
+async fn sentinel_runtime_power(Json(input):Json<SentinelPowerInput>)->Response {
+    let result=if input.enabled { crate::llama_runtime::start().await } else { crate::llama_runtime::stop().await };
+    match result { Ok(v)=>(StatusCode::OK,Json(v)).into_response(), Err(e)=>error_response(StatusCode::BAD_GATEWAY,e).into_response() }
+}
+
 async fn sentinel_get_settings()->Response{match tokio::task::spawn_blocking(crate::sentinel::load_settings).await{Ok(Ok(s))=>(StatusCode::OK,Json(json!({"success":true,"settings":s}))).into_response(),_=>error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao carregar configurações do Sentinela.").into_response()}}
 async fn sentinel_save_settings(Json(s):Json<crate::sentinel::Settings>)->Response{match tokio::task::spawn_blocking(move||crate::sentinel::save_settings(&s)).await{Ok(Ok(()))=>sentinel_get_settings().await,Ok(Err(e))=>error_response(StatusCode::BAD_REQUEST,e).into_response(),Err(e)=>error_response(StatusCode::INTERNAL_SERVER_ERROR,e.to_string()).into_response()}}
 async fn sentinel_missions()->Response{match tokio::task::spawn_blocking(crate::sentinel::list_missions).await{Ok(Ok(v))=>(StatusCode::OK,Json(v)).into_response(),_=>error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao consultar missões.").into_response()}}
@@ -370,6 +378,7 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
     .route("/api/providers/{id}", axum::routing::delete(delete_provider))
     .route("/api/orchestration", get(get_orchestration_selection).put(save_orchestration_selection))
     .route("/api/sentinel/settings", get(sentinel_get_settings).put(sentinel_save_settings))
+    .route("/api/sentinel/runtime", get(sentinel_runtime_status).post(sentinel_runtime_power))
     .route("/api/sentinel/missions", get(sentinel_missions))
     .route("/api/sentinel/missions/{id}/events", get(sentinel_events))
     .route("/api/sentinel/missions/{id}/analyze", post(sentinel_analyze))
