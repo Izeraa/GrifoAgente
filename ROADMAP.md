@@ -76,11 +76,12 @@ Não construir uma estrutura grande de agentes antes de estabilizar o núcleo, o
 - [x] Separar modo orientado pelo Grifo e modo livre no contrato do runner.
 - [x] Ampliar os limites de contexto, saída, rodadas de ferramentas e resultados no modo livre, respeitando limites reais do provedor/runtime.
 - [ ] Preservar recursos nativos de cada provedor (tool calling, raciocínio estendido, cache, multimodalidade e limites reais) em vez de achatar todos os modelos em um protocolo genérico.
-- [x] Persistir TaskSpec inicial com objetivo, modo, escopo, não-objetivos e critérios; API e Task Packet básicos.\n- [x] Adicionar ciclo de estados explícito e histórico auditável de transições da tarefa. **Atualização manual via API e comando de chat; ainda não é sincronizado automaticamente com a execução.**\n- [ ] Associar automaticamente execução, sessão do modelo e eventos do Sentinela à tarefa.
+- [x] Persistir TaskSpec inicial com objetivo, modo, escopo, não-objetivos e critérios; API e Task Packet básicos.\n- [x] Adicionar ciclo de estados explícito e histórico auditável de transições da tarefa. **Atualização manual via API e comando de chat; ainda não é sincronizado automaticamente com a execução.**
+- [x] Associar o pacote de tarefa à missão do Sentinela e sincronizar estados de execução/falha/interrupção. **Conclusão final continua dependendo de revisão humana.**
 - [ ] Implementar Context Builder que recupere somente conhecimento relevante com proveniência e hashes.
 - [x] Criar Task Packet básico e comandos `/tarefa` e `/tarefas`; o pacote já é entregue ao modelo ao usar `/tarefa`.
 - [ ] Exibir prévia editável do Task Packet antes do despacho.
-- [ ] Associar tarefas, sessões de IA, eventos do Sentinela, artefatos e handoffs versionados.
+- [ ] Associar artefatos, hashes e evidências por critério de aceitação; gerar handoffs versionados.
 - [ ] Permitir retomada por outro modelo com revalidação do estado atual.
 
 A especificação está em [docs/TASK-INTELLIGENCE.md](docs/TASK-INTELLIGENCE.md). O modo livre não dá acesso fora das ferramentas autorizadas e não convoca provedores pagos alternativos automaticamente.
