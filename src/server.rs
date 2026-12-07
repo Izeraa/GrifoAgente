@@ -303,6 +303,45 @@ async fn projects_symbols(Path(id): Path<i64>, Query(query): Query<ProjectFileQu
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct OrchestrationSelectionInput {
+    primary_id: Option<i64>,
+    #[serde(default)]
+    alternative_ids: Vec<i64>,
+}
+
+async fn get_orchestration_selection() -> Response {
+    match tokio::task::spawn_blocking(crate::orchestration::load).await {
+        Ok(Ok(selection)) => (StatusCode::OK, Json(json!({"success":true,"selection":selection}))).into_response(),
+        _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível carregar a seleção global de IAs.").into_response(),
+    }
+}
+
+async fn save_orchestration_selection(Json(input): Json<OrchestrationSelectionInput>) -> Response {
+    if input.alternative_ids.len() > 32 {
+        return error_response(StatusCode::BAD_REQUEST, "O limite é de 32 IAs alternativas.").into_response();
+    }
+    let records = match tokio::task::spawn_blocking(crate::database::list_provider_connections).await {
+        Ok(Ok(records)) => records,
+        _ => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível consultar as conexões cadastradas.").into_response(),
+    };
+    let exists = |id: i64| records.iter().any(|record| record.id == id && record.enabled);
+    if input.primary_id.is_some_and(|id| !exists(id)) {
+        return error_response(StatusCode::BAD_REQUEST, "A IA principal precisa ser uma conexão existente e habilitada.").into_response();
+    }
+    if input.alternative_ids.iter().any(|id| !exists(*id)) {
+        return error_response(StatusCode::BAD_REQUEST, "Todas as IAs alternativas precisam existir e estar habilitadas.").into_response();
+    }
+    let selection = crate::orchestration::Selection {
+        primary_id: input.primary_id,
+        alternative_ids: input.alternative_ids,
+    };
+    match tokio::task::spawn_blocking(move || crate::orchestration::save(&selection)).await {
+        Ok(Ok(())) => get_orchestration_selection().await,
+        _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível salvar a seleção global de IAs.").into_response(),
+    }
+}
+
 pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler::TaskScheduler>) -> Router {
     // Prefere ./web (a pasta do projeto onde o servidor roda); se não existir,
     // usa o caminho fixado na compilação.
@@ -322,6 +361,7 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
     .route("/api/config", post(save_config).get(get_config))
     .route("/api/providers", get(list_providers).post(save_provider))
     .route("/api/providers/{id}", axum::routing::delete(delete_provider))
+    .route("/api/orchestration", get(get_orchestration_selection).put(save_orchestration_selection))
     .merge(crate::provider_catalog::routes())
     .route("/api/test", post(test_connection))
     .route("/api/chat", post(crate::runner::chat))
