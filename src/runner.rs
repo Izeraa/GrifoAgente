@@ -631,7 +631,8 @@ pub async fn chat(
     let api_key = config.api_key_or_dummy();
 
     let mission_goal=last.content.clone();
-    let mission_id=if use_tools{match tokio::task::spawn_blocking(move||crate::sentinel::start_mission(&mission_goal)).await{Ok(Ok(id))=>Some(id),Ok(Err(e))=>{eprintln!("Sentinela: {}",e);None},Err(e)=>{eprintln!("Sentinela: {}",e);None}}}else{None};
+    let sentinel_enabled=tokio::task::spawn_blocking(crate::sentinel::is_enabled).await.unwrap_or(false);
+    let mission_id=if use_tools && sentinel_enabled{match tokio::task::spawn_blocking(move||crate::sentinel::start_mission(&mission_goal)).await{Ok(Ok(id))=>Some(id),Ok(Err(e))=>{eprintln!("Sentinela: {}",e);None},Err(e)=>{eprintln!("Sentinela: {}",e);None}}}else{None};
     let (tx, rx) = mpsc::unbounded_channel::<String>();
 
     tokio::spawn(async move {
