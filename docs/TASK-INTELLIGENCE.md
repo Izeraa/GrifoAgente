@@ -94,7 +94,7 @@ Não confundir a fila interna do scheduler com a lista de tarefas de trabalho do
 
 Primeira fatia implementada: tabela `work_tasks` em `grifo.sqlite3`, criação/listagem/consulta, geração de Task Packet e comandos `/tarefa` e `/tarefas` nos dois chats. A segunda fatia adiciona estados explícitos (`prepared`, `running`, `partial`, `blocked`, `completed`, `failed`, `cancelled`, `needs_user`), transições validadas e histórico auditável. A criação recebe objetivo e modo; a API também aceita escopo, não-objetivos, critérios de aceitação e verificações. A tarefa ainda não tem edição de campos, status operacional completo, associação automática ao Sentinela nem Context Builder dinâmico. Não confundir esse registro inicial com o fluxo completo de execução/continuidade.
 
-APIs atuais: `POST /api/work-tasks`, `GET /api/work-tasks`, `GET /api/work-tasks/{id}`, `GET /api/work-tasks/{id}/packet`, `PUT /api/work-tasks/{id}/status` e `GET /api/work-tasks/{id}/status-history`. A mudança de estado registra origem manual e observação opcional; não prova execução nem conclusão.
+APIs atuais: `POST /api/work-tasks`, `GET /api/work-tasks`, `GET /api/work-tasks/{id}`, `GET /api/work-tasks/{id}/packet`, `PUT /api/work-tasks/{id}/status` e `GET /api/work-tasks/{id}/status-history`. A mudança de estado registra origem manual e observação opcional; não prova execução nem conclusão. Os estados terminais `completed` e `cancelled` não podem ser reabertos por uma transição comum; `failed` pode voltar a `running` para uma tentativa explícita.
 
 1. Completar edição de TaskSpec e sincronizar estados com execução real, eventos observados e evidências do Sentinela.
 2. Construir Task Packet determinístico com referências, hashes e limites de contexto.
