@@ -112,3 +112,19 @@ APIs atuais: `POST /api/work-tasks`, `GET /api/work-tasks`, `GET /api/work-tasks
 - A próxima IA sabe o que foi feito, o que falta e quais evidências sustentam o estado.
 - Nenhuma interpretação é promovida a fato sem proveniência.
 - Falhas ou limites do Sentinela não impedem o chat e o workspace de funcionar.
+
+
+## Context Builder — recuperação inicial do projeto
+
+A rota `GET /api/work-tasks/{id}/context` e a criação de handoffs agora recebem a pasta de trabalho configurada e acrescentam um bloco de contexto recuperado em modo somente leitura:
+
+- estado Git atual (`status --short --branch`) e commits recentes (`log`), quando a pasta é um repositório Git válido;
+- catálogo de mapas já existentes da Árvore, com seleção lexical dos até três mapas que mais coincidem com termos do objetivo;
+- trechos dos manifestos selecionados, limitados a um orçamento total;
+- notas explícitas sobre frescor, ausência de resultados e limites da correspondência lexical.
+
+A recuperação não faz varredura de arquivos, não reconstrói o índice de símbolos, não sincroniza histórico automaticamente e não modifica o projeto. A Árvore pode estar desatualizada; o Git representa o estado observado no momento da consulta. Correspondência lexical é uma heurística de seleção, não busca semântica nem prova de relevância. O packet informa essas limitações.
+
+Os snapshots criados por `POST /api/work-tasks/{id}/handoffs` incluem esse contexto dinâmico. O endpoint legado de packet sem estado de configuração continua oferecendo o contexto básico, sem inventar uma pasta de trabalho.
+
+Próxima fatia: integrar índice de símbolos e projetos cadastrados com hashes/frescor, melhorar a pontuação de relevância e apresentar uma prévia editável do packet antes do despacho.
