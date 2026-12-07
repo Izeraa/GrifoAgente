@@ -141,7 +141,7 @@ pub fn revalidate_task_artifacts(task_id:i64,workspace:&str)->rusqlite::Result<V
   let current=hash_workspace_file(&root,&path);
   let (status,actual,size)=match current{
    Some((hash,size))=>{let status=if expected.as_deref()==Some(hash.as_str()){"unchanged"}else{"changed"};(status,Some(hash),Some(size))},
-   None=>{let safe_parent=root.canonicalize().ok().and_then(|r|Path::new(&path).parent().map(|p|r.join(p).canonicalize().ok().map(|c|c.starts_with(&r)).unwrap_or(false))).unwrap_or(false);if safe_parent&&expected.is_none(){("unchanged",None,None)}else if safe_parent{"missing",None,None}else{"unavailable",None,None}}
+   None=>{let safe_parent=root.canonicalize().ok().and_then(|r|Path::new(&path).parent().map(|p|r.join(p).canonicalize().ok().map(|c|c.starts_with(&r)).unwrap_or(false))).unwrap_or(false);if safe_parent&&expected.is_none(){("unchanged",None,None)}else if safe_parent{("missing",None,None)}else{("unavailable",None,None)}}
   };
   c.execute("UPDATE sentinel_artifacts SET validation_status=?1,validated_at=datetime('now') WHERE id=?2",params![status,id])?;
   checked.push(json!({"artifact_id":id,"path":path,"expected_sha256":expected,"current_sha256":actual,"size_bytes":size,"status":status}));
