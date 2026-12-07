@@ -40,7 +40,11 @@ A interface agora permite alternar entre a disposição hierárquica e uma visã
 
 > **Princípio do Grifo:** uma IA não deve apenas armazenar informações. Deve preservar e explorar a origem, as relações, as dependências e a evolução de cada conhecimento.
 
-## IA externa e continuidade\n\nO Grifo fornece as ferramentas, permissões, contexto e memória para que modelos locais ou externos trabalhem nos arquivos como agentes. O modelo escolhido mantém liberdade de raciocínio; o Grifo controla as operações no computador. A camada Task Intelligence (especificada em [docs/TASK-INTELLIGENCE.md](docs/TASK-INTELLIGENCE.md)) ainda está em implementação incremental: o seletor de modos já existe, mas o pacote automático de contexto, tarefas estruturadas e handoffs versionados ainda não devem ser considerados concluídos.\n\n## O que ainda NÃO existe
+## IA externa e continuidade
+
+O Grifo fornece as ferramentas, permissões, contexto e memória para que modelos locais ou externos trabalhem nos arquivos como agentes. O modelo escolhido mantém liberdade de raciocínio; o Grifo controla as operações no computador. A camada Task Intelligence (especificada em [docs/TASK-INTELLIGENCE.md](docs/TASK-INTELLIGENCE.md)) ainda está em implementação incremental: o seletor de modos já existe, mas o pacote automático de contexto, tarefas estruturadas e handoffs versionados ainda não devem ser considerados concluídos.
+
+## O que ainda NÃO existe
 
 O orquestrador adaptativo completo, a memória com proveniência detalhada e resolução persistente de divergências, Handoff, Mascarados e Professores como módulos especializados, integração MCP e o scheduler completo continuam em evolução. A persistência inicial de tarefas já está implementada; dependências, cancelamento e deduplicação ainda estão pendentes. A visão de longo prazo inclui uma API local segura acessível pelo celular, integração com VS Code/VSCodium, tradução assistida de Rust para Kotlin e um editor próprio mais poderoso. Essas ideias ficam registradas para o futuro distante: não desviam as etapas atuais de fazer os modelos funcionarem e consolidar o núcleo.
 
@@ -79,7 +83,8 @@ Resumo em [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md). O PC alvo é modesto (
 **Para continuidade por outras IAs:** comece por [AI-HANDOFF.md](AI-HANDOFF.md), que aponta para o [mapa do código](docs/AI-CODE-MAP.md), o [modelo de dados SQLite](docs/AI-DATA-MODEL.md) e a [referência da API](docs/AI-API-REFERENCE.md).
 
 - [Filosofia do Grifo](docs/FILOSOFIA.md)
-- [Orquestrador leve — IA principal e alternativas](docs/ORQUESTRADOR-LEVE.md) — uma IA basta; alternativas não iniciam nem consomem recursos só por estarem cadastradas.\n- [Orquestração, memória e democratização](docs/ORQUESTRACAO-MEMORIA-E-DEMOCRATIZACAO.md) — decisões acordadas, contratos propostos e etapas ainda planejadas.
+- [Orquestrador leve — IA principal e alternativas](docs/ORQUESTRADOR-LEVE.md) — uma IA basta; alternativas não iniciam nem consomem recursos só por estarem cadastradas.
+- [Orquestração, memória e democratização](docs/ORQUESTRACAO-MEMORIA-E-DEMOCRATIZACAO.md) — decisões acordadas, contratos propostos e etapas ainda planejadas.
 - [Plano de evolução](docs/PLANO-EVOLUCAO.md) · [Roadmap](ROADMAP.md) · [Status de implementação](IMPLEMENTATION_STATUS.md)
 - [Arquitetura modular](docs/ARQUITETURA-MODULAR.md) · [Executor de tarefas](docs/EXECUTOR-TAREFAS.md) · [Dados locais](docs/DADOS-LOCAIS.md)
 - [SQLite](docs/SQLITE-ARCHITECTURE.md) · [Provedores](docs/PROVIDERS.md) · [Roteamento](docs/ROTEAMENTO-PROVEDORES.md) · [Limites](docs/GRIFO-LIMITES.md)
