@@ -6,6 +6,8 @@ O Sentinela existe para preservar a continuidade do trabalho quando uma IA execu
 
 O Sentinela não deve depender apenas do relato produzido pela IA executora. Deve reunir evidências das operações observadas nos pontos de integração autorizados.
 
+Quando um pacote `# Tarefa Grifo #ID` chega ao runner com ferramentas habilitadas e o Sentinela ativo, a missão é associada ao registro `work_tasks`. O Sentinela registra as transições de estado e mantém a conclusão em `partial` até que uma pessoa revise as evidências.
+
 ## Responsabilidades
 
 1. **Observar:** registrar solicitações de ferramentas, operações, arquivos envolvidos, resultados, erros e alterações confirmadas.
