@@ -17,7 +17,7 @@
 ## O que existe
 
 - Backend Rust 2021 (Tokio + Axum), servindo a interface web em `127.0.0.1:3000`.
-- Duas interfaces de chat: **Modo Grifo** e **Modo Yoagent**, ambas com seletor entre **Orientado pelo Grifo** e **Liberdade da IA**. No modo livre, o modelo decide a abordagem e pode usar as ferramentas habilitadas; no Modo Grifo, essas ferramentas continuam opt-in nas configurações. Veja [docs/MODOS-DE-TRABALHO-IA-EXTERNA.md](docs/MODOS-DE-TRABALHO-IA-EXTERNA.md).
+- Duas interfaces de chat: **Modo Grifo** e **Modo Yoagent**, ambas com seletor entre **Orientado pelo Grifo** e **Liberdade da IA**. No modo livre, o modelo decide a abordagem e pode usar as ferramentas habilitadas; no Modo Grifo, o modo livre respeita as opções de ferramentas e escrita configuradas. Veja [docs/MODOS-DE-TRABALHO-IA-EXTERNA.md](docs/MODOS-DE-TRABALHO-IA-EXTERNA.md).
 - **Roteamento multi-provedor em runtime**: o chat prioriza conexões locais e conexões remotas explicitamente marcadas como gratuitas; custos desconhecidos e pagos ficam fora da seleção automática. Sem conexão elegível, mantém a configuração legada. Ver [docs/ROTEAMENTO-PROVEDORES.md](docs/ROTEAMENTO-PROVEDORES.md).
 - **Orquestrador leve**: IA principal e alternativas opcionais, com catálogo de modelos consultado manualmente por conexão. A descoberta lê apenas `/models`, não inicia modelos, não envia prompts e mantém capacidades/preços desconhecidos até confirmação. Ver [docs/ORQUESTRADOR-LEVE.md](docs/ORQUESTRADOR-LEVE.md).
 - **Fonte do modelo** configurável: Llamafile, Ollama, ChatGPT/OpenAI, Claude (Anthropic), DeepSeek, NVIDIA NIM e outro endpoint compatível com OpenAI. Ver [docs/PROVIDERS.md](docs/PROVIDERS.md).
