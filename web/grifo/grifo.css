@@ -646,3 +646,38 @@ a.new-chat { display: block; text-align: center; text-decoration: none; margin-t
 
 #list_models { margin-top: 8px; align-self: flex-start; }
 #model_pick, #model_filter { margin-top: 8px; }
+
+
+/* ---------- Orquestrador leve ---------- */
+.orchestration-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0 0 18px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-deep);
+}
+.orchestration-panel h3 { margin: 0; color: var(--cream); font-size: 1rem; }
+.orchestration-panel p { margin: 0; color: var(--muted); font-size: 0.84rem; line-height: 1.45; }
+.orchestration-panel label { margin-top: 4px; font-size: 0.88rem; }
+.orchestration-panel select, .orchestration-panel input {
+    min-width: 0;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text);
+    background: var(--panel);
+}
+.orchestration-alternatives { display: flex; flex-direction: column; gap: 6px; }
+.orchestration-option { display: flex; align-items: flex-start; gap: 8px; margin: 0 !important; font-weight: 400; }
+.orchestration-option input { margin-top: 3px; accent-color: var(--amber); }
+.orchestration-option span { overflow-wrap: anywhere; font-weight: 400; }
+.orchestration-add { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.orchestration-add button { grid-column: 1 / -1; padding: 9px 12px; border-radius: 8px; }
+.orchestration-panel > button { padding: 10px 14px; border-radius: 8px; }
+.orchestration-status { min-height: 1.2em; }
+@media (max-width: 520px) {
+    .orchestration-add { grid-template-columns: 1fr; }
+}
