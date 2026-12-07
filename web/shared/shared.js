@@ -49,6 +49,23 @@ const el = {
 };
 
 const STORAGE_KEY = "grifo-chat-v1";
+const SESSION_KEY = "grifo-session-id-v1";
+function getSessionId() {
+    try {
+        let id = localStorage.getItem(SESSION_KEY);
+        if (!id) {
+            id = (globalThis.crypto?.randomUUID?.() || ("sess-" + Date.now() + "-" + Math.random().toString(36).slice(2)));
+            localStorage.setItem(SESSION_KEY, id);
+        }
+        return id;
+    } catch (_) { return "sess-" + Date.now(); }
+}
+function rotateSessionId() {
+    try {
+        const id = globalThis.crypto?.randomUUID?.() || ("sess-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+        localStorage.setItem(SESSION_KEY, id);
+    } catch (_) { /* armazenamento indisponível */ }
+}
 const MAX_FILE_CHARS = 12000;
 
 let history = [];
@@ -190,6 +207,17 @@ function addMessage(role, content, { error = false } = {}) {
 // Histórico
 // ----------------------------------------------------------
 
+async function archiveHistorySnapshot(messages, session = getSessionId()) {
+    if (!Array.isArray(messages) || messages.length === 0) return;
+    try {
+        await fetch("/api/memory/conversations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: session, messages }),
+        });
+    } catch (_) { /* memória histórica indisponível; o histórico local continua funcionando */ }
+}
+
 async function saveHistory() {
     const recent = history.slice(-60);
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(recent)); } catch (_) { /* sem armazenamento */ }
@@ -200,6 +228,7 @@ async function saveHistory() {
             body: JSON.stringify({ messages: recent }),
         });
     } catch (_) { /* servidor indisponível */ }
+    await archiveHistorySnapshot(recent);
 }
 
 async function restoreHistory() {
@@ -223,7 +252,10 @@ async function restoreHistory() {
 }
 
 function resetChat() {
+    const previous = history.slice(-60);
+    archiveHistorySnapshot(previous).finally(() => {});
     history = [];
+    rotateSessionId();
     saveHistory();
     el.messages.querySelectorAll(".msg").forEach((node) => node.remove());
     el.welcome.style.display = "";
