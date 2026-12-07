@@ -6,7 +6,7 @@ O Sentinela existe para preservar a continuidade do trabalho quando uma IA execu
 
 O Sentinela não deve depender apenas do relato produzido pela IA executora. Deve reunir evidências das operações observadas nos pontos de integração autorizados.
 
-Quando um pacote `# Tarefa Grifo #ID` chega ao runner com ferramentas habilitadas e o Sentinela ativo, a missão é associada ao registro `work_tasks`. O Sentinela registra as transições de estado e mantém a conclusão em `partial` até que uma pessoa revise as evidências.
+Quando um pacote `# Tarefa Grifo #ID` chega ao runner com ferramentas habilitadas e o Sentinela ativo, a missão é associada ao registro `work_tasks`. O Sentinela registra as transições de estado, captura caminhos de arquivos alterados pelas ferramentas mediadas pelo runner e guarda hashes SHA-256 antes/depois. Na retomada, o Grifo compara o estado atual com o último hash observado e informa divergências; não restaura nem sobrescreve arquivos automaticamente. A conclusão permanece em `partial` até que uma pessoa revise as evidências.
 
 ## Responsabilidades
 
@@ -15,6 +15,12 @@ Quando um pacote `# Tarefa Grifo #ID` chega ao runner com ferramentas habilitada
 3. **Preservar:** armazenar decisões, restrições, descobertas, dependências e proveniência no SQLite.
 4. **Preparar a continuidade:** gerar um pacote compacto e verificável para a próxima IA.
 5. **Verificar:** permitir que a próxima IA confira o estado atual antes de agir, pois arquivos podem ter mudado depois da missão anterior.
+
+## Artefatos e revalidação
+
+Para operações de ferramentas que recebem um caminho de arquivo, o runner captura um snapshot antes e depois da execução. Quando detecta criação, alteração ou remoção, grava no SQLite o caminho relativo, ferramenta, hash SHA-256 anterior/posterior, tamanho e estado da validação. O conteúdo bruto do arquivo não é duplicado no diário.
+
+A captura cobre somente arquivos que passam pelos pontos de ferramenta observados e respeita a pasta autorizada. Arquivos acima do limite de captura, caminhos fora do workspace e operações não mediadas não são declarados observados. A revalidação compara o último hash conhecido com o arquivo atual e marca `unchanged`, `changed`, `missing` ou `unavailable`.
 
 ## Dois níveis de memória
 
@@ -96,6 +102,8 @@ O Sentinela não deve alegar observar agentes externos quando suas operações n
 ### Etapa 2 — Estado de trabalho
 - [x] introduzir estados de tarefa e histórico de transições;
 - [x] vincular missões do Sentinela às tarefas e atualizar estado operacional sem declarar conclusão automática;
+- [x] registrar artefatos alterados por ferramentas observadas com hashes antes/depois e revalidar na retomada;
+- [x] gerar handoffs versionados e pacote `/continuar`;
 - introduzir itens de trabalho detalhados com evidências por arquivo e critério;
 - reconstruir o que foi concluído, parcial, pendente, bloqueado ou incerto;
 - distinguir declarações do agente de resultados verificados.
