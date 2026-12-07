@@ -54,7 +54,7 @@ pub async fn start() -> Result<serde_json::Value, String> {
     let child = Command::new("llama-server")
         .arg("-m").arg(&model).arg("--host").arg("127.0.0.1")
         .arg("--port").arg("8080").arg("--ctx-size").arg("2048")
-        .arg("--alias").arg("Qwen2.5-0.5B-Instruct")
+        .arg("--alias").arg(model.file_stem().unwrap_or_default().to_string_lossy().as_ref())
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .kill_on_drop(true).spawn()
         .map_err(|e| format!("Não foi possível iniciar llama-server. Instale o runtime llama.cpp e deixe llama-server no PATH. Detalhe: {e}"))?;
@@ -65,7 +65,7 @@ pub async fn start() -> Result<serde_json::Value, String> {
             let mut settings = crate::sentinel::load_settings().map_err(|e| e.to_string())?;
             settings.enabled = true;
             settings.base_url = "http://127.0.0.1:8080/v1".into();
-            settings.model = "Qwen2.5-0.5B-Instruct".into();
+            settings.model = model.file_stem().unwrap_or_default().to_string_lossy().to_string();
             crate::sentinel::save_settings(&settings)?;
             return Ok(status().await);
         }
@@ -86,6 +86,7 @@ pub async fn start() -> Result<serde_json::Value, String> {
 pub async fn stop() -> Result<serde_json::Value, String> {
     let mut guard = server().lock().await;
     if let Some(mut child) = guard.take() { let _ = child.kill().await; let _ = child.wait().await; }
+    drop(guard);
     let mut settings = crate::sentinel::load_settings().map_err(|e| e.to_string())?;
     settings.enabled = false;
     crate::sentinel::save_settings(&settings)?;
