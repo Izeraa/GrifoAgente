@@ -150,11 +150,11 @@ fn render_packet(task: &WorkTask) -> String {
         "Siga o objetivo e o escopo. Use somente o contexto necessário e evite trabalho fora do pedido."
     };
     format!(
-        "# Tarefa Grifo #{}\n\n## Objetivo\n{}\n\n## Modo\n{}\n\n## Escopo autorizado\n{}\n## Não solicitado\n{}\n## Critérios de conclusão\n{}\n## Verificações necessárias\n{}\n## Instruções\n{}\n\nExecute o trabalho usando as ferramentas disponíveis do Grifo. Não declare sucesso sem evidências. Se faltar uma informação essencial ou houver conflito com a intenção do usuário, pare a parte afetada e peça esclarecimento.\n",
+        "# Tarefa Grifo #{}\n\n## Objetivo\n{}\n\n## Modo\n{}\n\n## Escopo da tarefa\n{}\nO escopo descrito aqui não amplia permissões: o acesso real continua limitado à pasta e às ferramentas autorizadas no Grifo.\n\n## Não solicitado\n{}\n## Critérios de conclusão\n{}\n## Verificações necessárias\n{}\n## Instruções\n{}\n\nExecute o trabalho usando as ferramentas disponíveis do Grifo. Não declare sucesso sem evidências. Se faltar uma informação essencial ou houver conflito com a intenção do usuário, pare a parte afetada e peça esclarecimento.\n",
         task.id,
         task.goal,
         task.mode,
-        bullets(&task.scope, "Usar a pasta autorizada e as permissões configuradas no Grifo."),
+        bullets(&task.scope, "Não especificado; use somente a pasta e as ferramentas autorizadas no Grifo."),
         bullets(&task.non_goals, "Não foram definidos não-objetivos adicionais; não amplie o pedido por iniciativa própria."),
         bullets(&task.acceptance_criteria, "Relate o que foi feito e quais evidências foram obtidas."),
         bullets(&task.required_checks, "Executar apenas verificações pertinentes e necessárias para sustentar a conclusão."),
