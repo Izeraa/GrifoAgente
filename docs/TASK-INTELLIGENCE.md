@@ -33,7 +33,7 @@ Cada tarefa persistida deve representar, no mínimo:
 - provedor/modelo selecionado, quando conhecido;
 - estado e timestamps.
 
-Estados de trabalho: queued, ready, running, partial, blocked, completed, failed, cancelled e needs_user. O estado terminal deve ser sustentado por evidência; a mensagem da IA, isoladamente, não prova conclusão.
+Estados persistidos nesta etapa: `prepared`, `running`, `partial`, `blocked`, `completed`, `failed`, `cancelled` e `needs_user`. As transições são validadas e registradas no histórico. A atualização atual é manual; a sincronização com execução real e evidências ainda será integrada. O estado terminal deve ser sustentado por evidência; a mensagem da IA, isoladamente, não prova conclusão.
 
 ## Task Packet
 
