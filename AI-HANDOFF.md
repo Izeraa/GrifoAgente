@@ -375,3 +375,8 @@ Commit / PR:
 ---
 
 **Mensagem ao próximo modelo:** você não precisa concordar com todas as decisões anteriores. Pode propor uma arquitetura melhor, mas primeiro entenda por que o sistema chegou ao estado atual. Preserve o que funciona, prove o que afirma e não transforme possibilidades futuras em funcionalidades fictícias.
+
+
+## Context Builder — atualização
+
+O contexto de tarefas e handoffs agora pode incluir estado Git atual e trechos de até três mapas da Árvore selecionados por correspondência lexical com o objetivo. A consulta é somente leitura e declara limites e ausência de resultados; não reconstrói índices nem altera o workspace. Consulte `docs/TASK-INTELLIGENCE.md` para o comportamento e as limitações exatas.
