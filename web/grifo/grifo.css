@@ -681,3 +681,24 @@ a.new-chat { display: block; text-align: center; text-decoration: none; margin-t
 @media (max-width: 520px) {
     .orchestration-add { grid-template-columns: 1fr; }
 }
+
+/* ---------- Catálogo de modelos do Orquestrador ---------- */
+.orchestration-panel h4 { margin: 10px 0 0; color: var(--cream); font-size: .92rem; }
+.orchestration-catalog { display: flex; flex-direction: column; gap: 8px; }
+.orchestration-catalog-card {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 10px;
+    border: 1px solid var(--line-soft);
+    border-radius: 9px;
+    background: var(--panel);
+}
+.orchestration-catalog-card > strong { font-size: .86rem; overflow-wrap: anywhere; }
+.orchestration-catalog-card > button { align-self: flex-start; padding: 7px 10px; border-radius: 7px; }
+.orchestration-catalog-card > p { font-size: .8rem; }
+.orchestration-model-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 18px; }
+.orchestration-model-list li { padding-left: 2px; overflow-wrap: anywhere; }
+.orchestration-model-list li span { display: block; font-size: .82rem; }
+.orchestration-model-list li small { display: block; font-size: .75rem; }
+.orchestration-catalog-card button:disabled { opacity: .55; cursor: wait; }
