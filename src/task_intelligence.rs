@@ -175,37 +175,26 @@ pub fn status_transition_allowed(from: &str, to: &str) -> bool {
 }
 
 pub fn set_status(id: i64, status: &str, note: &str) -> Result<WorkTask, String> {
-    const VALID: &[&str] = &["prepared", "running", "partial", "blocked", "completed", "failed", "cancelled", "needs_user"];
-    let next = status.trim().to_ascii_lowercase();
-    if !VALID.contains(&next.as_str()) {
-        return Err("Estado inválido.".into());
-    }
-    let note = note.trim();
-    if note.len() > 2000 {
-        return Err("A observação aceita no máximo 2.000 caracteres.".into());
-    }
-    let mut conn = db().map_err(|e| e.to_string())?;
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-    let current: Option<String> = tx.query_row(
-        "SELECT status FROM work_tasks WHERE id=?1", [id], |row| row.get(0)
-    ).optional().map_err(|e| e.to_string())?;
-    let current = current.ok_or_else(|| "Tarefa não encontrada.".to_string())?;
-    if !status_transition_allowed(&current, &next) {
-        return Err(format!("Transição de '{}' para '{}' não permitida.", current, next));
-    }
-    tx.execute(
-        "UPDATE work_tasks SET status=?1, updated_at=datetime('now') WHERE id=?2",
-        params![next, id],
-    ).map_err(|e| e.to_string())?;
-    tx.execute(
-        "INSERT INTO work_task_status_history(task_id,from_status,to_status,note,source) VALUES(?1,?2,?3,?4,'user')",
-        params![id, current, next, note],
-    ).map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())?;
-    get(id).map_err(|e| e.to_string())?
-        .ok_or_else(|| "Tarefa atualizada, mas não pôde ser recuperada.".into())
+    set_status_with_source(id, status, note, "user")
 }
 
+pub fn set_status_with_source(id: i64, status: &str, note: &str, source: &str) -> Result<WorkTask, String> {
+    const VALID: &[&str] = &["prepared", "running", "partial", "blocked", "completed", "failed", "cancelled", "needs_user"];
+    if !matches!(source, "user" | "sentinel") { return Err("Origem de transição inválida.".into()); }
+    let next = status.trim().to_ascii_lowercase();
+    if !VALID.contains(&next.as_str()) { return Err("Estado inválido.".into()); }
+    let note = note.trim();
+    if note.len() > 2000 { return Err("A observação aceita no máximo 2.000 caracteres.".into()); }
+    let mut conn = db().map_err(|e| e.to_string())?;
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let current: Option<String> = tx.query_row("SELECT status FROM work_tasks WHERE id=?1", [id], |row| row.get(0)).optional().map_err(|e| e.to_string())?;
+    let current = current.ok_or_else(|| "Tarefa não encontrada.".to_string())?;
+    if !status_transition_allowed(&current, &next) { return Err(format!("Transição de '{}' para '{}' não permitida.", current, next)); }
+    tx.execute("UPDATE work_tasks SET status=?1, updated_at=datetime('now') WHERE id=?2", params![next, id]).map_err(|e| e.to_string())?;
+    tx.execute("INSERT INTO work_task_status_history(task_id,from_status,to_status,note,source) VALUES(?1,?2,?3,?4,?5)", params![id, current, next, note, source]).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    get(id).map_err(|e| e.to_string())?.ok_or_else(|| "Tarefa atualizada, mas não pôde ser recuperada.".into())
+}
 pub fn status_history(id: i64) -> rusqlite::Result<Vec<Value>> {
     let conn = db()?;
     let mut stmt = conn.prepare(
