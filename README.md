@@ -82,6 +82,10 @@ Em **Configurações** (ícone de engrenagem): escolha a fonte do modelo, o ende
 
 Resumo em [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md). O PC alvo é modesto (Celeron N4020, 4 GB de RAM): não aumente limites sem testar.
 
+## Identidade visual
+
+O avatar oficial do Grifo Client é o Grifo cientista: óculos de cientista, jaleco branco e camisa preta por baixo. Consulte [docs/IDENTIDADE-VISUAL-GRIFO.md](docs/IDENTIDADE-VISUAL-GRIFO.md) para a especificação e o estado do asset visual.
+
 ## Documentação
 
 **Para continuidade por outras IAs:** comece por [AI-HANDOFF.md](AI-HANDOFF.md), que aponta para o [mapa do código](docs/AI-CODE-MAP.md), o [modelo de dados SQLite](docs/AI-DATA-MODEL.md) e a [referência da API](docs/AI-API-REFERENCE.md).
