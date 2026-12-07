@@ -251,11 +251,11 @@ pub fn context_packet(id: i64) -> Result<Value, String> {
     let mut content = render_packet(&task);
     let artifacts = continuity["artifacts"].as_array().cloned().unwrap_or_default();
     let missions = continuity["missions"].as_array().cloned().unwrap_or_default();
-    let has_history = history.as_array().map_or(false, |items| !items.is_empty());
+    let has_history = !history.is_empty();
     if has_history || !artifacts.is_empty() || !missions.is_empty() {
         content.push_str("\n## Estado e histórico da tarefa\n");
         content.push_str(&format!("Estado atual: {}\n", task.status));
-        for transition in history.as_array().into_iter().flatten().take(20) {
+        for transition in history.iter().take(20) {
             content.push_str(&format!(
                 "- {} → {} · origem: {} · {}\n",
                 transition["from"], transition["to"], transition["source"], transition["note"]
