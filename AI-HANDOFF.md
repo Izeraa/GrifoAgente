@@ -62,6 +62,18 @@ Se a branch principal avançou, atualize este documento e os mapas relacionados 
 - Gerenciador de Projetos com navegação por colunas e leitura de arquivos.
 - Configuração de modelo/provedor e teste de conexão.
 
+### Modos de trabalho da IA externa
+- O chat envia `mode: "guided" | "free"` ao runner.
+- **Orientado pelo Grifo** preserva a instrução de fluxo e os limites econômicos anteriores.
+- **Liberdade da IA** remove o roteiro de investigação imposto, permite que o modelo escolha a sequência de ferramentas e amplia os tetos internos do runner (contexto 32.768, saída 8.192, 24 rodadas, resultado de ferramenta 20.000 caracteres).
+- Esses valores não superam os limites reais do provedor ou do servidor local.
+- No Modo Grifo, ferramentas continuam opt-in; no Modo Yoagent, ferramentas seguem habilitadas e escrita respeita a configuração.
+- Ambos os modos continuam sujeitos à pasta autorizada e ao catálogo de ferramentas. Não há shell arbitrário.
+- A seleção é persistida no navegador; o backend mantém compatibilidade com clientes antigos, que caem no modo orientado.
+- Ver `docs/MODOS-DE-TRABALHO-IA-EXTERNA.md`.
+
+**Task Intelligence ainda está em implementação:** ver `docs/TASK-INTELLIGENCE.md`. Não afirmar que TaskSpec, Context Builder, prévia de Task Packet ou handoff versionado já existem só porque a especificação foi criada.
+
 ### Workspace e edição
 - Leitura/listagem de arquivos dentro da pasta autorizada.
 - Ferramentas Yoagent para listar, ler, pesquisar e, quando habilitado, escrever/editar.
