@@ -36,6 +36,36 @@ window.SendSqlite = SendSqlite;
 
 const GRIFO_COMMANDS = [
     {
+        name: "/tarefa",
+        group: "Tarefas do Grifo",
+        arg: "<objetivo>",
+        needsArg: true,
+        desc: "Salva a tarefa no SQLite e entrega um pacote objetivo à IA",
+        ask: async (arg) => {
+            const mode = document.getElementById("chat_mode")?.value || "guided";
+            const data = await window.shared.api("/api/work-tasks", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ goal: arg, mode }),
+            });
+            return data.packet;
+        },
+    },
+    {
+        name: "/tarefas",
+        group: "Tarefas do Grifo",
+        arg: "",
+        desc: "Lista as tarefas de trabalho persistidas no SQLite",
+        run: async () => {
+            const data = await window.shared.api("/api/work-tasks");
+            if (!data.tasks.length) return "Ainda não há tarefas salvas.";
+            return data.tasks.map(task =>
+                `#${task.id} · [${task.status}] · ${task.mode}\n${task.goal}`
+            ).join("\n\n");
+        },
+    },
+
+    {
         name: "/enviar-arvore",
         group: "Árvore Genealógica",
         arg: "[subprojeto] | <objetivo>",
