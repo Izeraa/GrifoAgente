@@ -11,7 +11,15 @@ CREATE TABLE IF NOT EXISTS sentinel_proposals(id INTEGER PRIMARY KEY AUTOINCREME
 INSERT OR IGNORE INTO sentinel_settings(id,enabled,base_url,model) VALUES(1,0,'http://127.0.0.1:8080/v1','Qwen2.5-0.5B-Instruct');")?;c.execute("UPDATE sentinel_missions SET status='interrupted',finished_at=datetime('now') WHERE status='running'",[])?;Ok(())}
 #[derive(Debug,Clone,Serialize,Deserialize)]pub struct Settings{pub enabled:bool,pub base_url:String,pub model:String}
 pub fn load_settings()->rusqlite::Result<Settings>{let c=db()?;c.query_row("SELECT enabled,base_url,model FROM sentinel_settings WHERE id=1",[],|r|Ok(Settings{enabled:r.get::<_,i64>(0)?!=0,base_url:r.get(1)?,model:r.get(2)?}))}
-pub fn save_settings(s:&Settings)->Result<(),String>{let u=s.base_url.trim().trim_end_matches('/');let local=["http://127.0.0.1:","http://localhost:","http://[::1]:","https://127.0.0.1:","https://localhost:","https://[::1]:"].iter().any(|p|u.starts_with(p));if !local{return Err("Use endpoint local em localhost/loopback.".into())}if u.len()>500||s.model.trim().is_empty()||s.model.len()>200{return Err("Endereço ou modelo inválido.".into())}let c=db().map_err(|e|e.to_string())?;c.execute("UPDATE sentinel_settings SET enabled=?1,base_url=?2,model=?3 WHERE id=1",params![s.enabled as i64,u,s.model.trim()]).map_err(|e|e.to_string())?;Ok(())}
+pub fn save_settings(s:&Settings)->Result<(),String>{
+ let u=s.base_url.trim().trim_end_matches('/');
+ let parsed=reqwest::Url::parse(u).map_err(|_|"URL local inválida.".to_string())?;
+ let local=matches!(parsed.host_str(),Some("127.0.0.1")|Some("localhost")|Some("::1"));
+ if !local||!matches!(parsed.scheme(),"http"|"https")||!parsed.username().is_empty()||parsed.password().is_some()||parsed.query().is_some()||parsed.fragment().is_some(){return Err("Use somente endpoint local localhost/loopback, sem credenciais ou query.".into())}
+ if u.len()>500||s.model.trim().is_empty()||s.model.len()>200{return Err("Endereço ou modelo inválido.".into())}
+ let c=db().map_err(|e|e.to_string())?;
+ c.execute("UPDATE sentinel_settings SET enabled=?1,base_url=?2,model=?3 WHERE id=1",params![s.enabled as i64,u,s.model.trim()]).map_err(|e|e.to_string())?;Ok(())
+}
 fn redact(v:&mut Value){match v{Value::Object(m)=>for(k,x)in m.iter_mut(){let k=k.to_ascii_lowercase();if ["api_key","apikey","token","password","secret","authorization","credential","expected","replacement","content","private_key"].iter().any(|p|k.contains(p)){*x=json!("[OMITIDO]")}else{redact(x)}},Value::Array(a)=>for x in a{redact(x)},_=>()}}
 fn safe_goal(s:&str)->String{s.split_whitespace().map(|w|{let l=w.to_ascii_lowercase();if l.starts_with("sk-")||l.starts_with("ghp_")||l.starts_with("github_pat_"){"[SEGREDO OMITIDO]"}else{w}}).collect::<Vec<_>>().join(" ").chars().take(2000).collect()}
 pub fn start_mission(goal:&str)->rusqlite::Result<i64>{let c=db()?;c.execute("INSERT INTO sentinel_missions(goal) VALUES(?1)",[safe_goal(goal)])?;Ok(c.last_insert_rowid())}
