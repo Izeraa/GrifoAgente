@@ -5,11 +5,16 @@
 // ==========================================================
 
 // Define que o Modo Grifo envia mensagens SEM ferramentas
-window.getDefaultAskOptions = () => ({
-    tools: false,
-    write: false,
-    mode: document.getElementById("chat_mode")?.value || "guided",
-});
+window.getDefaultAskOptions = () => {
+    const mode = document.getElementById("chat_mode")?.value || "guided";
+    const free = mode === "free";
+    return {
+        // No Modo Grifo, ferramentas continuam opt-in nas configurações.
+        tools: free && window.shared.opts.tools,
+        write: free && window.shared.opts.write,
+        mode,
+    };
+};
 
 // ----------------------------------------------------------
 // Comandos do Modo Grifo
