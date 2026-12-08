@@ -8,39 +8,99 @@ const MAX_DEPTH: usize = 5;
 const RELATIONS: &[&str] = &["contains", "includes", "calls", "depends_on", "coexists"];
 type R<T> = Result<T, String>;
 
-fn connect() -> R<Connection> {
-    let c=Connection::open(crate::storage::paths::data_file("grifo.sqlite3")).map_err(|e|e.to_string())?;
-    c.busy_timeout(Duration::from_secs(5)).map_err(|e|e.to_string())?;
-    c.execute_batch("PRAGMA foreign_keys=ON;").map_err(|e|e.to_string())?;
+const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_SQL: &str = "
+CREATE TABLE logical_indices(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_key TEXT NOT NULL,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    classification TEXT NOT NULL DEFAULT 'system',
+    description TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT(datetime('now')),
+    UNIQUE(project_key,code)
+);
+CREATE TABLE logical_index_nodes(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    index_id INTEGER NOT NULL REFERENCES logical_indices(id) ON DELETE CASCADE,
+    tree_name TEXT NOT NULL,
+    tree_node_id INTEGER NOT NULL,
+    path TEXT,
+    UNIQUE(tree_name,tree_node_id)
+);
+CREATE TABLE logical_index_files(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    index_id INTEGER NOT NULL REFERENCES logical_indices(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'member',
+    source_tree TEXT,
+    source_node_id INTEGER,
+    UNIQUE(index_id,path)
+);
+CREATE TABLE logical_index_relations(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_key TEXT NOT NULL,
+    from_index_id INTEGER NOT NULL REFERENCES logical_indices(id) ON DELETE CASCADE,
+    to_index_id INTEGER NOT NULL REFERENCES logical_indices(id) ON DELETE CASCADE,
+    relation TEXT NOT NULL CHECK(relation IN('contains','includes','calls','depends_on','coexists')),
+    label TEXT,
+    UNIQUE(from_index_id,to_index_id,relation),
+    CHECK(from_index_id<>to_index_id)
+);
+CREATE INDEX idx_logical_project_code ON logical_indices(project_key,code);
+CREATE INDEX idx_logical_nodes_index ON logical_index_nodes(index_id);
+CREATE INDEX idx_logical_nodes_path ON logical_index_nodes(path);
+CREATE INDEX idx_logical_files_path ON logical_index_files(path);
+CREATE INDEX idx_logical_rel_from ON logical_index_relations(from_index_id);
+CREATE INDEX idx_logical_rel_to ON logical_index_relations(to_index_id);
+";
+
+fn open_connection() -> R<Connection> {
+    let c = Connection::open(crate::storage::paths::data_file(crate::storage::paths::DB_LOGICAL_INDICES))
+        .map_err(|e| e.to_string())?;
+    c.busy_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?;
+    c.execute_batch("PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
     Ok(c)
 }
-pub fn initialize()->R<()> {
-    connect()?.execute_batch(
-        "CREATE TABLE IF NOT EXISTS logical_indices(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, project_key TEXT NOT NULL, code TEXT NOT NULL,
-            name TEXT NOT NULL, classification TEXT NOT NULL DEFAULT 'system',
-            description TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT(datetime('now')),
-            updated_at TEXT NOT NULL DEFAULT(datetime('now')), UNIQUE(project_key,code));
-         CREATE TABLE IF NOT EXISTS logical_index_nodes(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, index_id INTEGER NOT NULL REFERENCES logical_indices(id) ON DELETE CASCADE,
-            tree_name TEXT NOT NULL, tree_node_id INTEGER NOT NULL, path TEXT, UNIQUE(tree_name,tree_node_id));
-         CREATE TABLE IF NOT EXISTS logical_index_files(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, index_id INTEGER NOT NULL REFERENCES logical_indices(id) ON DELETE CASCADE,
-            path TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member', source_tree TEXT, source_node_id INTEGER,
-            UNIQUE(index_id,path));
-         CREATE TABLE IF NOT EXISTS logical_index_relations(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, project_key TEXT NOT NULL,
-            from_index_id INTEGER NOT NULL REFERENCES logical_indices(id) ON DELETE CASCADE,
-            to_index_id INTEGER NOT NULL REFERENCES logical_indices(id) ON DELETE CASCADE,
-            relation TEXT NOT NULL CHECK(relation IN('contains','includes','calls','depends_on','coexists')),
-            label TEXT, UNIQUE(from_index_id,to_index_id,relation), CHECK(from_index_id<>to_index_id));
-         CREATE INDEX IF NOT EXISTS idx_logical_project_code ON logical_indices(project_key,code);
-         CREATE INDEX IF NOT EXISTS idx_logical_nodes_index ON logical_index_nodes(index_id);
-         CREATE INDEX IF NOT EXISTS idx_logical_nodes_path ON logical_index_nodes(path);
-         CREATE INDEX IF NOT EXISTS idx_logical_files_path ON logical_index_files(path);
-         CREATE INDEX IF NOT EXISTS idx_logical_rel_from ON logical_index_relations(from_index_id);
-         CREATE INDEX IF NOT EXISTS idx_logical_rel_to ON logical_index_relations(to_index_id);"
-    ).map_err(|e|e.to_string())
+
+fn validate_schema(conn: &Connection) -> R<()> {
+    for table in ["logical_indices", "logical_index_nodes", "logical_index_files", "logical_index_relations"] {
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+            [table], |row| row.get(0)
+        ).map_err(|e| e.to_string())?;
+        if exists != 1 {
+            return Err(format!("Schema logical_indices.sqlite3 inválido: tabela {table} ausente."));
+        }
+    }
+    Ok(())
+}
+
+pub fn initialize() -> R<()> {
+    let c = open_connection()?;
+    let version: i64 = c.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+    if version == SCHEMA_VERSION {
+        return validate_schema(&c);
+    }
+    if version != 0 {
+        return Err(format!("logical_indices.sqlite3 possui user_version={version}; esperado {SCHEMA_VERSION}. Nenhuma alteração foi feita."));
+    }
+    let objects: i64 = c.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND name NOT LIKE 'sqlite_%'",
+        [], |row| row.get(0)
+    ).map_err(|e| e.to_string())?;
+    if objects != 0 {
+        return Err("logical_indices.sqlite3 já contém objetos sem versão reconhecida. O banco foi preservado sem alterações.".into());
+    }
+    c.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"))
+        .map_err(|e| e.to_string())?;
+    validate_schema(&c)
+}
+
+fn connect() -> R<Connection> {
+    initialize()?;
+    open_connection()
 }
 fn normalize_code(raw:&str)->R<String>{
     let raw=raw.trim();let code=raw.strip_prefix('§').unwrap_or(raw).trim();
@@ -197,4 +257,43 @@ mod tests{
     use super::*;
     #[test]fn accepts_one_to_five_components(){assert_eq!(normalize_code("§ 1.2.0").unwrap(),"1.2.0");assert_eq!(normalize_code("1").unwrap(),"1");assert_eq!(normalize_code("1.2.3.4.5").unwrap(),"1.2.3.4.5");}
     #[test]fn rejects_invalid_or_excessive_depth(){for s in ["","1..2","1.a","1.2.3.4.5.6",".1","1."]{assert!(normalize_code(s).is_err(),"{s}");}}
+}
+
+#[cfg(test)]
+mod database_tests {
+    use super::*;
+
+    #[test]
+    fn creates_versioned_logical_indices_database() {
+        let _dir = crate::storage::paths::TestDataDir::new("logical-indices-schema");
+        initialize().unwrap();
+        let conn = open_connection().unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+        let fk_errors: i64 = conn.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| row.get(0)).unwrap();
+        assert_eq!(fk_errors, 0);
+        let result = upsert(IndexUpsertInput {
+            project: "demo".into(),
+            code: "1.2".into(),
+            name: "Core".into(),
+            classification: "system".into(),
+            description: "Área principal".into(),
+        }).unwrap();
+        assert_eq!(result["code"], "1.2");
+    }
+
+    #[test]
+    fn refuses_unknown_nonempty_database_without_modifying_it() {
+        let _dir = crate::storage::paths::TestDataDir::new("logical-indices-unknown");
+        let path = crate::storage::paths::data_file(crate::storage::paths::DB_LOGICAL_INDICES);
+        let conn = Connection::open(path).unwrap();
+        conn.execute_batch("CREATE TABLE preserve_me(value TEXT NOT NULL); INSERT INTO preserve_me VALUES('keep');").unwrap();
+        drop(conn);
+        assert!(initialize().is_err());
+        let conn = open_connection().unwrap();
+        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
+        assert_eq!(value, "keep");
+    }
 }

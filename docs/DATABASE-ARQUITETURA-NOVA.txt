@@ -11,6 +11,7 @@ em um único arquivo apenas para reduzir a quantidade de bancos.
 - symbols.sqlite3: ATIVO. code_symbols e code_calls, índice lexical derivado e reconstruível.
 - git.sqlite3: ATIVO. git_repositories, git_commits e git_commit_files; histórico indexado por repositório.
 - providers.sqlite3: ATIVO. provider_connections; cadastro de provedores, endpoints, modelos e referências a segredos.
+- logical_indices.sqlite3: ATIVO. Catálogo de índices lógicos §, associações com árvores/arquivos e relações.
 - projects.sqlite3: ATIVO. Catálogo de workspaces e inventário de arquivos/símbolos.
 - tasks.sqlite3: ATIVO. Fila persistente de jobs internos do scheduler.
 - trees/<workspace>.sqlite: ATIVO por workspace. Nós, funções manuais/esperadas, metadados e setas.
