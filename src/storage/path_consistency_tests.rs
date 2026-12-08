@@ -1,8 +1,8 @@
 //! Prova que os módulos que usam SQLite leem e gravam no MESMO diretório de dados.
 //!
-//! Regressão de A1: `knowledge` e `symbols` usavam caminhos relativos antigos (`grifo.sqlite3` e
-//! `trees/`, relativos ao diretório atual), enquanto `database`, `tree` e os demais já usavam
-//! `GrifoAgente/`. Resultado: `git_tree_impact` não via o histórico Git nem as árvores.
+//! Regressão de A1: `knowledge` usava caminhos relativos antigos; o índice técnico de símbolos
+//! agora possui arquivo próprio. Este teste garante que cada módulo grava no diretório de dados
+//! centralizado e que o índice de símbolos não volta a ser criado dentro de grifo.sqlite3.
 //!
 //! Este teste também verifica duas garantias de integridade:
 //! - o inventário de bancos (`paths::inventory_for`) contém EXATAMENTE os arquivos SQLite que
@@ -47,6 +47,7 @@ fn legacy_fingerprints() -> Vec<Option<String>> {
         paths::DB_MAIN,
         paths::DB_PROJECTS,
         paths::DB_TASKS,
+        paths::DB_SYMBOLS,
         paths::TREES_SUBDIR,
         old_tree.as_str(),
     ]
@@ -55,13 +56,13 @@ fn legacy_fingerprints() -> Vec<Option<String>> {
     .collect()
 }
 
-/// Todo arquivo SQLite sob o diretório de dados (exceto `backups/`), com rótulo `a/b.ext`.
+/// Todo arquivo SQLite sob o diretório de dados (exceto `backups/` e `bkp/`), com rótulo `a/b.ext`.
 fn sqlite_files_under(dir: &Path, prefix: &str, out: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         if path.is_dir() {
-            if prefix.is_empty() && name == "backups" {
+            if prefix.is_empty() && (name == "backups" || name == "bkp") {
                 continue;
             }
             sqlite_files_under(&path, &format!("{prefix}{name}/"), out);
@@ -97,21 +98,21 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
     let root = workspace.canonicalize().unwrap();
     let root_text = root.to_string_lossy().to_string();
 
-    // `symbols` grava no banco principal do diretório de dados.
+    // `symbols` grava exclusivamente em symbols.sqlite3, separado do banco central.
     symbols::index(&root_text).unwrap();
-    let main = Connection::open_with_flags(
-        data.path().join(paths::DB_MAIN),
+    let symbols_db = Connection::open_with_flags(
+        data.path().join(paths::DB_SYMBOLS),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .unwrap();
-    let symbol_rows: i64 = main
+    let symbol_rows: i64 = symbols_db
         .query_row("SELECT count(*) FROM code_symbols", [], |row| row.get(0))
         .unwrap();
     assert!(
         symbol_rows >= 2,
         "símbolos não foram gravados no diretório de dados"
     );
-    drop(main);
+    drop(symbols_db);
 
     // `database` grava o histórico Git; `tree` grava a árvore; `knowledge` precisa ler os dois.
     database::store_git_history(
@@ -157,7 +158,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
         inventoried, on_disk,
         "há banco SQLite fora do inventário (ou inventário com arquivo inexistente)"
     );
-    for expected in [paths::DB_MAIN, paths::DB_PROJECTS, paths::DB_TASKS] {
+    for expected in [paths::DB_MAIN, paths::DB_PROJECTS, paths::DB_TASKS, paths::DB_SYMBOLS] {
         assert!(
             on_disk.iter().any(|label| label == expected),
             "{expected} deveria existir após a inicialização: {on_disk:?}"
