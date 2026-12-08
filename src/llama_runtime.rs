@@ -51,18 +51,20 @@ fn runtime_candidate() -> Option<RuntimeCandidate> {
     first_model_in(&gguf_dirs, "gguf").map(|path| RuntimeCandidate { kind: RuntimeKind::LlamaServer, path })
 }
 
-fn configured_endpoint() -> (String, u16) {
+fn configured_endpoint() -> (String, String, u16) {
     let settings = crate::sentinel::load_settings().ok();
     let raw = settings.as_ref().map(|s| s.base_url.as_str()).unwrap_or("http://127.0.0.1:8081/v1");
     let parsed = reqwest::Url::parse(raw).ok();
+    let scheme = parsed.as_ref().map(|u| u.scheme()).unwrap_or("http").to_string();
     let host = parsed.as_ref().and_then(|u| u.host_str()).unwrap_or("127.0.0.1").to_string();
     let port = parsed.as_ref().and_then(|u| u.port_or_known_default()).unwrap_or(DEFAULT_PORT);
-    (host, port)
+    (scheme, host, port)
 }
 
 async fn healthy() -> bool {
-    let (host, port) = configured_endpoint();
-    let url = format!("http://{host}:{port}/health");
+    let (scheme, host, port) = configured_endpoint();
+    let authority_host = if host.contains(':') { format!("[{host}]") } else { host };
+    let url = format!("{scheme}://{authority_host}:{port}/health");
     reqwest::Client::new().get(url).timeout(Duration::from_secs(2)).send().await
         .is_ok_and(|r| r.status().is_success())
 }
@@ -107,9 +109,12 @@ pub async fn start() -> Result<serde_json::Value, String> {
     let candidate = runtime_candidate().ok_or_else(|| {
         "Nenhum runtime/modelo da Sentinela foi encontrado. Coloque um .llamafile em ~/Aplicativos/llamafile/models ou um .gguf em guf (com llama-server instalado), ou defina GRIFO_SENTINEL_LLAMAFILE.".to_string()
     })?;
-    let (host, port) = configured_endpoint();
+    let (scheme, host, port) = configured_endpoint();
     if !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
         return Err("A Sentinela só pode iniciar em endereço local (loopback).".into());
+    }
+    if scheme != "http" {
+        return Err("O runtime local da Sentinela usa HTTP; configure http://127.0.0.1:PORTA/v1.".into());
     }
 
     let mut guard = server().lock().await;
@@ -128,7 +133,7 @@ pub async fn start() -> Result<serde_json::Value, String> {
             // --server, --host e --port ao runtime. APE deve ser iniciado via sh.
             let mut cmd = Command::new("sh");
             cmd.arg(&candidate.path).arg("--server")
-                .arg("--host").arg("127.0.0.1")
+                .arg("--host").arg(&host)
                 .arg("--port").arg(port.to_string());
             cmd
         }
