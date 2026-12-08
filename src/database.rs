@@ -1,30 +1,10 @@
-//! Persistência local do histórico do Grifo e da memória relacional Git.
+//! Persistência local do histórico operacional de conversas e configurações de provedores.
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
 
 #[derive(Serialize)]
 pub struct StoredMessage { pub role: String, pub content: String }
-
-#[derive(Clone, Debug)]
-pub struct GitCommitRecord {
-    pub hash: String,
-    pub short_hash: String,
-    pub author: String,
-    pub authored_at: String,
-    pub subject: String,
-    pub files: Vec<String>,
-}
-
-#[derive(Serialize)]
-pub struct StoredGitCommit {
-    pub hash: String,
-    pub short_hash: String,
-    pub author: String,
-    pub authored_at: String,
-    pub subject: String,
-    pub files: Vec<String>,
-}
 
 fn connect() -> rusqlite::Result<Connection> {
     let conn = Connection::open(crate::storage::paths::data_file("grifo.sqlite3"))?;
@@ -43,33 +23,6 @@ pub fn initialize() -> rusqlite::Result<()> {
         content TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE TABLE IF NOT EXISTS git_repositories (
-        id TEXT PRIMARY KEY,
-        root_path TEXT NOT NULL UNIQUE,
-        branch TEXT NOT NULL,
-        head_hash TEXT NOT NULL,
-        last_synced_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE TABLE IF NOT EXISTS git_commits (
-        repo_id TEXT NOT NULL,
-        hash TEXT NOT NULL,
-        short_hash TEXT NOT NULL,
-        author TEXT NOT NULL,
-        authored_at TEXT NOT NULL,
-        subject TEXT NOT NULL,
-        PRIMARY KEY(repo_id, hash),
-        FOREIGN KEY(repo_id) REFERENCES git_repositories(id) ON DELETE CASCADE
-    );
-    CREATE TABLE IF NOT EXISTS git_commit_files (
-        repo_id TEXT NOT NULL,
-        commit_hash TEXT NOT NULL,
-        path TEXT NOT NULL,
-        PRIMARY KEY(repo_id, commit_hash, path),
-        FOREIGN KEY(repo_id, commit_hash) REFERENCES git_commits(repo_id, hash) ON DELETE CASCADE
-    );
-    CREATE INDEX IF NOT EXISTS idx_git_commits_date ON git_commits(repo_id, authored_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_git_commit_files_path ON git_commit_files(repo_id, path);
-    CREATE INDEX IF NOT EXISTS idx_git_commits_subject ON git_commits(repo_id, subject);
     CREATE TABLE IF NOT EXISTS provider_connections (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
@@ -107,86 +60,6 @@ pub fn replace_history(messages: &[(String, String)]) -> rusqlite::Result<()> {
         tx.execute("INSERT INTO chat_history(role, content) VALUES (?1, ?2)", params![role, content])?;
     }
     tx.commit()
-}
-
-/// Persiste metadados e arquivos alterados por commit, sem copiar conteúdo dos arquivos.
-pub fn store_git_history(
-    root_path: &str,
-    branch: &str,
-    head_hash: &str,
-    commits: &[GitCommitRecord],
-) -> rusqlite::Result<usize> {
-    use sha2::{Digest, Sha256};
-    initialize()?;
-    let repo_id = Sha256::digest(root_path.as_bytes())
-        .iter().map(|byte| format!("{byte:02x}")).collect::<String>();
-    let mut conn = connect()?;
-    let tx = conn.transaction()?;
-    tx.execute(
-        "INSERT INTO git_repositories(id, root_path, branch, head_hash, last_synced_at)
-         VALUES (?1, ?2, ?3, ?4, datetime('now'))
-         ON CONFLICT(id) DO UPDATE SET root_path=excluded.root_path, branch=excluded.branch,
-         head_hash=excluded.head_hash, last_synced_at=datetime('now')",
-        params![repo_id, root_path, branch, head_hash],
-    )?;
-    for commit in commits {
-        tx.execute(
-            "INSERT INTO git_commits(repo_id, hash, short_hash, author, authored_at, subject)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT(repo_id, hash) DO UPDATE SET short_hash=excluded.short_hash,
-             author=excluded.author, authored_at=excluded.authored_at, subject=excluded.subject",
-            params![repo_id, commit.hash, commit.short_hash, commit.author, commit.authored_at, commit.subject],
-        )?;
-        tx.execute("DELETE FROM git_commit_files WHERE repo_id=?1 AND commit_hash=?2", params![repo_id, commit.hash])?;
-        for path in &commit.files {
-            tx.execute(
-                "INSERT OR IGNORE INTO git_commit_files(repo_id, commit_hash, path) VALUES (?1, ?2, ?3)",
-                params![repo_id, commit.hash, path],
-            )?;
-        }
-    }
-    tx.commit()?;
-    Ok(commits.len())
-}
-
-/// Pesquisa commits por assunto, autor ou caminho de arquivo; query vazia lista os recentes.
-pub fn search_git_history(root_path: &str, query: &str, limit: usize) -> rusqlite::Result<Vec<StoredGitCommit>> {
-    use sha2::{Digest, Sha256};
-    initialize()?;
-    let conn = connect()?;
-    let repo_id = Sha256::digest(root_path.as_bytes())
-        .iter().map(|byte| format!("{byte:02x}")).collect::<String>();
-    let pattern = format!("%{}%", query.trim());
-    let mut stmt = conn.prepare(
-        "SELECT c.hash, c.short_hash, c.author, c.authored_at, c.subject
-         FROM git_commits c
-         WHERE c.repo_id=?1 AND (?2='' OR c.subject LIKE ?3 OR c.author LIKE ?3 OR
-               EXISTS (SELECT 1 FROM git_commit_files x WHERE x.repo_id=c.repo_id AND x.commit_hash=c.hash AND x.path LIKE ?3))
-         ORDER BY c.authored_at DESC LIMIT ?4"
-    )?;
-    let rows = stmt.query_map(
-        params![repo_id, query.trim(), pattern, limit.clamp(1, 100) as i64],
-        |row| Ok((
-            row.get::<_, String>(0)?,
-            row.get::<_, String>(1)?,
-            row.get::<_, String>(2)?,
-            row.get::<_, String>(3)?,
-            row.get::<_, String>(4)?,
-        )),
-    )?;
-    let records = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    drop(stmt);
-
-    let mut results = Vec::with_capacity(records.len());
-    for (hash, short_hash, author, authored_at, subject) in records {
-        let mut file_stmt = conn.prepare(
-            "SELECT path FROM git_commit_files WHERE repo_id=?1 AND commit_hash=?2 ORDER BY path"
-        )?;
-        let file_rows = file_stmt.query_map(params![repo_id, hash], |row| row.get::<_, String>(0))?;
-        let files = file_rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        results.push(StoredGitCommit { hash, short_hash, author, authored_at, subject, files });
-    }
-    Ok(results)
 }
 
 #[derive(Clone, Debug, Serialize)]

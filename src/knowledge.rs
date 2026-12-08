@@ -1,7 +1,6 @@
 //! Conecta o histórico Git aos nós e funções já cadastrados nas árvores SQLite.
-use rusqlite::{params, Connection};
+use rusqlite::Connection;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 const MAX_MATCHES: usize = 80;
@@ -16,23 +15,11 @@ fn canonical_file(root: &Path, stored: &str) -> Option<PathBuf> {
 /// Não altera árvores, histórico Git ou arquivos do projeto.
 pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, String> {
     let root = PathBuf::from(workspace).canonicalize().map_err(|e| format!("Pasta autorizada indisponível: {e}"))?;
-    let repo_id = Sha256::digest(root.to_string_lossy().as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>();
-    let db = Connection::open(crate::storage::paths::data_file(crate::storage::paths::DB_MAIN)).map_err(|e| e.to_string())?;
-    db.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
-
-    let pattern = format!("%{}%", query.trim());
-    let mut stmt = db.prepare(
-        "SELECT c.hash,c.short_hash,c.authored_at,c.subject,f.path
-         FROM git_commits c JOIN git_commit_files f
-           ON f.repo_id=c.repo_id AND f.commit_hash=c.hash
-         WHERE c.repo_id=?1 AND (?2='' OR c.subject LIKE ?3 OR f.path LIKE ?3)
-         ORDER BY c.authored_at DESC LIMIT ?4"
-    ).map_err(|e| e.to_string())?;
-    let rows = stmt.query_map(params![repo_id, query.trim(), pattern, limit.clamp(1,30) as i64 * 10], |r| {
-        Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?))
-    }).map_err(|e| e.to_string())?;
-    let changes = rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?;
-    drop(stmt);
+    let changes = crate::git_history::search_changed_files(
+        &root.to_string_lossy(),
+        query,
+        limit.clamp(1, 30) * 10,
+    ).map_err(|e| format!("Não foi possível consultar git.sqlite3: {e}"))?;
 
     let mut trees = Vec::new();
     let tree_dir = crate::storage::paths::trees_dir();
@@ -48,7 +35,12 @@ pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, S
     }
     let mut results = Vec::new();
     let mut unmatched = Vec::new();
-    for (hash, short_hash, authored_at, subject, changed_path) in changes {
+    for change in changes {
+        let hash = change.hash;
+        let short_hash = change.short_hash;
+        let authored_at = change.authored_at;
+        let subject = change.subject;
+        let changed_path = change.path;
         let Some(changed_abs) = canonical_file(&root, &changed_path) else {
             unmatched.push(json!({"commit":short_hash,"path":changed_path,"reason":"arquivo ausente ou fora da pasta autorizada"}));
             continue;

@@ -1,0 +1,47 @@
+GRIFO AGENT — GIT.SQLITE3 — CONTRATO SQL
+Versão do schema: 1
+PRAGMA user_version: 1
+Arquivo ativo: Database/git.sqlite3
+Responsabilidade única: histórico Git indexado por repositório.
+
+DDL CANÔNICO
+CREATE TABLE git_repositories (
+    id TEXT PRIMARY KEY,
+    root_path TEXT NOT NULL UNIQUE,
+    branch TEXT NOT NULL,
+    head_hash TEXT NOT NULL,
+    last_synced_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE git_commits (
+    repo_id TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    short_hash TEXT NOT NULL,
+    author TEXT NOT NULL,
+    authored_at TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    PRIMARY KEY(repo_id, hash),
+    FOREIGN KEY(repo_id) REFERENCES git_repositories(id) ON DELETE CASCADE
+);
+CREATE TABLE git_commit_files (
+    repo_id TEXT NOT NULL,
+    commit_hash TEXT NOT NULL,
+    path TEXT NOT NULL,
+    PRIMARY KEY(repo_id, commit_hash, path),
+    FOREIGN KEY(repo_id, commit_hash) REFERENCES git_commits(repo_id, hash) ON DELETE CASCADE
+);
+CREATE INDEX idx_git_commits_date ON git_commits(repo_id, authored_at DESC);
+CREATE INDEX idx_git_commit_files_path ON git_commit_files(repo_id, path);
+CREATE INDEX idx_git_commits_subject ON git_commits(repo_id, subject);
+
+IDENTIDADE
+repo_id é SHA-256 do caminho canônico do workspace informado pelo módulo Git.
+hash é o hash completo do commit; a chave primária de git_commits é (repo_id, hash).
+git_commit_files referencia o commit pela chave composta (repo_id, commit_hash).
+
+DADOS
+O banco armazena metadados de commits e caminhos de arquivos. Não copia o conteúdo dos arquivos,
+não cria commits, não muda branches e não executa operações de escrita no repositório Git.
+
+VERSÃO
+Banco novo vazio recebe user_version=1. Arquivo com versão diferente de zero, ou com objetos
+preexistentes sem versão reconhecida, é recusado sem alteração automática.

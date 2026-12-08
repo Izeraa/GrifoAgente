@@ -3,6 +3,7 @@ mod core;
 mod database;
 mod database_intelligence;
 mod git;
+mod git_history;
 mod history_memory;
 mod indices;
 mod knowledge;
@@ -77,6 +78,9 @@ async fn main() {
     } else {
         if let Err(error) = database::initialize() {
             eprintln!("Erro ao inicializar banco SQLite: {error}");
+        }
+        if let Err(error) = git_history::initialize() {
+            eprintln!("Erro ao inicializar histórico Git: {error}");
         }
         if let Err(error) = indices::initialize() {
             eprintln!("Erro ao inicializar catálogo de índices lógicos: {error}");

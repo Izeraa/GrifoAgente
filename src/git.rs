@@ -6,7 +6,7 @@
 //! exatamente a pasta autorizada pelo usuário.
 
 use serde_json::{json, Value};
-use crate::database::{self, GitCommitRecord};
+use crate::git_history::{self, GitCommitRecord};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -142,7 +142,7 @@ pub fn sync_history(workspace: &str, limit: usize) -> Result<Value, String> {
         });
     }
 
-    let saved = database::store_git_history(
+    let saved = git_history::store_git_history(
         &root.to_string_lossy(),
         &branch,
         &head,
@@ -164,7 +164,7 @@ pub fn sync_history(workspace: &str, limit: usize) -> Result<Value, String> {
 
 pub fn search_history(workspace: &str, query: &str, limit: usize) -> Result<Value, String> {
     let root = canonical_repo_root(workspace)?;
-    let commits = database::search_git_history(
+    let commits = git_history::search_git_history(
         &root.to_string_lossy(),
         query,
         limit,

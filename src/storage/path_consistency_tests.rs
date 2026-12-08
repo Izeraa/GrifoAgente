@@ -13,7 +13,8 @@
 //! Nomes de arquivos SQLite não são escritos como literais aqui de propósito: o teste
 //! `every_sqlite_name_in_the_sources_is_inventoried` (storage::paths) exige que todo literal fora
 //! de `paths.rs` esteja no inventário, então este arquivo usa as constantes de `storage::paths`.
-use crate::database::{self, GitCommitRecord};
+use crate::database;
+use crate::git_history::{self, GitCommitRecord};
 use crate::storage::paths::{self, TestDataDir};
 use crate::{indices, knowledge, modules, sentinel, symbols, task_intelligence, tree};
 use rusqlite::{Connection, OpenFlags};
@@ -48,6 +49,7 @@ fn legacy_fingerprints() -> Vec<Option<String>> {
         paths::DB_PROJECTS,
         paths::DB_TASKS,
         paths::DB_SYMBOLS,
+        paths::DB_GIT,
         paths::TREES_SUBDIR,
         old_tree.as_str(),
     ]
@@ -81,6 +83,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
     let legacy_before = legacy_fingerprints();
 
     database::initialize().unwrap();
+    git_history::initialize().unwrap();
     indices::initialize().unwrap();
     task_intelligence::initialize().unwrap();
     sentinel::initialize().unwrap();
@@ -115,7 +118,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
     drop(symbols_db);
 
     // `database` grava o histórico Git; `tree` grava a árvore; `knowledge` precisa ler os dois.
-    database::store_git_history(
+    git_history::store_git_history(
         &root_text,
         "main",
         "h1",
@@ -158,7 +161,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
         inventoried, on_disk,
         "há banco SQLite fora do inventário (ou inventário com arquivo inexistente)"
     );
-    for expected in [paths::DB_MAIN, paths::DB_PROJECTS, paths::DB_TASKS, paths::DB_SYMBOLS] {
+    for expected in [paths::DB_MAIN, paths::DB_PROJECTS, paths::DB_TASKS, paths::DB_SYMBOLS, paths::DB_GIT] {
         assert!(
             on_disk.iter().any(|label| label == expected),
             "{expected} deveria existir após a inicialização: {on_disk:?}"

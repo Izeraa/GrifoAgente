@@ -17,6 +17,8 @@ pub const DB_PROJECTS: &str = "projects.sqlite3";
 pub const DB_TASKS: &str = "tasks.sqlite3";
 /// Índice técnico reconstruível de símbolos e chamadas.
 pub const DB_SYMBOLS: &str = "symbols.sqlite3";
+/// Histórico Git indexado por repositório.
+pub const DB_GIT: &str = "git.sqlite3";
 /// Subpasta com um banco `.sqlite` por subprojeto da árvore.
 pub const TREES_SUBDIR: &str = "trees";
 pub const TREE_EXTENSION: &str = "sqlite";
@@ -102,7 +104,7 @@ fn tree_files(dir: &Path) -> Vec<PathBuf> {
 /// omitidas quando apontam para o mesmo arquivo de um banco já listado.
 pub fn inventory_for(data: &Path, legacy: &Path) -> Vec<DatabaseFile> {
     let mut found = Vec::new();
-    for name in [DB_MAIN, DB_PROJECTS, DB_TASKS, DB_SYMBOLS] {
+    for name in [DB_MAIN, DB_PROJECTS, DB_TASKS, DB_SYMBOLS, DB_GIT] {
         let path = data.join(name);
         if path.is_file() {
             found.push(DatabaseFile {
@@ -376,7 +378,7 @@ mod tests {
     /// Guarda contra um novo banco SQLite nascer fora do inventário (e, portanto, fora do backup).
     #[test]
     fn every_sqlite_name_in_the_sources_is_inventoried() {
-        let known = [DB_MAIN, DB_PROJECTS, DB_TASKS, DB_SYMBOLS, "{}.sqlite"];
+        let known = [DB_MAIN, DB_PROJECTS, DB_TASKS, DB_SYMBOLS, DB_GIT, "{}.sqlite"];
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let this_file = src.join("storage").join("paths.rs");
         let mut files = Vec::new();
