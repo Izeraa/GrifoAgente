@@ -4,7 +4,6 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-const DB_PATH: &str = "grifo.sqlite3";
 const MAX_MATCHES: usize = 80;
 
 fn canonical_file(root: &Path, stored: &str) -> Option<PathBuf> {
@@ -18,7 +17,7 @@ fn canonical_file(root: &Path, stored: &str) -> Option<PathBuf> {
 pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, String> {
     let root = PathBuf::from(workspace).canonicalize().map_err(|e| format!("Pasta autorizada indisponível: {e}"))?;
     let repo_id = Sha256::digest(root.to_string_lossy().as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>();
-    let db = Connection::open(DB_PATH).map_err(|e| e.to_string())?;
+    let db = Connection::open(crate::storage::paths::data_file(crate::storage::paths::DB_MAIN)).map_err(|e| e.to_string())?;
     db.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
 
     let pattern = format!("%{}%", query.trim());
@@ -36,8 +35,8 @@ pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, S
     drop(stmt);
 
     let mut trees = Vec::new();
-    let tree_dir = Path::new("trees");
-    if let Ok(entries) = std::fs::read_dir(tree_dir) {
+    let tree_dir = crate::storage::paths::trees_dir();
+    if let Ok(entries) = std::fs::read_dir(&tree_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().and_then(|x| x.to_str()) == Some("sqlite") {

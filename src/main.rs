@@ -32,10 +32,17 @@ async fn main() {
     println!("       GRIFO AGENTE");
     println!("==================================");
 
-    if let Err(error) = storage::paths::prepare() {
-        eprintln!("Não foi possível preparar os dados locais: {error}");
-        return;
-    }
+    // Armazenamento local: o backup verificado só é feito quando há migração pendente, e a migração
+    // só roda se o backup estiver completo e verificado. Sem backup seguro o Grifo abre em modo
+    // degradado: nada é movido ou alterado.
+    let startup = match storage::startup::run() {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("Não foi possível preparar os dados locais: {error}");
+            return;
+        }
+    };
+    println!("{}", startup.summary());
 
     let saved_config = match tokio::fs::read_to_string(storage::paths::data_file("grifo-config.json")).await {
         Ok(data) => match serde_json::from_str::<AgentConfig>(&data) {
@@ -57,23 +64,30 @@ async fn main() {
         Err(_) => None,
     };
 
-    if let Err(error) = database::initialize() {
-        eprintln!("Erro ao inicializar banco SQLite: {error}");
-    }
-    if let Err(error) = indices::initialize() {
-        eprintln!("Erro ao inicializar catálogo de índices lógicos: {error}");
-    }
-    if let Err(error) = task_intelligence::initialize() {
-        eprintln!("Erro ao inicializar tarefas de trabalho: {error}");
-    }
-    if let Err(error) = sentinel::initialize() {
-        eprintln!("Erro ao inicializar diário do Sentinela: {error}");
-    }
-    if let Err(error) = modules::workspace::projects::initialize() {
-        eprintln!("Erro ao inicializar banco de projetos: {error}");
-    }
-    if let Err(error) = storage::task_repository::initialize() {
-        eprintln!("Erro ao inicializar banco de tarefas: {error}");
+    if startup.degraded() {
+        eprintln!(
+            "Modo degradado: os bancos SQLite não foram inicializados para não criar bancos novos \
+             ao lado de dados antigos com migração bloqueada."
+        );
+    } else {
+        if let Err(error) = database::initialize() {
+            eprintln!("Erro ao inicializar banco SQLite: {error}");
+        }
+        if let Err(error) = indices::initialize() {
+            eprintln!("Erro ao inicializar catálogo de índices lógicos: {error}");
+        }
+        if let Err(error) = task_intelligence::initialize() {
+            eprintln!("Erro ao inicializar tarefas de trabalho: {error}");
+        }
+        if let Err(error) = sentinel::initialize() {
+            eprintln!("Erro ao inicializar diário do Sentinela: {error}");
+        }
+        if let Err(error) = modules::workspace::projects::initialize() {
+            eprintln!("Erro ao inicializar banco de projetos: {error}");
+        }
+        if let Err(error) = storage::task_repository::initialize() {
+            eprintln!("Erro ao inicializar banco de tarefas: {error}");
+        }
     }
 
     let state: SharedConfig = Arc::new(RwLock::new(saved_config));
