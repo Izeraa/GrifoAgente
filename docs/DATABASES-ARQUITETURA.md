@@ -5,7 +5,7 @@
 - Repositório: `Izeraa/GrifoAgente`
 - Linguagem principal: Rust
 - Persistência: SQLite
-- Diretório de dados: `GRIFO_DATA_DIR` ou `GrifoAgente/`
+- Diretório de dados: `GRIFO_DATA_DIR` ou `GrifoAgente/Database/`
 - Escopo: bancos, tabelas, índices físicos, índices de código, índices lógicos §, árvores, relações, preservação e evolução.
 
 > Esta documentação distingue estruturas confirmadas no código de itens que ainda exigem inventário. Ela não substitui os esquemas executáveis nem autoriza inferir tabelas que não foram inspecionadas.
@@ -85,7 +85,7 @@ Arquivo: `src/storage/paths.rs`.
 Constantes e caminhos conhecidos:
 
 - `GRIFO_DATA_DIR`: variável de ambiente que redefine o diretório de dados.
-- Padrão: `GrifoAgente`, relativo ao diretório de trabalho atual.
+- Padrão: `GrifoAgente/Database`, relativo ao diretório de trabalho atual.
 - `grifo.sqlite3`: banco principal.
 - `projects.sqlite3`: nome reservado ao catálogo de projetos do workspace.
 - `tasks.sqlite3`: nome reservado à fila persistente do agendador.
@@ -95,13 +95,17 @@ Estrutura conceitual:
 
 ```text
 GrifoAgente/
-├── grifo.sqlite3
-├── projects.sqlite3
-├── tasks.sqlite3
-└── trees/
-    ├── ProjetoA.sqlite
-    ├── ProjetoB.sqlite
-    └── ProjetoC.sqlite
+└── Database/
+    ├── grifo.sqlite3
+    ├── projects.sqlite3
+    ├── tasks.sqlite3
+    ├── trees/
+    │   ├── ProjetoA.sqlite
+    │   ├── ProjetoB.sqlite
+    │   └── ProjetoC.sqlite
+    ├── backups/
+    ├── DATABASE-REGISTRY.txt
+    └── DATABASE-*.txt
 ```
 
 ### 3.1. Banco principal — grifo.sqlite3
@@ -829,3 +833,19 @@ O Grifo não deve conhecer um projeto apenas pela localização de seus arquivos
 - Grifo integra essas fontes e decide os próximos passos.
 
 **A força do Grifo Agent está na combinação entre inteligência, memória persistente, organização lógica e conhecimento verificável do próprio projeto. A camada de databases é infraestrutura fundamental dessa inteligência.**
+
+## 20. Separação entre código, dados ativos e histórico
+
+O projeto mantém três áreas distintas:
+
+1. **Raiz do repositório:** código-fonte e recursos de desenvolvimento. Bancos operacionais não devem nascer diretamente nesta raiz.
+2. **`GrifoAgente/Database/`:** bancos SQLite ativos, árvores, backups, registro e documentação TXT gerada pela Database Intelligence.
+3. **`Documentos/GrifoAgente/NomeDoProjeto/`:** histórico de conversas, contextos enviados e registros antigos mantidos por `src/history_memory.rs`.
+
+O histórico em Documentos fica fora do diretório operacional. Consultá-lo não significa que suas informações sejam atuais nem concede permissão de escrita. As IAs devem verificar decisões antigas contra o estado atual do código e dos bancos.
+
+Workspaces também podem ter uma pasta própria `Database/`. A função `database_intelligence::refresh_project_databases(workspace)` inspeciona e documenta esses bancos sem mesclá-los aos bancos centrais. A integração automática dessa função ao ciclo de vida de workspaces permanece como etapa posterior.
+
+A migração do antigo caminho padrão `GrifoAgente/` para `GrifoAgente/Database/` é protegida pela política de backup verificado de `storage::startup`. Bancos principais, catálogo de projetos, fila de tarefas e árvores são migrados sem sobrescrever destinos existentes. Se o backup não for seguro, a migração é bloqueada. O diretório de histórico em Documentos não participa dessa migração.
+
+A documentação detalhada e as regras de acesso estão em [DATABASE-INTELLIGENCE.md](DATABASE-INTELLIGENCE.md).
