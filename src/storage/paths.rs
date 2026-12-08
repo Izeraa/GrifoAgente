@@ -165,9 +165,11 @@ pub fn inventory_for(data: &Path, legacy: &Path) -> Vec<DatabaseFile> {
     found
 }
 
-/// Inventário do diretório de dados atual mais os locais legados relativos ao diretório atual.
+/// Inventário exclusivo dos bancos ativos em Database/. Bancos legados fora desse diretório
+/// são reportados pelo startup, mas nunca são abertos pela Database Intelligence.
 pub fn sqlite_inventory() -> Vec<DatabaseFile> {
-    inventory_for(&data_dir(), &legacy_data_dir())
+    let active = data_dir();
+    inventory_for(&active, &active)
 }
 
 /// Redireciona `data_dir()` para uma pasta temporária **somente na thread do teste** e a remove
