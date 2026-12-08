@@ -3,7 +3,7 @@
 //! apontam para loopback; conexões remotas só entram quando o usuário as
 //! marcou explicitamente como gratuitas. Planos pagos e custos desconhecidos
 //! não são usados automaticamente.
-use crate::{config::AgentConfig, database};
+use crate::config::AgentConfig;
 use std::collections::HashMap;
 
 fn loopback_host(url: &reqwest::Url) -> bool {

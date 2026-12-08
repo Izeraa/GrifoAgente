@@ -6,6 +6,10 @@ use sha2::{Digest, Sha256};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}};
 
 const DB: &str = crate::storage::paths::DB_PROJECTS;
+const MAX_FILES: usize = 3000;
+const MAX_DEPTH: usize = 16;
+const MAX_FILE_BYTES: u64 = 256 * 1024;
+const MAX_TOTAL_BYTES: u64 = 20 * 1024 * 1024;
 const SCHEMA_VERSION: i64 = 1;
 const SCHEMA_SQL: &str = "
 CREATE TABLE projects (
