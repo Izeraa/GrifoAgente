@@ -1,0 +1,26 @@
+GRIFO AGENT — MEMORY.SQLITE3 — CONTRATO SQL
+Versão do schema: 1
+PRAGMA user_version: 1
+Arquivo ativo: Database/memory.sqlite3
+Responsabilidade única: histórico operacional recente de conversas.
+
+DDL CANÔNICO
+CREATE TABLE chat_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role TEXT NOT NULL CHECK(role IN ('user','assistant')),
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+DADOS
+Cada linha representa uma mensagem de user ou assistant, com conteúdo e timestamp.
+A tabela não armazena conexões de provedores, histórico Git, índices lógicos, tarefas ou Sentinela.
+
+POLÍTICA
+O runtime carrega no máximo 60 mensagens recentes. replace_history substitui o conteúdo atual
+pelas até 60 mensagens mais recentes recebidas, em uma transação.
+
+VERSÃO
+Banco novo vazio recebe user_version=1. Versões desconhecidas ou objetos preexistentes sem
+versão reconhecida são recusados sem alteração automática. Nenhuma mensagem é copiada do
+grifo.sqlite3 antigo.

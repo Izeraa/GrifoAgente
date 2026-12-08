@@ -50,6 +50,9 @@ fn collect_sqlite(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) -> Result<(),
                 continue;
             }
             collect_sqlite(&path, root, out)?;
+        } else if path.file_name().and_then(|v| v.to_str()) == Some(crate::storage::paths::DB_MAIN) {
+            // grifo.sqlite3 é legado desativado: nunca abrir nem inspecionar.
+            continue;
         } else if matches!(path.extension().and_then(|v| v.to_str()), Some("sqlite") | Some("sqlite3") | Some("db")) {
             if path.starts_with(root) {
                 out.push(path);

@@ -11,6 +11,8 @@ const DEFAULT_DATA_DIR: &str = "GrifoAgente/Database";
 
 /// Banco central legado: ainda contém domínios que serão separados incrementalmente.
 pub const DB_MAIN: &str = "grifo.sqlite3";
+/// Histórico operacional de conversas.
+pub const DB_MEMORY: &str = "memory.sqlite3";
 /// Catálogo de projetos do gerenciador de workspace.
 pub const DB_PROJECTS: &str = "projects.sqlite3";
 /// Fila persistente do agendador.
@@ -112,7 +114,7 @@ fn tree_files(dir: &Path) -> Vec<PathBuf> {
 /// omitidas quando apontam para o mesmo arquivo de um banco já listado.
 pub fn inventory_for(data: &Path, legacy: &Path) -> Vec<DatabaseFile> {
     let mut found = Vec::new();
-    for name in [DB_MAIN, DB_PROJECTS, DB_TASKS, DB_SYMBOLS, DB_GIT, DB_PROVIDERS, DB_LOGICAL_INDICES, DB_WORK_TASKS, DB_SENTINEL] {
+    for name in [DB_MEMORY, DB_PROJECTS, DB_TASKS, DB_SYMBOLS, DB_GIT, DB_PROVIDERS, DB_LOGICAL_INDICES, DB_WORK_TASKS, DB_SENTINEL] {
         let path = data.join(name);
         if path.is_file() {
             found.push(DatabaseFile {
@@ -241,6 +243,9 @@ pub fn pending_migrations(data: &Path, legacy: &Path) -> Vec<String> {
             ));
         }
     }
+    if data.join(DB_MAIN).is_file() {
+        pending.push(format!("{DB_MAIN}: legado inativo preservado em Database/"));
+    }
     for name in LEGACY_FILES {
         if legacy.join(name).exists() && !data.join(name).exists() {
             pending.push(format!(
@@ -267,10 +272,7 @@ pub fn pending_migrations(data: &Path, legacy: &Path) -> Vec<String> {
     pending
 }
 
-/// Cria o diretório privado de dados e, SOMENTE se `allow_migrations`, migra arquivos da versão
-/// antiga sem sobrescrever dados. `allow_migrations` deve vir de uma decisão baseada em backup
-/// verificado (`storage::startup`); por isso esta função não é pública fora de `storage`.
-/// Prepara somente o diretório novo. Nunca move nem altera bancos legados.
+/// Prepara somente o diretório novo. Nunca move, abre ou altera bancos legados.
 pub(super) fn prepare_in(data: &Path) -> io::Result<()> {
     std::fs::create_dir_all(data)?;
     #[cfg(unix)]
@@ -334,7 +336,7 @@ mod tests {
         let root = TestDataDir::new("inventory");
         let data = root.path().join("data");
         let legacy = root.path().join("legacy");
-        touch(&data.join(DB_MAIN));
+        touch(&data.join(DB_MEMORY));
         touch(&data.join(DB_TASKS));
         touch(&data.join(DB_SYMBOLS));
         touch(&data.join("trees").join("a.sqlite"));
@@ -349,7 +351,7 @@ mod tests {
         assert_eq!(
             labels,
             vec![
-                "grifo.sqlite3",
+                "memory.sqlite3",
                 "tasks.sqlite3",
                 "symbols.sqlite3",
                 "trees/a.sqlite",
@@ -363,13 +365,13 @@ mod tests {
     fn inventory_does_not_list_the_same_file_twice() {
         let root = TestDataDir::new("inventory-dup");
         let data = root.path().join("data");
-        touch(&data.join(DB_MAIN));
+        touch(&data.join(DB_MEMORY));
         touch(&data.join("trees").join("a.sqlite"));
         let labels: Vec<String> = inventory_for(&data, &data)
             .into_iter()
             .map(|database| database.label)
             .collect();
-        assert_eq!(labels, vec!["grifo.sqlite3", "trees/a.sqlite"]);
+        assert_eq!(labels, vec!["memory.sqlite3", "trees/a.sqlite"]);
     }
 
     fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -386,7 +388,7 @@ mod tests {
     /// Guarda contra um novo banco SQLite nascer fora do inventário (e, portanto, fora do backup).
     #[test]
     fn every_sqlite_name_in_the_sources_is_inventoried() {
-        let known = [DB_MAIN, DB_PROJECTS, DB_TASKS, DB_SYMBOLS, DB_GIT, DB_PROVIDERS, DB_LOGICAL_INDICES, DB_WORK_TASKS, DB_SENTINEL, "{}.sqlite"];
+        let known = [DB_MAIN, DB_MEMORY, DB_PROJECTS, DB_TASKS, DB_SYMBOLS, DB_GIT, DB_PROVIDERS, DB_LOGICAL_INDICES, DB_WORK_TASKS, DB_SENTINEL, "{}.sqlite"];
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let this_file = src.join("storage").join("paths.rs");
         let mut files = Vec::new();
@@ -441,7 +443,9 @@ mod tests {
         touch(&data.join(DB_MAIN));
         touch(&data.join("grifo-config.json"));
         touch(&data.join("trees").join("a.sqlite"));
-        assert!(pending_migrations(&data, &legacy).is_empty());
+        let preserved = pending_migrations(&data, &legacy);
+        assert_eq!(preserved.len(), 1);
+        assert!(preserved[0].contains("legado inativo preservado"));
     }
 
 

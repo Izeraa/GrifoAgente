@@ -14,6 +14,7 @@ em um único arquivo apenas para reduzir a quantidade de bancos.
 - logical_indices.sqlite3: ATIVO. Catálogo de índices lógicos §, associações com árvores/arquivos e relações.
 - work_tasks.sqlite3: ATIVO. Missões do usuário, critérios, estados, histórico de transições e handoffs.
 - sentinel.sqlite3: ATIVO. Missões observadas, eventos, evidências, configurações e propostas da Sentinela.
+- memory.sqlite3: ATIVO. Histórico operacional de conversas e mensagens recentes.
 - projects.sqlite3: ATIVO. Catálogo de workspaces e inventário de arquivos/símbolos.
 - tasks.sqlite3: ATIVO. Fila persistente de jobs internos do scheduler.
 - trees/<workspace>.sqlite: ATIVO por workspace. Nós, funções manuais/esperadas, metadados e setas.

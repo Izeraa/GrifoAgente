@@ -2,7 +2,7 @@
 //!
 //! Regressão de A1: `knowledge` usava caminhos relativos antigos; o índice técnico de símbolos
 //! agora possui arquivo próprio. Este teste garante que cada módulo grava no diretório de dados
-//! centralizado e que o índice de símbolos não volta a ser criado dentro de grifo.sqlite3.
+//! centralizado e que o histórico de conversas não volta a ser criado dentro de grifo.sqlite3.
 //!
 //! Este teste também verifica duas garantias de integridade:
 //! - o inventário de bancos (`paths::inventory_for`) contém EXATAMENTE os arquivos SQLite que
@@ -163,7 +163,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
         inventoried, on_disk,
         "há banco SQLite fora do inventário (ou inventário com arquivo inexistente)"
     );
-    for expected in [paths::DB_MAIN, paths::DB_PROJECTS, paths::DB_TASKS, paths::DB_SYMBOLS, paths::DB_GIT, paths::DB_PROVIDERS, paths::DB_LOGICAL_INDICES, paths::DB_WORK_TASKS, paths::DB_SENTINEL] {
+    for expected in [paths::DB_MEMORY, paths::DB_PROJECTS, paths::DB_TASKS, paths::DB_SYMBOLS, paths::DB_GIT, paths::DB_PROVIDERS, paths::DB_LOGICAL_INDICES, paths::DB_WORK_TASKS, paths::DB_SENTINEL] {
         assert!(
             on_disk.iter().any(|label| label == expected),
             "{expected} deveria existir após a inicialização: {on_disk:?}"

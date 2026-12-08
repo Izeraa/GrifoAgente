@@ -30,12 +30,12 @@ pub const DATABASES: &[DatabaseSpec] = &[
     DatabaseSpec {
         id: "grifo-core",
         file_name: "grifo.sqlite3",
-        responsibility: "Memória operacional central legada; será reduzida após a separação dos domínios.",
-        owns: "chat_history atualmente compartilhado; Git, símbolos, provedores, índices lógicos, tarefas de trabalho e Sentinela foram separados.",
-        lifecycle: Lifecycle::Active,
+        responsibility: "Banco central legado desativado. Preservado sem uso operacional.",
+        owns: "Estruturas históricas antigas; não é proprietário de nenhum domínio ativo.",
+        lifecycle: Lifecycle::Quarantine,
         rebuildable: false,
-        writer: "database.rs, indices.rs, task_intelligence.rs e sentinel.rs (situação atual)",
-        reader: "módulos de memória, contexto, índices, tarefas e Sentinela (situação atual)",
+        writer: "Nenhum módulo ativo.",
+        reader: "Nenhum módulo ativo; não abrir nem inspecionar.",
     },
     DatabaseSpec {
         id: "projects",

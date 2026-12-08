@@ -25,7 +25,7 @@ C. providers.sqlite3 — IMPLEMENTADO; schema versionado e CRUD proprietário; s
 D. logical_indices.sqlite3 — IMPLEMENTADO; schema versionado e catálogo lógico § separado.
 E. work_tasks.sqlite3 — IMPLEMENTADO; schema versionado e repositório proprietário para tarefas do usuário.
 F. sentinel.sqlite3 — IMPLEMENTADO; schema v1 e Sentinela usando APIs de tarefas para referências interbancos.
-G. memory.sqlite3 (histórico operacional).
+G. memory.sqlite3 — IMPLEMENTADO; histórico de conversas em schema v1, sem importação do grifo.sqlite3 antigo.
 H. revisar projects.sqlite3, tasks.sqlite3 e trees/*.sqlite sem apagar dados manuais.
 
 Não copiar ou migrar automaticamente dados de bancos antigos. A ativação inicial usa bancos vazios
