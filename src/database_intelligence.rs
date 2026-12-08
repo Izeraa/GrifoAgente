@@ -46,7 +46,7 @@ fn collect_sqlite(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) -> Result<(),
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         if path.is_dir() {
-            if name == "backups" || name == ".git" {
+            if name == "backups" || name == "bkp" || name == ".git" {
                 continue;
             }
             collect_sqlite(&path, root, out)?;

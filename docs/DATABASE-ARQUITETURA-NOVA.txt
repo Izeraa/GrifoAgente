@@ -1,0 +1,87 @@
+GRIFO AGENT — CONTRATO DA NOVA ARQUITETURA DE DADOS
+Versão: 1
+Estado: contrato arquitetural inicial; implementação incremental
+
+1. PRINCÍPIO CENTRAL
+Cada banco SQLite possui uma responsabilidade de domínio clara, limitada e documentada.
+A quantidade de arquivos .sqlite não é uma restrição. Não concentrar domínios independentes
+em um único arquivo apenas para reduzir a quantidade de bancos.
+
+2. SEPARAÇÃO DE RESPONSABILIDADES
+- memory.sqlite3: histórico operacional de conversas e memória relacional.
+- git.sqlite3: repositórios, commits e arquivos alterados.
+- providers.sqlite3: conexões, endpoints, modelos e referências a segredos.
+- logical_indices.sqlite3: catálogo de índices lógicos, vínculos com nós/arquivos e relações.
+- symbols.sqlite3: símbolos e chamadas encontrados no código; índice derivado reconstruível.
+- work_tasks.sqlite3: tarefas solicitadas pelo usuário, estados, critérios e handoffs.
+- sentinel.sqlite3: missões observadas, eventos, artefatos, configurações e propostas.
+- projects.sqlite3: catálogo de workspaces e inventário de arquivos/símbolos.
+- tasks.sqlite3: fila persistente de jobs internos do scheduler.
+- trees/<workspace>.sqlite: um banco por subprojeto/árvore, com nós, funções, metadados e setas.
+
+IMPORTANTE: a lista acima define a separação-alvo. O código atual ainda mantém alguns desses
+domínios dentro de grifo.sqlite3. O registro DATABASE-REGISTRY.txt identifica cada domínio
+como ATIVO ou PLANEJADO; não interpretar o nome futuro como banco já operacional.
+
+3. RESPONSABILIDADE E PROPRIEDADE
+Cada tabela tem um único banco proprietário. Outros módulos podem consultar os dados por uma
+API Rust do módulo proprietário, ou por uma referência interbanco documentada. Não duplicar
+tabelas só para facilitar consultas. Não criar FKs SQLite entre arquivos distintos como se
+fossem um único banco; validar referências interbanco explicitamente.
+
+4. CLASSIFICAÇÃO DOS DADOS
+Permanentes/não reconstruíveis:
+- conversas operacionais e decisões confirmadas;
+- configurações e referências a segredos;
+- tarefas do usuário, estados, handoffs;
+- anotações manuais, funções esperadas e relações das árvores;
+- evidências da Sentinela e histórico Git que não possa ser recuperado da origem.
+
+Derivados/reconstruíveis, mediante fonte disponível:
+- símbolos e chamadas detectados no código;
+- inventários de arquivos, hashes e contagens, quando os arquivos originais existem;
+- relatórios de inspeção e documentação física de schema.
+
+A classificação deve ser aplicada por tabela/campo, não presumida para o banco inteiro.
+
+5. PRESERVAÇÃO E RECONSTRUÇÃO
+- Nunca apagar um banco existente para criar outro.
+- Não executar migração automática de esquemas antigos desconhecidos.
+- Não abrir banco em bkp/ como banco operacional.
+- Não tratar a presença de um arquivo como prova de que ele é válido ou atual.
+- Antes de qualquer cópia/movimentação, obter backup consistente com SQLite Backup API ou
+  procedimento equivalente que respeite transações e WAL.
+- Não apagar -wal ou -shm manualmente.
+- A criação de bancos novos usa schema versionado e documentado.
+- A ativação de um banco novo exige validação de schema, integridade, APIs e testes.
+
+6. RELAÇÕES INTERBANCOS
+Toda referência interbanco deve declarar:
+- banco/tabela/campo de origem;
+- banco/tabela/campo de destino;
+- chave ou regra de correspondência;
+- módulo responsável por validar;
+- comportamento quando a referência não existe;
+- política de exclusão/renomeação.
+IDs e caminhos são referências lógicas, não FKs físicas.
+
+7. DOCUMENTAÇÃO OBRIGATÓRIA
+Cada banco terá três documentos TXT:
+<NOME>-SQL.txt: DDL completo e versão do schema.
+<NOME>-REGRAS.txt: finalidade, propriedade, classificação dos dados, integridade e preservação.
+<NOME>-FUNCOES.txt: funções Rust de leitura/escrita, parâmetros, retornos, erros e dependências.
+A documentação deve corresponder ao schema efetivamente criado pelo código. Diferenças são falhas
+de contrato e bloqueiam a declaração de integração concluída.
+
+8. ESTADOS DE INTEGRAÇÃO
+PLANEJADO: responsabilidade aprovada, banco ainda não separado/ativado.
+IMPLEMENTADO: schema e módulo proprietário existem.
+VALIDADO: testes, integridade e documentação conferidos.
+ATIVO: usado pelo runtime após validação.
+QUARENTENA: preservado, sem uso operacional.
+
+9. CAMINHO DE ENTREGA
+A reconstrução será incremental por domínio. Em cada etapa: definir schema novo, documentar,
+implementar repositório Rust, criar banco de teste vazio, executar testes, verificar integridade,
+atualizar registry e só então conectar consumidores. Não declarar a reconstrução completa antes
+de todos os domínios críticos estarem VALIDADOS.

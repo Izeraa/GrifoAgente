@@ -45,6 +45,11 @@ async fn main() {
     };
     println!("{}", startup.summary());
 
+    if let Err(error) = storage::catalog::prepare_layout() {
+        eprintln!("Não foi possível preparar a estrutura Database/: {error}");
+        return;
+    }
+
     let saved_config = match tokio::fs::read_to_string(storage::paths::data_file("grifo-config.json")).await {
         Ok(data) => match serde_json::from_str::<AgentConfig>(&data) {
             Ok(config) => match config.validate() {
@@ -88,6 +93,9 @@ async fn main() {
         }
         if let Err(error) = storage::task_repository::initialize() {
             eprintln!("Erro ao inicializar banco de tarefas: {error}");
+        }
+        if let Err(error) = storage::catalog::write_registry() {
+            eprintln!("Não foi possível gerar DATABASE-REGISTRY.txt: {error}");
         }
         match database_intelligence::initialize() {
             Ok(count) => println!("Database Intelligence: {count} banco(s) documentado(s)."),
