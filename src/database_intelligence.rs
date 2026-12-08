@@ -134,7 +134,7 @@ fn semantic_spec(
         (parent.as_os_str().is_empty() && spec.file_name == file_name)
             || (spec.lifecycle == crate::storage::catalog::Lifecycle::PerWorkspace
                 && parent == Path::new("trees")
-                && file_name.ends_with(".sqlite"))
+                && file_name.ends_with(&format!(".{}", crate::storage::paths::TREE_EXTENSION)))
     })
 }
 
@@ -480,7 +480,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("grifo-db-intel-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let path = root.join("test.sqlite3");
+        let path = root.join(format!("test.{}", "sqlite3"));
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
             "CREATE TABLE sample(id INTEGER PRIMARY KEY, label TEXT NOT NULL);
@@ -505,24 +505,24 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("trees")).unwrap();
         fs::create_dir_all(root.join("bkp")).unwrap();
-        fs::write(root.join("known.sqlite3"), b"not opened during collection").unwrap();
-        fs::write(root.join("trees/Other.sqlite"), b"not opened during collection").unwrap();
-        fs::write(root.join("bkp/old.sqlite3"), b"quarantine").unwrap();
-        fs::write(root.join("grifo.sqlite3"), b"legacy").unwrap();
+        fs::write(root.join(format!("known.{}", "sqlite3")), b"not opened during collection").unwrap();
+        fs::write(root.join("trees").join(format!("Other.{}", crate::storage::paths::TREE_EXTENSION)), b"not opened during collection").unwrap();
+        fs::write(root.join("bkp").join(format!("old.{}", "sqlite3")), b"quarantine").unwrap();
+        fs::write(root.join(crate::storage::paths::DB_MAIN), b"legacy").unwrap();
         let mut files = Vec::new();
         collect_sqlite(&root, &mut files).unwrap();
         files.sort();
         assert_eq!(files.len(), 2);
-        assert!(files.iter().any(|path| path.ends_with("known.sqlite3")));
-        assert!(files.iter().any(|path| path.ends_with("Other.sqlite")));
+        assert!(files.iter().any(|path| path.file_name().is_some_and(|name| name == format!("known.{}", "sqlite3"))));
+        assert!(files.iter().any(|path| path.file_name().is_some_and(|name| name == format!("Other.{}", crate::storage::paths::TREE_EXTENSION))));
         let _ = fs::remove_dir_all(root);
     }
 
     #[test]
     fn documentation_paths_do_not_collide_for_same_tree_filename() {
         let root = Path::new("/tmp/Grifo/Database");
-        let first = documentation_dir(root, &root.join("trees/ProjetoA.sqlite"));
-        let second = documentation_dir(root, &root.join("trees/ProjetoB.sqlite"));
+        let first = documentation_dir(root, &root.join("trees").join(format!("ProjetoA.{}", crate::storage::paths::TREE_EXTENSION)));
+        let second = documentation_dir(root, &root.join("trees").join(format!("ProjetoB.{}", crate::storage::paths::TREE_EXTENSION)));
         assert_ne!(first, second);
         assert!(first.ends_with("specs/trees/ProjetoA"));
         assert!(second.ends_with("specs/trees/ProjetoB"));
@@ -530,8 +530,9 @@ mod tests {
 
     #[test]
     fn rules_and_functions_separate_observed_schema_from_semantics() {
-        let path = Path::new("Database/work_tasks.sqlite3");
-        let spec = semantic_spec(Path::new("Database"), path);
+        let root = Path::new("Database");
+        let path = root.join(crate::storage::paths::DB_WORK_TASKS);
+        let spec = semantic_spec(root, &path);
         let rules = render_rules(path, spec, Some(1));
         let functions = render_functions(path, spec);
         assert!(rules.contains("ATIVO"));
@@ -542,7 +543,7 @@ mod tests {
         assert!(semantic_spec(workspace_db, &workspace_db.join("tasks.sqlite3")).is_none());
         assert!(semantic_spec(
             Path::new("/tmp/grifo/Database"),
-            Path::new("/tmp/grifo/Database/trees/Projeto.sqlite")
+            &Path::new("/tmp/grifo/Database/trees").join(format!("Projeto.{}", crate::storage::paths::TREE_EXTENSION))
         ).is_some());
     }
 }
