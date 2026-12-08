@@ -164,15 +164,43 @@
 </dialog>
 
 <!-- ============ SENTINELA ============ -->
-<dialog id="sentinel_settings" class="settings">
+<dialog id="sentinel_settings" class="settings sentinel-dialog">
     <div class="settings-inner">
         <header>
             <h2>🦅 Sentinela</h2>
             <button type="button" class="icon-btn" id="close_sentinel" aria-label="Fechar">×</button>
         </header>
-        <p>IA local auxiliar do Grifo. O estado abaixo é consultado no serviço real do Sentinela.</p>
-        <button class="new-chat sentinel-power" id="sentinel_power_button" type="button" aria-pressed="false">🦅 Ligar Sentinela Grifo</button>
-        <small id="sentinel_power_status" class="sentinel-power-status" role="status">Consultando estado...</small>
+        <p>IA local auxiliar. O Sentinela registra missões e eventos das ferramentas, confere alterações e propõe conhecimento com evidências.</p>
+        <section class="sentinel-section">
+            <h3>Runtime local</h3>
+            <button class="new-chat sentinel-power" id="sentinel_power_button" type="button" aria-pressed="false">🦅 Ligar Sentinela Grifo</button>
+            <small id="sentinel_power_status" class="sentinel-power-status" role="status">Consultando estado...</small>
+        </section>
+        <section class="sentinel-section">
+            <h3>Configuração do modelo auxiliar</h3>
+            <label for="sentinel_base_url">Endpoint local</label>
+            <input id="sentinel_base_url" type="url" placeholder="http://127.0.0.1:8080/v1">
+            <label for="sentinel_model">Nome do modelo</label>
+            <input id="sentinel_model" type="text" placeholder="Nome do modelo GGUF">
+            <button type="button" class="ghost" id="sentinel_save_settings">Salvar configuração</button>
+            <small id="sentinel_settings_status" role="status"></small>
+        </section>
+        <section class="sentinel-section">
+            <div class="sentinel-heading-row">
+                <h3>Missões registradas</h3>
+                <button type="button" class="ghost" id="sentinel_refresh">Atualizar</button>
+            </div>
+            <div id="sentinel_missions" class="sentinel-list"><p>Carregando missões...</p></div>
+        </section>
+        <section class="sentinel-section">
+            <h3>Eventos da missão</h3>
+            <div id="sentinel_events" class="sentinel-list"><p>Selecione uma missão para consultar seus eventos.</p></div>
+        </section>
+        <section class="sentinel-section">
+            <h3>Propostas de conhecimento</h3>
+            <p class="sentinel-muted">As propostas são sugestões pendentes de revisão humana; esta tela não as aprova automaticamente.</p>
+            <div id="sentinel_proposals" class="sentinel-list"><p>Carregando propostas...</p></div>
+        </section>
     </div>
 </dialog>
 

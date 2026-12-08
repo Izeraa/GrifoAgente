@@ -44,8 +44,34 @@ async fn secrets() -> Result<HashMap<String, String>, String> {
     }
 }
 
-/// A IA principal escolhida pelo usuário tem precedência absoluta.
-/// Sem seleção explícita, preserva o roteamento legado por prioridade.
+/// Verifica a disponibilidade do endpoint antes de enviar o prompt.
+/// Isso permite usar a próxima alternativa quando a conexão está fora do ar.
+async fn probe(record: &database::ProviderConnectionRecord, config: &AgentConfig) -> Result<(), String> {
+    let url = format!("{}/models", config.base_url.trim_end_matches('/'));
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .map_err(|_| "Não foi possível preparar a verificação do provedor.".to_string())?;
+    let mut request = client.get(url);
+    if !config.api_key.is_empty() {
+        request = request.bearer_auth(&config.api_key);
+        if record.provider == "anthropic" {
+            request = request
+                .header("x-api-key", &config.api_key)
+                .header("anthropic-version", "2023-06-01");
+        }
+    }
+    let response = request.send().await
+        .map_err(|_| format!("{} está indisponível ou não respondeu ao teste.", record.name))?;
+    if !response.status().is_success() {
+        return Err(format!("{} respondeu com HTTP {}.", record.name, response.status()));
+    }
+    Ok(())
+}
+
+/// A principal é tentada primeiro; as alternativas explícitas são testadas
+/// na ordem salva. O fallback ocorre antes de iniciar a geração, nunca no meio
+/// de uma resposta já transmitida ao usuário.
 pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String> {
     let selection = tokio::task::spawn_blocking(crate::orchestration::load)
         .await
@@ -57,18 +83,49 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
         .map_err(|_| "Falha ao consultar conexões cadastradas no SQLite.".to_string())?;
     let secrets = secrets().await?;
 
+    let mut ordered_ids = Vec::new();
     if let Some(primary_id) = selection.primary_id {
-        let record = records.iter().find(|record| record.id == primary_id)
-            .ok_or_else(|| "A IA principal configurada não existe mais. Revise a Orquestração.".to_string())?;
-        if !eligible(record, true) {
-            return Err("A IA principal está desabilitada ou não atende aos requisitos mínimos. Revise a Orquestração.".to_string());
-        }
-        return build_config(record, &secrets, legacy).map(Some);
+        ordered_ids.push(primary_id);
+    }
+    for id in &selection.alternative_ids {
+        if !ordered_ids.contains(id) { ordered_ids.push(*id); }
     }
 
+    if !ordered_ids.is_empty() {
+        let mut failures = Vec::new();
+        for (position, id) in ordered_ids.iter().enumerate() {
+            let Some(record) = records.iter().find(|record| record.id == *id) else {
+                failures.push(format!("Conexão #{id} não existe mais."));
+                continue;
+            };
+            if !eligible(record, true) {
+                failures.push(format!("{} está desabilitada ou não atende aos requisitos de uso.", record.name));
+                continue;
+            }
+            let config = match build_config(record, &secrets, legacy) {
+                Ok(config) => config,
+                Err(error) => { failures.push(format!("{}: {error}", record.name)); continue; }
+            };
+            match probe(record, &config).await {
+                Ok(()) => {
+                    if position > 0 {
+                        eprintln!("Grifo Orquestrador: fallback ativado para {} após falha na conexão anterior.", record.name);
+                    }
+                    return Ok(Some(config));
+                }
+                Err(error) => failures.push(error),
+            }
+        }
+        return Err(format!("Nenhuma IA selecionada está disponível. {}", failures.join(" ")));
+    }
+
+    // Sem seleção global, mantém o comportamento legado por prioridade,
+    // agora evitando escolher uma conexão que já esteja indisponível.
     for record in records.iter().filter(|record| eligible(record, false)) {
         if let Ok(config) = build_config(record, &secrets, legacy) {
-            return Ok(Some(config));
+            if probe(record, &config).await.is_ok() {
+                return Ok(Some(config));
+            }
         }
     }
     Ok(None)

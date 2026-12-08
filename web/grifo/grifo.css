@@ -776,3 +776,20 @@ a.new-chat { display: block; text-align: center; text-decoration: none; margin-t
     .top-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
     .top-menu { white-space:normal; }
 }
+
+
+/* Sentinela: painel de missões, evidências e propostas */
+.sentinel-dialog .settings-inner { max-width: 760px; }
+.sentinel-section { border-top: 1px solid var(--line, rgba(127,127,127,.25)); padding-top: 14px; margin-top: 16px; }
+.sentinel-section h3 { margin: 0 0 10px; }
+.sentinel-section label { display: block; margin: 10px 0 5px; }
+.sentinel-heading-row, .sentinel-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sentinel-heading-row h3 { margin: 0; }
+.sentinel-list { display: grid; gap: 9px; margin-top: 10px; }
+.sentinel-card { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 10px; padding: 12px; min-width: 0; }
+.sentinel-card p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 7px 0; }
+.sentinel-card small, .sentinel-muted { color: var(--muted); }
+.sentinel-actions { justify-content: flex-start; margin-top: 10px; }
+.sentinel-details { margin-top: 9px; }
+.sentinel-details pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; font-size: .82rem; }
+.sentinel-error { color: var(--bad); }
