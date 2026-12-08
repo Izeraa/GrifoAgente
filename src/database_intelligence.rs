@@ -84,7 +84,7 @@ fn user_version(path: &Path) -> Result<i64, String> {
 }
 
 fn quote_identifier(value: &str) -> String {
-    format!("{0}{value}{0}", '"').replace("\"", "\"\"")
+    format!("{0}{1}{0}", '"', value.replace('"', "\"\""))
 }
 
 fn now_utc() -> String {
