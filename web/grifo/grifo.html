@@ -28,9 +28,6 @@
         </header>
 
         <button class="new-chat" id="new_chat" type="button">Nova conversa</button>
-        <button class="new-chat sentinel-power" id="sentinel_power_button" type="button" aria-pressed="false">🦅 Ligar Sentinela Grifo</button>
-        <small id="sentinel_power_status" class="sentinel-power-status" role="status">Sentinela desligado</small>
-        <button class="new-chat" id="open_orchestration" type="button">🎼 Orquestrador</button>
         <a class="new-chat" href="arvore.html">🌳 Árvore dos subprojetos</a>
         <a class="new-chat" href="projetos.html">🗂️ Gerenciador de Projetos</a>
 
@@ -63,9 +60,12 @@
                 <strong>Conversa Grifo</strong>
                 <small id="folder_label">Pasta autorizada: não definida</small>
             </div>
-            <button class="icon-btn" id="open_settings_top" type="button" aria-label="Configurações">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-            </button>
+            <nav class="top-tools" aria-label="Menus do Grifo">
+                <button type="button" class="top-menu" id="open_sentinel">🦅 Sentinela</button>
+                <button type="button" class="top-menu" id="open_orchestration">🧙🏼 Orquestrador</button>
+                <button type="button" class="top-menu" id="open_single_ai">🛜 Single I.A.</button>
+                <button type="button" class="top-menu" id="open_app_settings">⚙️ Configurações</button>
+            </nav>
         </header>
 
         <section class="messages" id="messages" aria-live="polite">
@@ -103,7 +103,7 @@
 <dialog id="settings" class="settings">
     <div class="settings-inner">
         <header>
-            <h2>Configurações</h2>
+            <h2>🛜 Single I.A.</h2>
             <button type="button" class="icon-btn" id="close_settings" aria-label="Fechar">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
             </button>
@@ -140,10 +140,6 @@
             <small>Informe a API Key e clique em Listar modelos para ver todos os que a sua conta pode usar.</small>
         </div>
 
-        <label for="agent_folder">Pasta autorizada</label>
-        <input type="text" id="agent_folder" placeholder="/home/usuario/pasta" spellcheck="false">
-        <small>O agente só pode trabalhar dentro desta pasta.</small>
-
         <fieldset class="agent-opts">
             <legend>Ferramentas do agente</legend>
             <label class="check">
@@ -164,6 +160,47 @@
             <button type="button" id="test_connection" class="ghost">Testar conexão</button>
             <button type="button" id="save_config" class="primary">Salvar configurações</button>
         </div>
+    </div>
+</dialog>
+
+<!-- ============ SENTINELA ============ -->
+<dialog id="sentinel_settings" class="settings">
+    <div class="settings-inner">
+        <header>
+            <h2>🦅 Sentinela</h2>
+            <button type="button" class="icon-btn" id="close_sentinel" aria-label="Fechar">×</button>
+        </header>
+        <p>IA local auxiliar do Grifo. O estado abaixo é consultado no serviço real do Sentinela.</p>
+        <button class="new-chat sentinel-power" id="sentinel_power_button" type="button" aria-pressed="false">🦅 Ligar Sentinela Grifo</button>
+        <small id="sentinel_power_status" class="sentinel-power-status" role="status">Consultando estado...</small>
+    </div>
+</dialog>
+
+<!-- ============ ORQUESTRADOR ============ -->
+<dialog id="orchestration_settings" class="settings">
+    <div class="settings-inner">
+        <header>
+            <h2>🧙🏼 Orquestrador</h2>
+            <button type="button" class="icon-btn" id="close_orchestration" aria-label="Fechar">×</button>
+        </header>
+    </div>
+</dialog>
+
+<!-- ============ CONFIGURAÇÕES GERAIS ============ -->
+<dialog id="app_settings" class="settings">
+    <div class="settings-inner">
+        <header>
+            <h2>⚙️ Configurações</h2>
+            <button type="button" class="icon-btn" id="close_app_settings" aria-label="Fechar">×</button>
+        </header>
+        <label for="agent_folder">Pasta autorizada</label>
+        <input type="text" id="agent_folder" placeholder="/home/usuario/pasta" spellcheck="false">
+        <small>O agente só pode trabalhar dentro desta pasta.</small>
+        <p id="app_settings_status" class="status" role="status"></p>
+        <div class="actions">
+            <button type="button" id="save_app_settings" class="primary">Salvar configurações gerais</button>
+        </div>
+        <p class="settings-note">Gerenciamento avançado dos bancos SQLite: planejado para uma etapa futura; ainda não implementado.</p>
     </div>
 </dialog>
 
