@@ -194,7 +194,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("grifo-db-intel-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let path = root.join("test.sqlite3");
+        let path = root.join(format!("test.{}", "sqlite3"));
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch("CREATE TABLE sample(id INTEGER PRIMARY KEY, label TEXT NOT NULL); INSERT INTO sample(label) VALUES ('x');").unwrap();
         drop(conn);
