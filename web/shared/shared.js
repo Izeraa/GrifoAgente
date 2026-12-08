@@ -802,10 +802,32 @@ function initShared() {
     if ($("open_app_settings")) $("open_app_settings").addEventListener("click", () => { const dialog = $("app_settings"); if (dialog && !dialog.open) dialog.showModal(); });
     if ($("close_app_settings")) $("close_app_settings").addEventListener("click", () => $("app_settings")?.close());
     if ($("save_app_settings")) $("save_app_settings").addEventListener("click", async () => {
-        const ok = await saveConfig();
         const target = $("app_settings_status");
-        if (target) { target.textContent = ok ? "Configurações gerais salvas." : "Não foi possível salvar. Confira a mensagem no menu Single I.A.";
-            target.className = "status " + (ok ? "ok" : "bad"); }
+        const button = $("save_app_settings");
+        if (button) button.disabled = true;
+        if (target) {
+            target.textContent = "Salvando pasta autorizada...";
+            target.className = "status";
+        }
+        try {
+            const result = await api("/api/config/folder", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ agent_folder: $("agent_folder")?.value.trim() || "" }),
+            });
+            if (el.folderInput) el.folderInput.value = result.config.agent_folder || "";
+            if (el.folderLabel) el.folderLabel.textContent = result.config.agent_folder
+                ? `Pasta autorizada: ${result.config.agent_folder}`
+                : "Pasta autorizada: não definida";
+            if (target) target.textContent = result.message || "Pasta autorizada salva.";
+        } catch (error) {
+            if (target) {
+                target.textContent = error.message || "Não foi possível salvar a pasta.";
+                target.className = "status bad";
+            }
+        } finally {
+            if (button) button.disabled = false;
+        }
     });
     if ($("close_settings")) $("close_settings").addEventListener("click", () => el.settings.close());
     if (el.saveBtn) el.saveBtn.addEventListener("click", saveConfig);
