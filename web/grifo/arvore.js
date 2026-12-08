@@ -156,7 +156,10 @@ cv.addEventListener('pointerdown',e=>{
     else if(connectionStart.id!==n.id){
       const from=connectionStart.mode==='out'?connectionStart.id:n.id,to=connectionStart.mode==='out'?n.id:connectionStart.id;
       const domain=connectionStart.domain||'logical';
-      const duplicate=page.edges.some(x=>x.from==from&&x.to==to&&x.type===newType&&(x.connection_domain||'logical')===domain);
+      const duplicate=page.edges.some(x=>{
+        const same=(x.from==from&&x.to==to)||(newType==='coexists'&&x.type==='coexists'&&x.from==to&&x.to==from);
+        return same&&x.type===newType&&(x.connection_domain||'logical')===domain;
+      });
       if(!duplicate)page.edges.push({id:nid(),from,to,type:newType,label:'',arrow_style,connection_domain:domain});
       connectionStart=null;connectionMode=null;$('#connectIn').classList.remove('tool-active');$('#connectOut').classList.remove('tool-active');
       edges();sv();status(duplicate?'Essa relação já existe.':'Conexão criada ✓');
@@ -191,7 +194,10 @@ cv.addEventListener('pointerup',e=>{
     $('#tmp').removeAttribute('d');
     const d=document.elementFromPoint(e.clientX,e.clientY)?.closest('.node'),t=d&&d.dataset.id;
     const domain=m.domain||connectionDomain;
-    const duplicate=page.edges.some(x=>x.from==m.n.id&&x.to==t&&x.type===newType&&(x.connection_domain||'logical')===domain);
+    const duplicate=page.edges.some(x=>{
+      const same=(x.from==m.n.id&&x.to==t)||(newType==='coexists'&&x.type==='coexists'&&x.from==t&&x.to==m.n.id);
+      return same&&x.type===newType&&(x.connection_domain||'logical')===domain;
+    });
     if(t&&t!=m.n.id&&!duplicate){page.edges.push({id:nid(),from:m.n.id,to:t,type:newType,label:'',arrow_style,connection_domain:domain});edges()}
   }
   sv();

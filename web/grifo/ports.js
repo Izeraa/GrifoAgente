@@ -15,7 +15,11 @@ async function loadTreePorts(){
     const xml=new DOMParser().parseFromString(source,'image/svg+xml');
     if(xml.querySelector('parsererror'))throw new Error('SVG inválido: '+def.file);
     const semanticLayer=xml.querySelector('[data-l="'+layer+'"]');
-    if(!semanticLayer||semanticLayer.id!==layer)
+    const inkLabel=semanticLayer&&(
+      semanticLayer.getAttributeNS('http://www.inkscape.org/namespaces/inkscape','label')
+      ||semanticLayer.getAttribute('inkscape:label')
+    );
+    if(!semanticLayer||semanticLayer.id!==layer||inkLabel!==layer)
       throw new Error('Layer SVG ausente ou com nome incorreto: '+layer);
     const root=xml.documentElement;
     root.setAttribute('viewBox','0 0 256 210');
