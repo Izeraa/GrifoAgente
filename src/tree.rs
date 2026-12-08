@@ -644,7 +644,7 @@ fn walk(
 }
 
 pub fn scan(name: &str, root: &Path) -> R<Value> {
-    let mut c = open(name, true)?;
+    let mut c = open(name, false)?;
     let tx = c.transaction().map_err(s)?;
     let (mut leaf, mut cnt) = (0.0f64, 0usize);
     walk(&tx, root, None, 0, 0, &[], &mut leaf, &mut cnt)?;
