@@ -78,7 +78,7 @@ function mark(){
   $('#sub').disabled=!(n&&n.t!='Archives');$('#up').disabled=!page.parent;fillInfo();
   if(n){$('#shp').value=n.t;$('#col').value=n.color||'#f2a718'}
   const ed=sel&&sel.k=='e'?page.edges.find(x=>x.id==sel.id):null;
-  $('#aty').disabled=false;$('#alb').disabled=!ed;if(ed){$('#aty').value=ed.type||'depends_on';$('#alb').value=ed.label||'';$('#arrowStyle').value=ed.arrow_style||(ed.type==='coexists'?'bidirectional':'directed')}
+  $('#aty').disabled=false;$('#alb').disabled=!ed;if(ed){newType=ed.type||'depends_on';arrowStyle=ed.arrow_style||(ed.type==='coexists'?'bidirectional':'directed');$('#aty').value=newType;$('#alb').value=ed.label||'';$('#arrowStyle').value=arrowStyle}
   document.querySelectorAll('.ed.e').forEach(p=>p.classList.toggle('sel',!!sel&&sel.k=='e'&&sel.id==p.dataset.id));
 }
 const port=(n,k)=>{const z=SHAPES[n.t].z[k];return{x:n.x+(z[0]+z[2]/2)*n.w,y:n.y+(z[1]+z[3])*n.h}};
