@@ -1,0 +1,51 @@
+GRIFO AGENT — PLANO DE RECONSTRUÇÃO DO BACKEND E DOS BANCOS
+Versão: 1.1
+Estado: execução incremental
+
+FASE 1 — FUNDAÇÃO (IMPLEMENTADA)
+- Catálogo declarativo e diretórios Database/, trees/, specs/ e bkp/.
+- Registro que distingue domínios ativos e planejados.
+- Database Intelligence exclui bkp/ da inspeção operacional.
+- Política documental de preservação e não migração automática.
+
+FASE 2 — PRIMEIRO DOMÍNIO SEPARADO
+A. symbols.sqlite3
+- Schema versionado user_version=1.
+- code_symbols e code_calls isolados do banco central.
+- Inicialização recusa arquivo não vazio de versão desconhecida.
+- Documentação SQL, REGRAS e FUNCOES.
+- Indexação continua sob demanda; não varre projetos na inicialização.
+- Dados antigos em grifo.sqlite3 não são copiados nem apagados.
+Estado: IMPLEMENTADO; testes automatizados adicionados; execução de cargo test/cargo check
+ainda precisa ser confirmada.
+
+FASE 3 — SEPARAÇÃO DOS PRÓXIMOS DOMÍNIOS
+B. git.sqlite3 (histórico Git).
+C. providers.sqlite3 — IMPLEMENTADO; schema versionado e CRUD proprietário; sem importar conexões antigas.
+D. logical_indices.sqlite3 — IMPLEMENTADO; schema versionado e catálogo lógico § separado.
+E. work_tasks.sqlite3 — IMPLEMENTADO; schema versionado e repositório proprietário para tarefas do usuário.
+F. sentinel.sqlite3 — IMPLEMENTADO; schema v1 e Sentinela usando APIs de tarefas para referências interbancos.
+G. memory.sqlite3 — IMPLEMENTADO; histórico de conversas em schema v1, sem importação do grifo.sqlite3 antigo.
+H. projects.sqlite3, tasks.sqlite3 e trees/*.sqlite — schema v1, versionamento e contratos SQL/REGRAS/FUNCOES publicados. Bancos antigos desconhecidos são recusados sem migração; dados manuais antigos permanecem preservados.
+
+Não copiar ou migrar automaticamente dados de bancos antigos. A ativação inicial usa bancos vazios
+com schemas novos. Reaproveitar dados antigos exige operação separada, explicitamente aprovada.
+
+FASE 4 — INTEGRAÇÃO
+- Atualizar consumidores para APIs proprietárias.
+- Eliminar SQL ad hoc e caminhos espalhados.
+- Validar referências interbancos.
+- Fazer Sentinela auditar operações relevantes.
+- Database Intelligence inspeciona schema e significado funcional.
+
+FASE 5 — VALIDAÇÃO
+- cargo fmt --check; cargo check; cargo test.
+- PRAGMA integrity_check e foreign_key_check em cada banco de teste.
+- Comparar sqlite_master com TXT SQL.
+- Testar instalação nova e instalação com bancos históricos preservados.
+- Confirmar que Database/bkp não é inicializado nem indexado como ativo.
+
+CRITÉRIO DE CONCLUSÃO
+Cada domínio crítico precisa de schema novo, documentação correspondente, módulo Rust proprietário,
+consumidores conectados, testes passando e status VALIDADO/ATIVO. A separação dos símbolos é apenas
+a primeira etapa, não a reconstrução completa.

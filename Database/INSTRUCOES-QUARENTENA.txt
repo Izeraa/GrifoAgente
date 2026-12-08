@@ -1,0 +1,54 @@
+GRIFO AGENT — INSTRUÇÕES DE QUARENTENA DE BANCOS ANTIGOS
+Local: Database/INSTRUCOES-QUARENTENA.txt
+
+OBJETIVO
+Separar bancos antigos do conjunto operacional sem apagar dados nem tentar adaptar schemas
+desconhecidos. A pasta Database/bkp é ignorada pelo runtime e pela Database Intelligence.
+
+ESTRUTURA ATIVA
+Database/
+  memory.sqlite3
+  git.sqlite3
+  providers.sqlite3
+  logical_indices.sqlite3
+  symbols.sqlite3
+  work_tasks.sqlite3
+  sentinel.sqlite3
+  projects.sqlite3
+  tasks.sqlite3
+  trees/<subprojeto>.sqlite
+  specs/
+  bkp/
+
+REGRA
+Bancos ativos novos usam PRAGMA user_version=1. Um arquivo com versão 0, versão diferente ou
+objetos desconhecidos é recusado sem ALTER TABLE, rebuild, migração ou importação automática.
+A Database Intelligence só inspeciona bancos com user_version=1. grifo.sqlite3 é legado inativo
+e não é aberto nem inspecionado.
+
+QUANDO UM ARQUIVO ANTIGO BLOQUEAR A CRIAÇÃO
+1. Encerre o Grifo Agent e confirme que não há processos usando os bancos.
+2. Faça backup consistente do arquivo. Prefira a função de backup do Grifo, que usa o mecanismo
+   de backup SQLite. Não copie um banco WAL em uso.
+3. Preserve o arquivo original e seus sidecars relacionados (-wal e -shm) como um conjunto.
+   Não apague WAL/SHM manualmente.
+4. Mova o banco antigo para Database/bkp/. Para árvores antigas, preserve os nomes dentro de
+   Database/bkp/trees/.
+5. Reinicie o Grifo. O runtime poderá criar um arquivo novo com schema v1 no caminho ativo.
+
+O QUE NÃO É MIGRADO
+- Conversas e decisões antigas de grifo.sqlite3.
+- Configurações de provedores e referências de segredos.
+- Tarefas de usuário, handoffs e histórico de auditoria.
+- Árvores, funções esperadas, notas e relações manuais.
+- Jobs persistentes antigos do scheduler.
+
+O QUE PODE SER RECONSTRUÍDO
+- Índice de símbolos: reindexar os arquivos do workspace.
+- Histórico Git indexado: sincronizar novamente a partir do repositório Git.
+- Inventário projects.sqlite3: cadastrar a raiz e executar refresh.
+
+ATENÇÃO
+Árvores e anotações manuais não são reconstruíveis automaticamente. Preserve os arquivos antigos
+em bkp e decida separadamente se deseja consultá-los ou reconstruir manualmente o conhecimento.
+A pasta bkp não é uma pasta operacional; nenhum módulo deve gravar nela durante o uso normal.

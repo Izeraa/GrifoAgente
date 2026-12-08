@@ -1,0 +1,26 @@
+GRIFO AGENT — REGRAS GERAIS DE OPERAÇÃO DOS BANCOS
+Versão: 1
+
+1. Um banco SQLite, uma responsabilidade de domínio bem delimitada.
+2. Não existe limite artificial para a quantidade de bancos.
+3. Um módulo proprietário controla o schema e as operações de escrita do seu banco.
+4. Consumidores não devem escrever diretamente nas tabelas de outro domínio.
+5. Toda escrita importante deve usar transação e validação de entrada.
+6. Toda conexão deve configurar busy_timeout e PRAGMA foreign_keys=ON.
+7. WAL é política operacional por banco; sidecars pertencem ao SQLite.
+8. Toda inicialização deve ser idempotente e verificar a versão do schema.
+9. Não usar CREATE TABLE IF NOT EXISTS como substituto de validação de versão/schema.
+10. Banco desconhecido: somente leitura; nunca executar DDL automaticamente.
+11. Banco em Database/bkp: quarentena, fora do conjunto ativo e fora da varredura de inicialização.
+12. Não migrar automaticamente banco antigo não validado.
+13. Não excluir dados manuais ao reindexar código.
+14. Não confundir work_tasks (missões do usuário) com tasks (jobs do scheduler).
+15. Não confundir project_symbols (inventário do workspace) com code_symbols (análise técnica).
+16. Não confundir tree_nodes.idx com logical_indices.
+17. Não tratar proposta da Sentinela como fato confirmado.
+18. Não executar análise profunda de arquivos sem solicitação explícita ou política aprovada.
+19. Alteração de arquivo pode marcar análise como desatualizada, mas não inicia nova análise.
+20. Referências interbancos devem ser verificadas por serviço Rust responsável.
+21. TXT explica o contrato, mas não concede autorização para modificar dados.
+22. Antes de operação destrutiva: backup consistente, plano de retorno e confirmação explícita.
+23. Não declarar banco integrado sem SQL, REGRAS, FUNCOES, testes e registry coerentes.
