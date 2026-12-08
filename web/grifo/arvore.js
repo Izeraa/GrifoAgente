@@ -241,7 +241,7 @@ $('#scan').onclick=async()=>{
     page=null;await openTree(nm);status(r.nodes+' itens importados');
   }catch(err){status(err.message)}
 };
-$('#aty').onchange=e=>{newType=e.target.value;const x=sel&&sel.k==='e'?page.edges.find(x=>x.id==sel.id):null;if(x){x.type=newType;edges();sv()}};
+$('#aty').onchange=e=>{newType=e.target.value;if(newType==='sibling')arrowStyle='sibling';else if(newType==='coexists')arrowStyle='bidirectional';$('#arrowStyle').value=arrowStyle;const x=sel&&sel.k==='e'?page.edges.find(x=>x.id==sel.id):null;if(x){x.type=newType;x.arrow_style=arrowStyle;edges();sv()}};
 $('#arrowStyle').onchange=e=>{arrowStyle=e.target.value;const x=sel&&sel.k==='e'?page.edges.find(x=>x.id==sel.id):null;if(x){x.arrow_style=arrowStyle;edges();sv()}};
 function armConnection(which){
   connectionMode=connectionMode===which?null:which;connectionStart=null;
