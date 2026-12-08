@@ -33,9 +33,8 @@ async fn main() {
     println!("       GRIFO AGENTE");
     println!("==================================");
 
-    // Armazenamento local: o backup verificado só é feito quando há migração pendente, e a migração
-    // só roda se o backup estiver completo e verificado. Sem backup seguro o Grifo abre em modo
-    // degradado: nada é movido ou alterado.
+    // Armazenamento local: bancos legados são preservados no local original. O startup não faz
+    // backup/movimentação/migração automática; os módulos criam bancos novos com schemas versionados.
     let startup = match storage::startup::run() {
         Ok(report) => report,
         Err(error) => {

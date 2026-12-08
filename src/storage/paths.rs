@@ -324,6 +324,7 @@ mod tests {
         let legacy = root.path().join("legacy");
         touch(&data.join(DB_MAIN));
         touch(&data.join(DB_TASKS));
+        touch(&data.join(DB_SYMBOLS));
         touch(&data.join("trees").join("a.sqlite"));
         touch(&data.join("trees").join("notas.txt"));
         touch(&legacy.join(DB_MAIN));
@@ -338,6 +339,7 @@ mod tests {
             vec![
                 "grifo.sqlite3",
                 "tasks.sqlite3",
+                "symbols.sqlite3",
                 "trees/a.sqlite",
                 "legacy-root/grifo.sqlite3",
                 "legacy-root/trees/antiga.sqlite",
