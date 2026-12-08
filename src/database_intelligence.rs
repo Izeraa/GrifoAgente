@@ -357,9 +357,16 @@ fn write_triplet(
 ) -> Result<PathBuf, String> {
     let directory = documentation_dir(database_dir, path);
     private_dir(&directory)?;
-    private_write(&directory.join("SQL.txt"), sql)?;
-    private_write(&directory.join("REGRAS.txt"), &render_rules(path, spec, version))?;
-    private_write(&directory.join("FUNCOES.txt"), &render_functions(path, spec))?;
+    let stem = directory.file_name().and_then(|value| value.to_str()).unwrap_or("database");
+    private_write(&directory.join(format!("{stem}+sql.txt")), sql)?;
+    private_write(
+        &directory.join(format!("{stem}+regras.txt")),
+        &render_rules(path, spec, version),
+    )?;
+    private_write(
+        &directory.join(format!("{stem}+FUNCOES.txt")),
+        &render_functions(path, spec),
+    )?;
     Ok(directory)
 }
 
@@ -526,6 +533,8 @@ mod tests {
         assert_ne!(first, second);
         assert!(first.ends_with("specs/trees/ProjetoA"));
         assert!(second.ends_with("specs/trees/ProjetoB"));
+        assert_eq!(first.file_name().unwrap(), "ProjetoA");
+        assert_eq!(second.file_name().unwrap(), "ProjetoB");
     }
 
     #[test]
