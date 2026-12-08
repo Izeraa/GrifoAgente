@@ -922,6 +922,6 @@ mod fresh_schema_tests {
         let integrity: String = c.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
         assert_eq!(integrity, "ok");
         let mut fk = c.prepare("PRAGMA foreign_key_check").unwrap();
-        assert_eq!(fk.query_map([], |_| Ok::<(), rusqlite::Error>(())).unwrap().count(), 0);
+        assert_eq!(fk.query_map([], |_| Ok(())).unwrap().count(), 0);
     }
 }

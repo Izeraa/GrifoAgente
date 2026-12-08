@@ -73,6 +73,6 @@ input[type=color]{padding:0;width:30px;height:26px}
 /* Portas SVG semânticas, com camadas verificadas por ports.js. */
 .node .tree-port{position:absolute;width:38px;height:38px;z-index:3;pointer-events:auto;cursor:crosshair;filter:drop-shadow(0 2px 3px #0008)}
 .node .tree-port.in{left:-19px}.node .tree-port.out{right:-19px}
-.node .tree-port.genealogical{top:18%}.node .tree-port.logical{top:62%}
+.node .tree-port.genealogical{top:calc(28% - 19px)}.node .tree-port.logical{top:calc(72% - 19px)}
 .node .tree-port svg{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
 .node [data-l="entrada"],.node [data-l="saida"]{opacity:0}
