@@ -448,6 +448,13 @@ async fn sentinel_missions()->Response{match tokio::task::spawn_blocking(crate::
 async fn sentinel_events(Path(id):Path<i64>)->Response{match tokio::task::spawn_blocking(move||crate::sentinel::list_events(id)).await{Ok(Ok(v))=>(StatusCode::OK,Json(v)).into_response(),_=>error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao consultar eventos.").into_response()}}
 async fn sentinel_analyze(Path(id):Path<i64>)->Response{match crate::sentinel::analyze_mission(id).await{Ok(v)=>(StatusCode::OK,Json(v)).into_response(),Err(e)=>error_response(StatusCode::BAD_GATEWAY,e).into_response()}}
 async fn sentinel_proposals()->Response{match tokio::task::spawn_blocking(crate::sentinel::list_proposals).await{Ok(Ok(v))=>(StatusCode::OK,Json(v)).into_response(),_=>error_response(StatusCode::INTERNAL_SERVER_ERROR,"Falha ao consultar propostas.").into_response()}}
+async fn sentinel_task_continuity(Path(id):Path<i64>)->Response{
+    match tokio::task::spawn_blocking(move||crate::sentinel::task_continuity(id)).await{
+        Ok(Ok(v))=>(StatusCode::OK,Json(json!({"success":true,"task_id":id,"continuity":v}))).into_response(),
+        Ok(Err(e))=>error_response(StatusCode::INTERNAL_SERVER_ERROR,e.to_string()).into_response(),
+        Err(e)=>error_response(StatusCode::INTERNAL_SERVER_ERROR,e.to_string()).into_response(),
+    }
+}
 
 async fn get_orchestration_selection() -> Response {
     match tokio::task::spawn_blocking(crate::orchestration::load).await {
@@ -514,6 +521,7 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
     .route("/api/sentinel/missions/{id}/events", get(sentinel_events))
     .route("/api/sentinel/missions/{id}/analyze", post(sentinel_analyze))
     .route("/api/sentinel/proposals", get(sentinel_proposals))
+    .route("/api/sentinel/tasks/{id}/continuity", get(sentinel_task_continuity))
     .merge(crate::provider_catalog::routes())
     .route("/api/test", post(test_connection))
     .route("/api/chat", post(crate::runner::chat))
