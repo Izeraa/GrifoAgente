@@ -217,76 +217,6 @@ const LEGACY_FILES: [&str; 3] = [
     "grifo-secrets.json.tmp",
 ];
 
-fn migrate_file(old: &Path, new: PathBuf) -> io::Result<()> {
-    let source = old.to_path_buf();
-    if !source.exists() || new.exists() {
-        return Ok(());
-    }
-    if let Some(parent) = new.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::rename(source, new)
-}
-
-fn migrate_sqlite_bundle(data: &Path, legacy: &Path, name: &str) -> io::Result<()> {
-    let source = legacy.join(name);
-    let destination = data.join(name);
-    if destination.exists() || !source.exists() {
-        return Ok(());
-    }
-
-    let sidecars = [format!("{name}-wal"), format!("{name}-shm")];
-    for sidecar in &sidecars {
-        if data.join(sidecar).exists() {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                format!(
-                    "Existe um arquivo SQLite auxiliar sem banco correspondente: {}",
-                    data.join(sidecar).display()
-                ),
-            ));
-        }
-    }
-
-    let mut moved = Vec::new();
-    for sidecar in &sidecars {
-        let old = legacy.join(sidecar);
-        if old.exists() {
-            let new = data.join(sidecar);
-            std::fs::rename(&old, &new)?;
-            moved.push((new, old));
-        }
-    }
-
-    if let Err(error) = std::fs::rename(&source, &destination) {
-        for (new, old) in moved.into_iter().rev() {
-            let _ = std::fs::rename(new, old);
-        }
-        return Err(error);
-    }
-    Ok(())
-}
-
-fn migrate_tree_directory(data: &Path, legacy: &Path) -> io::Result<()> {
-    let old = legacy.join(TREES_SUBDIR);
-    let new = data.join(TREES_SUBDIR);
-    if !old.is_dir() {
-        return Ok(());
-    }
-    std::fs::create_dir_all(&new)?;
-    for entry in std::fs::read_dir(&old)? {
-        let entry = entry?;
-        let target = new.join(entry.file_name());
-        if !target.exists() {
-            std::fs::rename(entry.path(), target)?;
-        }
-    }
-    if std::fs::read_dir(&old)?.next().is_none() {
-        std::fs::remove_dir(old)?;
-    }
-    Ok(())
-}
-
 /// Migrações da versão antiga que `prepare_in(.., true)` executaria agora. Só lista; não move
 /// nada. Usa exatamente as mesmas condições das migrações: origem existe e destino não existe.
 pub fn pending_migrations(data: &Path, legacy: &Path) -> Vec<String> {
@@ -329,21 +259,13 @@ pub fn pending_migrations(data: &Path, legacy: &Path) -> Vec<String> {
 /// Cria o diretório privado de dados e, SOMENTE se `allow_migrations`, migra arquivos da versão
 /// antiga sem sobrescrever dados. `allow_migrations` deve vir de uma decisão baseada em backup
 /// verificado (`storage::startup`); por isso esta função não é pública fora de `storage`.
-pub(super) fn prepare_in(data: &Path, legacy: &Path, allow_migrations: bool) -> io::Result<()> {
+/// Prepara somente o diretório novo. Nunca move nem altera bancos legados.
+pub(super) fn prepare_in(data: &Path) -> io::Result<()> {
     std::fs::create_dir_all(data)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(data, std::fs::Permissions::from_mode(0o700))?;
-    }
-    if allow_migrations {
-        for name in [DB_MAIN, DB_PROJECTS, DB_TASKS] {
-            migrate_sqlite_bundle(data, legacy, name)?;
-        }
-        for name in LEGACY_FILES {
-            migrate_file(&legacy.join(name), data.join(name))?;
-        }
-        migrate_tree_directory(data, legacy)?;
     }
     #[cfg(unix)]
     {
