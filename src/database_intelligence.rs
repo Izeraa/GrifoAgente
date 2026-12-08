@@ -84,7 +84,7 @@ fn user_version(path: &Path) -> Result<i64, String> {
 }
 
 fn quote_identifier(value: &str) -> String {
-    format!("""{}""", value.replace('"', "\"\""))
+    format!("{0}{value}{0}", '"').replace("\"", "\"\"")
 }
 
 fn now_utc() -> String {
@@ -128,6 +128,7 @@ fn semantic_spec(path: &Path) -> Option<&'static crate::storage::catalog::Databa
     crate::storage::catalog::DATABASES.iter().find(|spec| {
         spec.file_name == file_name
             || (spec.lifecycle == crate::storage::catalog::Lifecycle::PerWorkspace
+                && path.parent().and_then(Path::file_name).and_then(|value| value.to_str()) == Some("trees")
                 && file_name.ends_with(".sqlite"))
     })
 }
@@ -370,6 +371,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
          Bancos em bkp/, backups/ e grifo.sqlite3 legado são excluídos.\n\
          Cada banco possui uma pasta de documentação própria para evitar colisões de nomes.\n\n"
     );
+    let total_files = files.len();
     let mut inspected = 0usize;
     for path in files {
         let relative = path.strip_prefix(database_dir).unwrap_or(&path);
@@ -424,7 +426,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
     }
     registry.push_str(&format!(
         "Total de arquivos SQLite encontrados: {}\nSchemas inspecionados: {inspected}\n",
-        files.len()
+        total_files
     ));
     private_write(&database_dir.join(REGISTRY), &registry)?;
     private_write(&database_dir.join(RULES), RULES_TEXT)?;
