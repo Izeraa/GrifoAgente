@@ -108,18 +108,15 @@ fn safe_component(value: &str) -> String {
         .collect()
 }
 
-/// Caminho exclusivo por banco: Database/specs/<subpastas>/<nome>/SQL.txt.
-/// Preserva a distinção entre árvores de subprojetos com nomes de arquivo iguais.
-fn documentation_dir(database_dir: &Path, path: &Path) -> PathBuf {
+/// Documentação versionada no repositório: docs/verdades/Database/<caminho relativo>/.
+fn documentation_dir(database_dir: &Path, documentation_root: &Path, path: &Path) -> PathBuf {
     let relative = path.strip_prefix(database_dir).unwrap_or(path);
-    let mut output = database_dir.join("specs");
+    let mut output = documentation_root.to_path_buf();
     if let Some(parent) = relative.parent() {
         for component in parent.components() {
             output.push(safe_component(&component.as_os_str().to_string_lossy()));
         }
     }
-    let stem = relative.file_stem().and_then(|value| value.to_str()).unwrap_or("database");
-    output.push(safe_component(stem));
     output
 }
 
@@ -350,14 +347,17 @@ fn render_functions(path: &Path, spec: Option<&crate::storage::catalog::Database
 
 fn write_triplet(
     database_dir: &Path,
+    documentation_root: &Path,
     path: &Path,
     sql: &str,
     spec: Option<&crate::storage::catalog::DatabaseSpec>,
     version: Option<i64>,
 ) -> Result<PathBuf, String> {
-    let directory = documentation_dir(database_dir, path);
+    let directory = documentation_dir(database_dir, documentation_root, path);
     private_dir(&directory)?;
-    let stem = directory.file_name().and_then(|value| value.to_str()).unwrap_or("database");
+    let relative = path.strip_prefix(database_dir).unwrap_or(path);
+    let stem = relative.file_stem().and_then(|value| value.to_str()).unwrap_or("database");
+    let stem = safe_component(stem);
     private_write(&directory.join(format!("{stem}+sql.txt")), sql)?;
     private_write(
         &directory.join(format!("{stem}+regras.txt")),
@@ -370,8 +370,9 @@ fn write_triplet(
     Ok(directory)
 }
 
-fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
+fn refresh_directory(database_dir: &Path, documentation_root: &Path) -> Result<usize, String> {
     private_dir(database_dir)?;
+    private_dir(documentation_root)?;
     let mut files = Vec::new();
     collect_sqlite(database_dir, &mut files)?;
     files.sort();
@@ -381,7 +382,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
          Os bancos SQLite são a fonte técnica de verdade. A documentação é derivada.\n\
          Apenas user_version=1 é inspecionado como schema conhecido nesta versão.\n\
          Bancos em bkp/, backups/ e grifo.sqlite3 legado são excluídos.\n\
-         Cada banco possui uma pasta de documentação própria para evitar colisões de nomes.\n\n"
+         Os TXT ficam em docs/verdades/Database/, espelhando subpastas de origem.\n\n"
     );
     let total_files = files.len();
     let mut inspected = 0usize;
@@ -393,7 +394,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
             Ok(version) if version == SUPPORTED_SCHEMA_VERSION => {
                 match inspect_database(&path) {
                     Ok(sql) => {
-                        let docs = write_triplet(database_dir, &path, &sql, spec, Some(version))?;
+                        let docs = write_triplet(database_dir, documentation_root, &path, &sql, spec, Some(version))?;
                         registry.push_str(&format!(
                             "- {label}\n  estado: INSPECIONADO\n  user_version: {version}\n  finalidade: {}\n  documentação: {}\n",
                             spec.map_or("não mapeada", |value| value.responsibility),
@@ -403,7 +404,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
                     }
                     Err(error) => {
                         let report = format!("INSPEÇÃO FALHOU\nBanco: {}\nErro: {error}\nNenhuma alteração foi feita no banco.\n", path.display());
-                        let docs = write_triplet(database_dir, &path, &report, spec, Some(version))?;
+                        let docs = write_triplet(database_dir, documentation_root, &path, &report, spec, Some(version))?;
                         registry.push_str(&format!(
                             "- {label}\n  estado: FALHA NA INSPEÇÃO\n  erro: {error}\n  documentação: {}\n",
                             docs.strip_prefix(database_dir).unwrap_or(&docs).display()
@@ -416,7 +417,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
                     "SCHEMA NÃO RECONHECIDO\nBanco: {}\nuser_version: {version}\nVersão documentável: {SUPPORTED_SCHEMA_VERSION}\n\nA Database Intelligence não enumerou tabelas nem dados. Não migrar ou escrever neste banco até identificar seu contrato.\n",
                     path.display()
                 );
-                let docs = write_triplet(database_dir, &path, &report, spec, Some(version))?;
+                let docs = write_triplet(database_dir, documentation_root, &path, &report, spec, Some(version))?;
                 registry.push_str(&format!(
                     "- {label}\n  estado: BLOQUEADO — versão não reconhecida\n  user_version: {version}\n  documentação: {}\n",
                     docs.strip_prefix(database_dir).unwrap_or(&docs).display()
@@ -427,7 +428,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
                     "BANCO NÃO INSPECIONÁVEL\nBanco: {}\nErro: {error}\nNenhuma migração ou correção foi tentada.\n",
                     path.display()
                 );
-                let docs = write_triplet(database_dir, &path, &report, spec, None)?;
+                let docs = write_triplet(database_dir, documentation_root, &path, &report, spec, None)?;
                 registry.push_str(&format!(
                     "- {label}\n  estado: ERRO DE LEITURA\n  erro: {error}\n  documentação: {}\n",
                     docs.strip_prefix(database_dir).unwrap_or(&docs).display()
@@ -440,8 +441,8 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
         "Total de arquivos SQLite encontrados: {}\nSchemas inspecionados: {inspected}\n",
         total_files
     ));
-    private_write(&database_dir.join(REGISTRY), &registry)?;
-    private_write(&database_dir.join(RULES), RULES_TEXT)?;
+    private_write(&documentation_root.join(REGISTRY), &registry)?;
+    private_write(&documentation_root.join(RULES), RULES_TEXT)?;
     Ok(inspected)
 }
 
@@ -462,15 +463,20 @@ const RULES_TEXT: &str = "GRIFO AGENT — REGRAS GERAIS DE DATABASES\n\n\
 
 /// Atualiza inventário e relatórios dos bancos centrais ativos.
 pub fn initialize() -> Result<usize, String> {
-    refresh_directory(&crate::storage::paths::data_dir())
+    let documentation_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/verdades/Database");
+    refresh_directory(&crate::storage::paths::data_dir(), &documentation_root)
 }
 
-/// Inspeciona a pasta Database de um workspace e grava a documentação em Database/specs/.
+/// Inspeciona Database de um workspace e grava em docs/verdades/Database/workspaces/<nome>/.
 pub fn refresh_project_databases(workspace: &Path) -> Result<usize, String> {
     let root = workspace
         .canonicalize()
         .map_err(|e| format!("Workspace inválido: {e}"))?;
-    refresh_directory(&root.join("Database"))
+    let workspace_name = root.file_name().and_then(|name| name.to_str()).unwrap_or("workspace");
+    let documentation_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/verdades/Database/workspaces")
+        .join(safe_component(workspace_name));
+    refresh_directory(&root.join("Database"), &documentation_root)
 }
 
 #[cfg(test)]
@@ -528,13 +534,11 @@ mod tests {
     #[test]
     fn documentation_paths_do_not_collide_for_same_tree_filename() {
         let root = Path::new("/tmp/Grifo/Database");
-        let first = documentation_dir(root, &root.join("trees").join(format!("ProjetoA.{}", crate::storage::paths::TREE_EXTENSION)));
-        let second = documentation_dir(root, &root.join("trees").join(format!("ProjetoB.{}", crate::storage::paths::TREE_EXTENSION)));
-        assert_ne!(first, second);
-        assert!(first.ends_with("specs/trees/ProjetoA"));
-        assert!(second.ends_with("specs/trees/ProjetoB"));
-        assert_eq!(first.file_name().unwrap(), "ProjetoA");
-        assert_eq!(second.file_name().unwrap(), "ProjetoB");
+        let docs = Path::new("/tmp/Grifo/docs/verdades/Database");
+        let first = documentation_dir(root, docs, &root.join("trees").join(format!("ProjetoA.{}", crate::storage::paths::TREE_EXTENSION)));
+        let second = documentation_dir(root, docs, &root.join("trees").join(format!("ProjetoB.{}", crate::storage::paths::TREE_EXTENSION)));
+        assert_eq!(first, docs.join("trees"));
+        assert_eq!(second, docs.join("trees"));
     }
 
     #[test]
