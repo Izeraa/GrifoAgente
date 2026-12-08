@@ -163,6 +163,9 @@ fn open(name: &str, create: bool) -> R<Connection> {
         ").map_err(s)?;
     }
     // Índices separados aceleram a consulta de relações que entram e saem de cada nó.
+    // Preserva a representação histórica de coexistência com pontas nas duas extremidades.
+    c.execute("UPDATE tree_arrows SET arrow_style='bidirectional' WHERE arrow_type='coexists' AND arrow_style='directed'", [])
+        .map_err(s)?;
     c.execute_batch("
         CREATE INDEX IF NOT EXISTS idx_tree_arrows_from ON tree_arrows(from_node_id);
         CREATE INDEX IF NOT EXISTS idx_tree_arrows_to ON tree_arrows(to_node_id);
