@@ -28,7 +28,7 @@ tree_arrows
 - label: rótulo opcional.
 - arrow_style: terminação visual: directed, bidirectional ou sibling.
 - vector_magnitude: módulo vetorial opcional (REAL).
-- vector_direction: direção vetorial opcional, em graus (REAL); convenção matemática deve
+- vector_direction: direção vetorial opcional (REAL); convenção matemática deve
   ser formalizada pelo futuro módulo antes de gravar valores calculados.
 - vector_sense: sentido vetorial opcional, texto extensível.
 Há unicidade por (from_node_id,to_node_id,arrow_type), FKs com exclusão em cascata
