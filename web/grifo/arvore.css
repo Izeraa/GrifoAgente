@@ -66,3 +66,6 @@ input[type=color]{padding:0;width:30px;height:26px}
 .node.rel-active{filter:drop-shadow(0 0 8px var(--ok))}
 .graph-mode #cv{background-color:#081326}
 .graph-mode #graphMode{border-color:var(--primary);color:var(--cream);background:rgba(168,85,247,.22)}
+
+#bar button.tool-active{border-color:var(--ok);background:rgba(63,214,143,.18);color:var(--cream);box-shadow:0 0 0 1px var(--ok)}
+#arrowStyle{max-width:112px}
