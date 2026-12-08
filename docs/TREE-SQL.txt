@@ -1,0 +1,59 @@
+GRIFO AGENT — TREE SQLITE — CONTRATO SQL
+Versão do schema: 1
+PRAGMA user_version: 1
+Local: Database/trees/<subprojeto>.sqlite
+Responsabilidade: grafo visual e semântico de um subprojeto.
+
+DDL CANÔNICO
+CREATE TABLE tree_nodes (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    path TEXT UNIQUE,
+    node_type TEXT NOT NULL DEFAULT 'file' CHECK(node_type IN ('file','directory')),
+    emoji TEXT,
+    parent_id INTEGER,
+    shape TEXT NOT NULL DEFAULT 'Archives',
+    x REAL NOT NULL DEFAULT 0, y REAL NOT NULL DEFAULT 0,
+    w REAL NOT NULL DEFAULT 220, h REAL NOT NULL DEFAULT 105,
+    color TEXT NOT NULL DEFAULT '',
+    idx TEXT NOT NULL DEFAULT '[]',
+    link TEXT,
+    status TEXT NOT NULL DEFAULT 'em andamento',
+    percent INTEGER NOT NULL DEFAULT 0 CHECK(percent BETWEEN 0 AND 100),
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE tree_arrows (
+    id INTEGER PRIMARY KEY,
+    from_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
+    to_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
+    arrow_type TEXT NOT NULL DEFAULT 'depends_on'
+        CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists','sibling')),
+    label TEXT,
+    arrow_style TEXT NOT NULL DEFAULT 'directed'
+        CHECK(arrow_style IN ('directed','bidirectional','sibling')),
+    vector_magnitude REAL,
+    vector_direction REAL,
+    vector_sense TEXT,
+    UNIQUE(from_node_id, to_node_id, arrow_type),
+    CHECK(from_node_id <> to_node_id)
+);
+CREATE TABLE tree_functions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    signature TEXT,
+    language TEXT,
+    status TEXT NOT NULL DEFAULT 'exists' CHECK(status IN ('exists','missing')),
+    summary TEXT,
+    UNIQUE(node_id, name)
+);
+CREATE TABLE tree_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE INDEX idx_tree_arrows_from ON tree_arrows(from_node_id);
+CREATE INDEX idx_tree_arrows_to ON tree_arrows(to_node_id);
+CREATE INDEX idx_tree_functions_node ON tree_functions(node_id);
+CREATE INDEX idx_tree_nodes_parent ON tree_nodes(parent_id);
+
+OBSERVAÇÕES
+idx armazena até cinco índices como JSON.
+parent_id é a hierarquia visual; as relações lógicas estão em tree_arrows.
+tree_meta guarda metadados JSON da página/subprojeto.

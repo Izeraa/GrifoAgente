@@ -11,7 +11,7 @@ use std::time::Duration;
 
 const IGNORE: [&str; 4] = ["target", ".git", "__pycache__", "node_modules"];
 const MAX_NODES: usize = 2000;
-const ARROWS: [&str; 5] = ["contains", "includes", "calls", "depends_on", "coexists"];
+const ARROWS: [&str; 6] = ["contains", "includes", "calls", "depends_on", "coexists", "sibling"];
 
 type R<T> = Result<T, String>;
 fn s<E: ToString>(e: E) -> String {
@@ -33,6 +33,10 @@ pub struct NodeIn {
 #[serde(default)]
 pub struct ArrowIn {
     id: i64, from_node_id: i64, to_node_id: i64, arrow_type: String, label: Option<String>,
+    arrow_style: String,
+    vector_magnitude: Option<f64>,
+    vector_direction: Option<f64>,
+    vector_sense: Option<String>,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -58,8 +62,9 @@ fn file(name: &str) -> R<PathBuf> {
     Ok(crate::storage::paths::trees_dir().join(format!("{}.sqlite", name.trim())))
 }
 
+const SCHEMA_VERSION: i64 = 1;
 const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS tree_nodes (
+CREATE TABLE tree_nodes (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL DEFAULT '',
     path TEXT UNIQUE,
@@ -73,19 +78,25 @@ CREATE TABLE IF NOT EXISTS tree_nodes (
     idx TEXT NOT NULL DEFAULT '[]',
     link TEXT,
     status TEXT NOT NULL DEFAULT 'em andamento',
-    percent INTEGER NOT NULL DEFAULT 0,
+    percent INTEGER NOT NULL DEFAULT 0 CHECK(percent BETWEEN 0 AND 100),
     note TEXT NOT NULL DEFAULT ''
 );
-CREATE TABLE IF NOT EXISTS tree_arrows (
+CREATE TABLE tree_arrows (
     id INTEGER PRIMARY KEY,
     from_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
     to_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
     arrow_type TEXT NOT NULL DEFAULT 'depends_on'
-        CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists')),
+        CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists','sibling')),
     label TEXT,
-    UNIQUE(from_node_id, to_node_id, arrow_type)
+    arrow_style TEXT NOT NULL DEFAULT 'directed'
+        CHECK(arrow_style IN ('directed','bidirectional','sibling')),
+    vector_magnitude REAL,
+    vector_direction REAL,
+    vector_sense TEXT,
+    UNIQUE(from_node_id, to_node_id, arrow_type),
+    CHECK(from_node_id <> to_node_id)
 );
-CREATE TABLE IF NOT EXISTS tree_functions (
+CREATE TABLE tree_functions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
@@ -95,68 +106,56 @@ CREATE TABLE IF NOT EXISTS tree_functions (
     summary TEXT,
     UNIQUE(node_id, name)
 );
-CREATE TABLE IF NOT EXISTS tree_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE tree_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE INDEX idx_tree_arrows_from ON tree_arrows(from_node_id);
+CREATE INDEX idx_tree_arrows_to ON tree_arrows(to_node_id);
+CREATE INDEX idx_tree_functions_node ON tree_functions(node_id);
+CREATE INDEX idx_tree_nodes_parent ON tree_nodes(parent_id);
 ";
+
+fn validate_schema(c: &Connection) -> R<()> {
+    for table in ["tree_nodes", "tree_arrows", "tree_functions", "tree_meta"] {
+        let exists: i64 = c.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+            [table], |r| r.get(0)
+        ).map_err(s)?;
+        if exists != 1 {
+            return Err(format!("Schema Tree.sqlite inválido: tabela {table} ausente."));
+        }
+    }
+    Ok(())
+}
 
 fn open(name: &str, create: bool) -> R<Connection> {
     let f = file(name)?;
     if !create && !f.exists() {
         return Err(format!("O subprojeto \"{}\" não existe.", name.trim()));
     }
+    if create && f.exists() {
+        return Err("O arquivo do subprojeto já existe.".into());
+    }
     std::fs::create_dir_all(crate::storage::paths::trees_dir()).map_err(s)?;
     let c = Connection::open(&f).map_err(s)?;
     c.busy_timeout(Duration::from_secs(5)).map_err(s)?;
-    c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;").map_err(s)?;
-    c.execute_batch(SCHEMA).map_err(s)?;
-    // Bancos criados antes da coluna `link` (subprojeto vinculado) ganham a coluna
-    for (table, col, ddl) in [
-        ("tree_nodes", "link", "TEXT"),
-        ("tree_nodes", "status", "TEXT NOT NULL DEFAULT 'em andamento'"),
-        ("tree_nodes", "percent", "INTEGER NOT NULL DEFAULT 0"),
-        ("tree_nodes", "note", "TEXT NOT NULL DEFAULT ''"),
-        ("tree_functions", "summary", "TEXT"),
-    ] {
-        let has = c
-            .prepare(&format!("SELECT 1 FROM pragma_table_info('{}') WHERE name='{}'", table, col))
-            .and_then(|mut st| st.exists([]))
-            .unwrap_or(false);
-        if !has {
-            c.execute_batch(&format!("ALTER TABLE {} ADD COLUMN {} {}", table, col, ddl)).map_err(s)?;
+    c.execute_batch("PRAGMA foreign_keys=ON;").map_err(s)?;
+    let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(s)?;
+    if create {
+        let objects: i64 = c.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND name NOT LIKE 'sqlite_%'",
+            [], |r| r.get(0)
+        ).map_err(s)?;
+        if version != 0 || objects != 0 {
+            return Err("O novo arquivo Tree não está vazio; nenhum schema foi alterado.".into());
         }
+        c.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA}PRAGMA user_version={SCHEMA_VERSION};COMMIT;")).map_err(s)?;
+        validate_schema(&c)?;
+    } else {
+        if version != SCHEMA_VERSION {
+            return Err(format!("A árvore \"{}\" não usa o schema Tree v{SCHEMA_VERSION}; foi preservada sem migração.", name.trim()));
+        }
+        validate_schema(&c)?;
     }
-
-    // Migra bancos antigos sem perder relações já cadastradas.
-    // SQLite não permite ampliar diretamente um CHECK: recriamos a tabela
-    // preservando IDs, endpoints, tipos e rótulos.
-    let arrow_sql: String = c
-        .query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='tree_arrows'", [], |r| r.get(0))
-        .map_err(s)?;
-    if !arrow_sql.contains("'coexists'") {
-        c.execute_batch("
-            BEGIN IMMEDIATE;
-            CREATE TABLE tree_arrows_new (
-                id INTEGER PRIMARY KEY,
-                from_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
-                to_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
-                arrow_type TEXT NOT NULL DEFAULT 'depends_on'
-                    CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists')),
-                label TEXT,
-                UNIQUE(from_node_id, to_node_id, arrow_type)
-            );
-            INSERT INTO tree_arrows_new(id,from_node_id,to_node_id,arrow_type,label)
-                SELECT id,from_node_id,to_node_id,arrow_type,label FROM tree_arrows;
-            DROP TABLE tree_arrows;
-            ALTER TABLE tree_arrows_new RENAME TO tree_arrows;
-            COMMIT;
-        ").map_err(s)?;
-    }
-    // Índices separados aceleram a consulta de relações que entram e saem de cada nó.
-    c.execute_batch("
-        CREATE INDEX IF NOT EXISTS idx_tree_arrows_from ON tree_arrows(from_node_id);
-        CREATE INDEX IF NOT EXISTS idx_tree_arrows_to ON tree_arrows(to_node_id);
-        CREATE INDEX IF NOT EXISTS idx_tree_functions_node ON tree_functions(node_id);
-        CREATE INDEX IF NOT EXISTS idx_tree_nodes_parent ON tree_nodes(parent_id);
-    ").map_err(s)?;
+    c.execute_batch("PRAGMA journal_mode=WAL;").map_err(s)?;
     Ok(c)
 }
 
@@ -194,6 +193,7 @@ pub fn delete(name: &str) -> R<Value> {
     if !f.exists() {
         return Err("Esse subprojeto não existe.".into());
     }
+    drop(open(name, false)?);
     std::fs::remove_file(&f).map_err(s)?;
     drop_side_files(&f);
     Ok(json!({}))
@@ -260,7 +260,7 @@ pub fn load(name: &str) -> R<Value> {
     }
 
     let mut st = c
-        .prepare("SELECT id,from_node_id,to_node_id,arrow_type,label FROM tree_arrows ORDER BY id")
+        .prepare("SELECT id,from_node_id,to_node_id,arrow_type,label,arrow_style,vector_magnitude,vector_direction,vector_sense FROM tree_arrows ORDER BY id")
         .map_err(s)?;
     let arrows = st
         .query_map([], |r| {
@@ -269,7 +269,11 @@ pub fn load(name: &str) -> R<Value> {
                 "from_node_id": r.get::<_, i64>(1)?,
                 "to_node_id": r.get::<_, i64>(2)?,
                 "arrow_type": r.get::<_, String>(3)?,
-                "label": r.get::<_, Option<String>>(4)?
+                "label": r.get::<_, Option<String>>(4)?,
+                "arrow_style": r.get::<_, String>(5)?,
+                "vector_magnitude": r.get::<_, Option<f64>>(6)?,
+                "vector_direction": r.get::<_, Option<f64>>(7)?,
+                "vector_sense": r.get::<_, Option<String>>(8)?
             }))
         })
         .map_err(s)?
@@ -345,15 +349,28 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
         if a.from_node_id == a.to_node_id { continue; }
         // Coexistência é uma relação simétrica: armazenamos sempre o menor ID
         // como origem para impedir duplicatas A↔B / B↔A.
-        let (from, to) = if t == "coexists" && a.from_node_id > a.to_node_id {
+        let (from, to) = if matches!(t, "coexists" | "sibling") && a.from_node_id > a.to_node_id {
             (a.to_node_id, a.from_node_id)
         } else {
             (a.from_node_id, a.to_node_id)
         };
         total_arrows += tx
             .execute(
-                "INSERT OR IGNORE INTO tree_arrows(id,from_node_id,to_node_id,arrow_type,label) VALUES(?1,?2,?3,?4,?5)",
-                params![a.id, from, to, t, a.label],
+                "INSERT OR IGNORE INTO tree_arrows(id,from_node_id,to_node_id,arrow_type,label,arrow_style,vector_magnitude,vector_direction,vector_sense)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                params![
+                    a.id, from, to, t, a.label,
+                    if ["directed","bidirectional","sibling"].contains(&a.arrow_style.as_str()) {
+                        a.arrow_style.as_str()
+                    } else if t == "sibling" {
+                        "sibling"
+                    } else if t == "coexists" {
+                        "bidirectional"
+                    } else {
+                        "directed"
+                    },
+                    a.vector_magnitude, a.vector_direction, a.vector_sense
+                ],
             )
             .map_err(s)?;
     }
@@ -915,4 +932,42 @@ pub fn functions(name: &str, q: &str) -> R<Value> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(s)?;
     Ok(json!({ "functions": list }))
+}
+
+
+#[cfg(test)]
+mod schema_tests {
+    use super::*;
+
+    #[test]
+    fn creates_versioned_tree_with_vector_arrow_fields() {
+        let _dir = crate::storage::paths::TestDataDir::new("tree-schema");
+        create("Projeto").unwrap();
+        let conn = open("Projeto", false).unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let columns: Vec<String> = {
+            let mut stmt = conn.prepare("PRAGMA table_info(tree_arrows)").unwrap();
+            stmt.query_map([], |r| r.get(1)).unwrap().collect::<Result<Vec<_>, _>>().unwrap()
+        };
+        for name in ["arrow_style", "vector_magnitude", "vector_direction", "vector_sense"] {
+            assert!(columns.iter().any(|column| column == name));
+        }
+        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+    }
+
+    #[test]
+    fn refuses_unknown_tree_database_without_modifying_it() {
+        let _dir = crate::storage::paths::TestDataDir::new("tree-unknown");
+        let path = file("Antiga").unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE TABLE preserve_me(value TEXT NOT NULL); INSERT INTO preserve_me VALUES('keep');").unwrap();
+        drop(conn);
+        assert!(open("Antiga", false).is_err());
+        let conn = Connection::open(path).unwrap();
+        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |r| r.get(0)).unwrap();
+        assert_eq!(value, "keep");
+    }
 }

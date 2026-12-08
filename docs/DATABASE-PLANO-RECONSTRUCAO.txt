@@ -26,7 +26,7 @@ D. logical_indices.sqlite3 — IMPLEMENTADO; schema versionado e catálogo lógi
 E. work_tasks.sqlite3 — IMPLEMENTADO; schema versionado e repositório proprietário para tarefas do usuário.
 F. sentinel.sqlite3 — IMPLEMENTADO; schema v1 e Sentinela usando APIs de tarefas para referências interbancos.
 G. memory.sqlite3 — IMPLEMENTADO; histórico de conversas em schema v1, sem importação do grifo.sqlite3 antigo.
-H. revisar projects.sqlite3, tasks.sqlite3 e trees/*.sqlite sem apagar dados manuais.
+H. projects.sqlite3, tasks.sqlite3 e trees/*.sqlite — schema v1, versionamento e contratos SQL/REGRAS/FUNCOES publicados. Bancos antigos desconhecidos são recusados sem migração; dados manuais antigos permanecem preservados.
 
 Não copiar ou migrar automaticamente dados de bancos antigos. A ativação inicial usa bancos vazios
 com schemas novos. Reaproveitar dados antigos exige operação separada, explicitamente aprovada.

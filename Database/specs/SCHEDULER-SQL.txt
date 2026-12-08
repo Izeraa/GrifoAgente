@@ -1,0 +1,35 @@
+GRIFO AGENT — TASKS.SQLITE3 — CONTRATO SQL
+Versão do schema: 1
+PRAGMA user_version: 1
+Arquivo ativo: Database/tasks.sqlite3
+Responsabilidade: fila persistente de jobs internos do executor/scheduler.
+
+DDL CANÔNICO
+CREATE TABLE tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    class TEXT NOT NULL CHECK(class IN ('io','cpu','network')),
+    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed')),
+    submitted_at INTEGER NOT NULL,
+    started_at INTEGER,
+    finished_at INTEGER,
+    payload_json TEXT NOT NULL,
+    result_json TEXT,
+    error TEXT
+);
+CREATE INDEX idx_tasks_status_id ON tasks(status, id);
+CREATE TABLE task_evidence (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL,
+    evidence_type TEXT NOT NULL,
+    content_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(task_id, evidence_type),
+    FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_task_evidence_task ON task_evidence(task_id);
+
+ESTADOS
+queued, running, succeeded, failed.
+CLASSES
+io, cpu, network.

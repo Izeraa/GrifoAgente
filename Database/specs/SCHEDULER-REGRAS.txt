@@ -1,0 +1,23 @@
+GRIFO AGENT — TASKS.SQLITE3 — REGRAS
+Versão: 1
+
+FINALIDADE
+Persistir jobs internos do TaskScheduler para restauração após reinício. Não confundir com
+work_tasks.sqlite3, que guarda objetivos e missões solicitados pelo usuário.
+
+PROPRIETÁRIO
+src/storage/task_repository.rs é o proprietário do schema e das operações de persistência.
+core/scheduler.rs controla a fila e o ciclo de execução.
+
+DADOS
+tasks contém payload, estado, timestamps, resultado e erro.
+task_evidence contém evidências JSON associadas a um job.
+Os jobs podem estar em execução quando o processo encerra; o scheduler é responsável pela
+política de recuperação e retomada.
+
+RECONSTRUÇÃO
+tasks.sqlite3 começa vazio. Não importar nem migrar jobs antigos. Jobs antigos permanecem
+preservados no arquivo legado e não são considerados executáveis pelo novo scheduler.
+
+INTEGRIDADE
+task_evidence.task_id referencia tasks.id com ON DELETE CASCADE.

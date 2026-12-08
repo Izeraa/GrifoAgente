@@ -1,0 +1,30 @@
+GRIFO AGENT — PROJECTS.SQLITE3 — FUNÇÕES RUST
+Versão: 1
+Módulo proprietário: src/modules/workspace/projects.rs
+
+initialize() -> Result<(), String>
+Cria schema v1 somente em banco vazio; recusa versão ou objetos desconhecidos.
+
+list() -> Result<Value, String>
+Lista workspaces cadastrados e contagens.
+
+create(name, root) -> Result<Value, String>
+Canonicaliza e cadastra uma raiz existente, com nome limitado a 100 caracteres.
+
+get(id) -> Result<Value, String>
+Consulta um workspace.
+
+files(id, directory) -> Result<Value, String>
+Lista arquivos indexados por diretório, com limite de 500 itens.
+
+read_file(id, relative) -> Result<Value, String>
+Retorna conteúdo armazenado somente quando o arquivo foi indexado como texto compatível.
+
+refresh(id) -> Result<Value, String>
+Atualiza inventário, hashes, linhas e símbolos do workspace respeitando os limites.
+
+DEPENDÊNCIAS
+rusqlite: persistência.
+sha2: hashes dos arquivos.
+filesystem: leitura controlada do workspace.
+serde_json: respostas da API.

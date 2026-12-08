@@ -10,48 +10,79 @@ pub struct StoredTask {
     pub payload: Value,
 }
 
+const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_SQL: &str = "
+CREATE TABLE tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    class TEXT NOT NULL CHECK(class IN ('io','cpu','network')),
+    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed')),
+    submitted_at INTEGER NOT NULL,
+    started_at INTEGER,
+    finished_at INTEGER,
+    payload_json TEXT NOT NULL,
+    result_json TEXT,
+    error TEXT
+);
+CREATE INDEX idx_tasks_status_id ON tasks(status, id);
+CREATE TABLE task_evidence (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL,
+    evidence_type TEXT NOT NULL,
+    content_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(task_id, evidence_type),
+    FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_task_evidence_task ON task_evidence(task_id);
+";
+
 fn database_path() -> PathBuf {
-    crate::storage::paths::data_file("tasks.sqlite3")
+    crate::storage::paths::data_file(crate::storage::paths::DB_TASKS)
 }
 
-fn connect() -> rusqlite::Result<Connection> {
+fn open_connection() -> rusqlite::Result<Connection> {
     let conn = Connection::open(database_path())?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.execute_batch("PRAGMA foreign_keys=ON;")?;
     Ok(conn)
 }
 
+fn validate_schema(conn: &Connection) -> rusqlite::Result<()> {
+    for table in ["tasks", "task_evidence"] {
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+            [table], |row| row.get(0)
+        )?;
+        if exists != 1 { return Err(rusqlite::Error::InvalidQuery); }
+    }
+    Ok(())
+}
+
 pub fn initialize() -> rusqlite::Result<()> {
     std::fs::create_dir_all(crate::storage::paths::data_dir())
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-    let conn = connect()?;
-    conn.execute_batch(
-        "PRAGMA journal_mode=WAL;
-        CREATE TABLE IF NOT EXISTS tasks (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            kind TEXT NOT NULL,
-            class TEXT NOT NULL CHECK(class IN ('io','cpu','network')),
-            status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed')),
-            submitted_at INTEGER NOT NULL,
-            started_at INTEGER,
-            finished_at INTEGER,
-            payload_json TEXT NOT NULL,
-            result_json TEXT,
-            error TEXT
-        );
-        CREATE INDEX IF NOT EXISTS idx_tasks_status_id ON tasks(status, id);
-        CREATE TABLE IF NOT EXISTS task_evidence (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            task_id INTEGER NOT NULL,
-            evidence_type TEXT NOT NULL,
-            content_json TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT (datetime('now')),
-            UNIQUE(task_id, evidence_type),
-            FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
-        );
-        CREATE INDEX IF NOT EXISTS idx_task_evidence_task ON task_evidence(task_id);"
-    )?;
+    let conn = open_connection()?;
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == SCHEMA_VERSION {
+        validate_schema(&conn)?;
+    } else {
+        if version != 0 { return Err(rusqlite::Error::InvalidQuery); }
+        let objects: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND name NOT LIKE 'sqlite_%'",
+            [], |row| row.get(0)
+        )?;
+        if objects != 0 { return Err(rusqlite::Error::InvalidQuery); }
+        conn.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"))?;
+        validate_schema(&conn)?;
+    }
+    conn.execute_batch("PRAGMA journal_mode=WAL;")?;
     Ok(())
+}
+
+fn connect() -> rusqlite::Result<Connection> {
+    initialize()?;
+    open_connection()
 }
 
 fn class_name(class: TaskClass) -> &'static str {
@@ -231,4 +262,39 @@ pub fn get_task(id: u64) -> rusqlite::Result<Option<TaskSnapshot>> {
         }
     ).optional()?;
     Ok(row)
+}
+
+
+#[cfg(test)]
+mod database_tests {
+    use super::*;
+
+    #[test]
+    fn creates_versioned_scheduler_database_and_persists_task() {
+        let _dir = crate::storage::paths::TestDataDir::new("scheduler-schema");
+        initialize().unwrap();
+        let conn = open_connection().unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        drop(conn);
+        let task = create_task("unit-test", TaskClass::Io, 10, &serde_json::json!({"ok":true})).unwrap();
+        assert!(task.id > 0);
+        let loaded = get_task(task.id).unwrap().unwrap();
+        assert_eq!(loaded.kind, "unit-test");
+        let conn = open_connection().unwrap();
+        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+    }
+
+    #[test]
+    fn refuses_unknown_nonempty_scheduler_database_without_modifying_it() {
+        let _dir = crate::storage::paths::TestDataDir::new("scheduler-unknown");
+        let conn = open_connection().unwrap();
+        conn.execute_batch("CREATE TABLE preserve_me(value TEXT NOT NULL); INSERT INTO preserve_me VALUES('keep');").unwrap();
+        drop(conn);
+        assert!(initialize().is_err());
+        let conn = open_connection().unwrap();
+        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
+        assert_eq!(value, "keep");
+    }
 }

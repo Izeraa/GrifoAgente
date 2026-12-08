@@ -1,0 +1,40 @@
+GRIFO AGENT — TREE SQLITE — REGRAS
+Versão: 1
+
+FINALIDADE
+Cada subprojeto possui um arquivo SQLite próprio em Database/trees/. O banco guarda nós,
+funções, setas, posições e metadados. Árvores e grafos são duas visualizações do mesmo grafo.
+
+SVG EDITÁVEL E NOMES DE LAYERS
+As formas SVG são definidas em web/grifo/shapes.js a partir dos SVGs editáveis. O editor lê os
+nomes das layers (data-l) como contrato:
+- Text: funções declaradas, uma por linha; ✗ no início indica função ainda ausente.
+- Indice1, Indice2, Indice3, Indice4, Indice5: cinco campos de classificação do nó.
+- entrada e saida: zonas visuais de entrada/saída usadas pelo editor para iniciar/terminar ligações.
+Renomear uma layer altera o contrato e exige atualizar o parser do editor. O banco guarda o nome
+da forma e os dados extraídos, não substitui o SVG editável.
+
+NÓS E ÍNDICES
+tree_nodes guarda nome, caminho, tipo, forma, posição, tamanho, cor, estado, progresso, nota,
+link de subprojeto e os cinco índices JSON.
+parent_id representa hierarquia visual. Índices manuais não são calculados a partir de parent_id.
+Índice 1 é abrangente/global; índices 2–5 são classificações lógicas independentes.
+
+FUNÇÕES
+A layer Text é a fonte de verdade para as funções editadas no nó. tree_functions mantém assinatura,
+linguagem, resumo e estado exists/missing. A análise profunda de arquivo é sob demanda; alterar um
+arquivo não dispara análise automática.
+
+SETAS E VETORES
+arrow_type descreve a semântica: contains, includes, calls, depends_on, coexists ou sibling.
+A direção armazenada é sempre from_node_id -> to_node_id.
+coexists e sibling são relações simétricas; o backend canonicaliza o menor ID como origem.
+arrow_style descreve a terminação visual: directed, bidirectional ou sibling.
+vector_magnitude, vector_direction e vector_sense são campos reservados para o futuro módulo
+vetorial. Ainda não definem unidade, ângulo, orientação ou cálculo matemático. Não calcular nem
+reinterpretar esses valores sem a convenção vetorial confirmada pelo usuário.
+
+PRESERVAÇÃO
+O novo schema v1 é criado somente em arquivo vazio. Bancos antigos com user_version=0, versão
+desconhecida ou objetos sem versão são recusados sem ALTER TABLE, rebuild ou migração.
+Funções e anotações manuais antigas não são copiadas automaticamente.

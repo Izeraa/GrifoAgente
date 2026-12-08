@@ -5,59 +5,87 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}};
 
-const DB: &str = "projects.sqlite3";
-const MAX_FILES: usize = 3000;
-const MAX_DEPTH: usize = 16;
-const MAX_FILE_BYTES: u64 = 256 * 1024;
-const MAX_TOTAL_BYTES: u64 = 20 * 1024 * 1024;
+const DB: &str = crate::storage::paths::DB_PROJECTS;
+const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_SQL: &str = "
+CREATE TABLE projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    root_path TEXT NOT NULL UNIQUE,
+    last_scan TEXT,
+    file_count INTEGER NOT NULL DEFAULT 0,
+    symbol_count INTEGER NOT NULL DEFAULT 0,
+    total_bytes INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE project_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL,
+    relative_path TEXT NOT NULL,
+    extension TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    line_count INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    content TEXT,
+    indexed_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(project_id, relative_path),
+    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+CREATE TABLE project_symbols (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL,
+    relative_path TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    line INTEGER NOT NULL,
+    signature TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_project_files_path ON project_files(project_id, relative_path);
+CREATE INDEX idx_project_symbols_name ON project_symbols(project_id, name);
+CREATE INDEX idx_project_symbols_file ON project_symbols(project_id, relative_path);
+";
 
-fn connect() -> Result<Connection, String> {
+fn open_connection() -> Result<Connection, String> {
     let path = crate::storage::paths::data_file(DB);
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
     conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
-    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
+    conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
     Ok(conn)
 }
 
+fn validate_schema(conn: &Connection) -> Result<(), String> {
+    for table in ["projects", "project_files", "project_symbols"] {
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+            [table], |row| row.get(0)
+        ).map_err(|e| e.to_string())?;
+        if exists != 1 { return Err(format!("Schema projects.sqlite3 inválido: tabela {table} ausente.")); }
+    }
+    Ok(())
+}
+
 pub fn initialize() -> Result<(), String> {
-    let conn = connect()?;
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS projects (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            root_path TEXT NOT NULL UNIQUE,
-            last_scan TEXT,
-            file_count INTEGER NOT NULL DEFAULT 0,
-            symbol_count INTEGER NOT NULL DEFAULT 0,
-            total_bytes INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS project_files (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            project_id INTEGER NOT NULL,
-            relative_path TEXT NOT NULL,
-            extension TEXT NOT NULL,
-            size_bytes INTEGER NOT NULL,
-            line_count INTEGER NOT NULL,
-            sha256 TEXT NOT NULL,
-            content TEXT,
-            indexed_at TEXT NOT NULL DEFAULT (datetime('now')),
-            UNIQUE(project_id, relative_path),
-            FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
-        );
-        CREATE TABLE IF NOT EXISTS project_symbols (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            project_id INTEGER NOT NULL,
-            relative_path TEXT NOT NULL,
-            name TEXT NOT NULL,
-            kind TEXT NOT NULL,
-            line INTEGER NOT NULL,
-            signature TEXT NOT NULL DEFAULT '',
-            FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
-        );
-        CREATE INDEX IF NOT EXISTS idx_project_files_path ON project_files(project_id, relative_path);
-        CREATE INDEX IF NOT EXISTS idx_project_symbols_name ON project_symbols(project_id, name);
-        CREATE INDEX IF NOT EXISTS idx_project_symbols_file ON project_symbols(project_id, relative_path);"
-    ).map_err(|e| e.to_string())
+    let conn = open_connection()?;
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+    if version == SCHEMA_VERSION {
+        validate_schema(&conn)?;
+    } else {
+        if version != 0 { return Err(format!("projects.sqlite3 possui user_version={version}; esperado {SCHEMA_VERSION}.")); }
+        let objects: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND name NOT LIKE 'sqlite_%'",
+            [], |row| row.get(0)
+        ).map_err(|e| e.to_string())?;
+        if objects != 0 { return Err("projects.sqlite3 contém objetos sem versão reconhecida; preservado sem alterações.".into()); }
+        conn.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;")).map_err(|e| e.to_string())?;
+        validate_schema(&conn)?;
+    }
+    conn.execute_batch("PRAGMA journal_mode=WAL;").map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn connect() -> Result<Connection, String> {
+    initialize()?;
+    open_connection()
 }
 
 #[derive(Serialize)]
@@ -354,5 +382,34 @@ mod tests {
     fn ignores_non_declaration_lines() {
         let found = symbols_for("src/lib.rs", "let value = call();\n// fn comment() {}\n");
         assert!(found.is_empty());
+    }
+}
+
+
+#[cfg(test)]
+mod database_tests {
+    use super::*;
+
+    #[test]
+    fn creates_versioned_projects_database() {
+        let _dir = crate::storage::paths::TestDataDir::new("projects-schema");
+        initialize().unwrap();
+        let conn = open_connection().unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+    }
+
+    #[test]
+    fn refuses_unknown_nonempty_projects_database_without_modifying_it() {
+        let _dir = crate::storage::paths::TestDataDir::new("projects-unknown");
+        let conn = open_connection().unwrap();
+        conn.execute_batch("CREATE TABLE preserve_me(value TEXT NOT NULL); INSERT INTO preserve_me VALUES('keep');").unwrap();
+        drop(conn);
+        assert!(initialize().is_err());
+        let conn = open_connection().unwrap();
+        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
+        assert_eq!(value, "keep");
     }
 }

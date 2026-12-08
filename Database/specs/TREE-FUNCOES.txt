@@ -1,0 +1,39 @@
+GRIFO AGENT — TREE SQLITE — FUNÇÕES RUST
+Versão: 1
+Módulo proprietário: src/tree.rs
+
+list() -> Result<Value, String>
+Lista nomes dos subprojetos/arquivos .sqlite.
+
+create(name) -> Result<Value, String>
+Cria novo banco vazio com schema v1.
+
+delete(name) / rename(from, to)
+Remove ou renomeia uma árvore somente depois de validar que usa o schema v1.
+
+load(name) -> Result<Value, String>
+Lê nós, funções, setas, campos vetoriais e metadados para o editor.
+
+save(name, graph) -> Result<Value, String>
+Substitui o grafo em transação. Atualiza nós e setas; mantém funções de nós existentes quando o
+payload não envia a layer Text. Nós removidos apagam suas funções por FK CASCADE.
+
+apply_analysis(name, node_id, answer) -> Result<Value, String>
+Aplica resultado de análise sob demanda ao nó e atualiza funções/estado.
+
+scan(name, root) -> Result<Value, String>
+Varre uma raiz autorizada para registrar arquivos e diretórios, respeitando exclusões e limites.
+
+manifest(name) -> Result<Value, String>
+Gera manifesto textual de nós, índices, funções e relações.
+
+prompt(name, goal, with_sub) -> Result<Value, String>
+Monta contexto da árvore e opcionalmente de subprojetos para a IA.
+
+functions(name, q) -> Result<Value, String>
+Pesquisa funções declaradas na árvore.
+
+DEPENDÊNCIAS
+rusqlite: persistência, transações e FKs locais.
+serde/serde_json: payloads do editor e metadados.
+web/grifo/shapes.js: formas SVG editáveis e nomes de layers.
