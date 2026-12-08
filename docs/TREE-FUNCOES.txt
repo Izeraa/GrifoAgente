@@ -1,6 +1,6 @@
 GRIFO AGENT — TREE
 FUNÇÕES, INTERAÇÃO E API
-Versão documental: 1.0
+Versão documental: 2.0
 
 1. OPERAÇÕES DO EDITOR
 - Abrir e salvar página/subprojeto.
@@ -30,7 +30,7 @@ ou sibling. O tipo semântico é escolhido no seletor Relação.
 
 3. PERSISTÊNCIA
 O frontend envia cada relação com:
-id, from_node_id, to_node_id, arrow_type, label, arrow_style,
+id, from_node_id, to_node_id, arrow_type, label, arrow_style, connection_domain (`genealogical` ou `logical`),
 vector_magnitude, vector_direction e vector_sense.
 O backend Rust valida tipo e estilo, grava em tree_arrows e devolve esses campos
 na leitura. Metadados vetoriais ausentes permanecem NULL.
@@ -43,6 +43,7 @@ análise, varredura e prompt permanecem existentes; esta evolução não cria en
 adicionais para conexões.
 
 5. ANÁLISE E REGRAS FUTURAS
+Esta versão separa portas genealógicas e lógicas; o domínio é persistido em `connection_domain`.
 Esta versão não calcula vetores, não detecta automaticamente ciclos, nem valida
 módulo/direção/sentido. O banco apenas reserva os campos e preserva os valores.
 O VectorEngine futuro deverá definir unidades, sistema de coordenadas, normalização
@@ -54,3 +55,13 @@ saídas sem destino, caminhos e dependências.
 A alteração foi preparada no branch feature/tree-vector-connections.
 A compilação Rust, testes de migração SQLite e testes de interface no navegador ainda
 precisam ser executados no ambiente do projeto antes do merge para main.
+
+
+7. SVG EDITÁVEL
+Os quatro arquivos em web/grifo/ports/ são SVGs editáveis com layers semânticas.
+ports.js carrega cada SVG, valida o nome da layer esperada e disponibiliza o desenho
+inline no nó. A posição das portas e o domínio vêm do contrato das layers.
+
+8. NOVA GERAÇÃO SQLITE
+As páginas novas são armazenadas em trees/v2/. Não há migração automática de bancos
+anteriores; eles permanecem fora do caminho operacional.

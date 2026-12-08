@@ -10,7 +10,7 @@ async function api(path,opt){
 const T=n=>'/api/trees/'+encodeURIComponent(n), body=o=>JSON.stringify(o);
 const status=m=>{$('#msg').textContent=m};
 let newType='contains',names=[],page=null,sel=null,mode=null,timer,seq=0;
-let connectionMode=null,connectionStart=null,arrowStyle='directed';
+let connectionMode=null,connectionStart=null,arrowStyle='directed',connectionDomain='logical';
 const nid=()=>++seq;
 function fromServer(name,g){
   const m=g.meta||{};
@@ -19,13 +19,15 @@ function fromServer(name,g){
     nodes:(g.nodes||[]).map(n=>({...n,t:SHAPES[n.shape]?n.shape:'Archives',idx:[0,1,2,3,4].map(i=>(n.idx||[])[i]||'')})),
     edges:(g.arrows||[]).map(a=>({id:a.id,from:a.from_node_id,to:a.to_node_id,type:a.arrow_type,label:a.label||'',
     arrow_style:a.arrow_style||'directed',vector_magnitude:a.vector_magnitude??null,
-    vector_direction:a.vector_direction??null,vector_sense:a.vector_sense??null}))};
+    vector_direction:a.vector_direction??null,vector_sense:a.vector_sense??null,
+    connection_domain:a.connection_domain||'logical'}))};
 }
 const toServer=p=>({meta:{project:p.project||rootDir||p.name,style:p.style,view:p.view,prefix:p.prefix||[],parent:p.parent||null},
   nodes:p.nodes.map(n=>({...n,...(typeof displayMode!=='undefined'&&displayMode==='graph'&&graphSnapshot&&graphSnapshot.has(n.id)?graphSnapshot.get(n.id):{}),shape:n.t,node_type:n.t=='Archives'?'file':'directory',link:n.link||null})),
   arrows:p.edges.map(e=>({id:e.id,from_node_id:e.from,to_node_id:e.to,arrow_type:e.type||'depends_on',label:e.label||null,
     arrow_style:e.arrow_style||'directed',vector_magnitude:e.vector_magnitude??null,
-    vector_direction:e.vector_direction??null,vector_sense:e.vector_sense??null}))});
+    vector_direction:e.vector_direction??null,vector_sense:e.vector_sense??null,
+    connection_domain:e.connection_domain||'logical'}))});
 function flush(){
   clearTimeout(timer);if(!page)return Promise.resolve();
   return api(T(page.name),{method:'PUT',body:body(toServer(page))}).then(()=>status('Salvo ✓')).catch(e=>status('Erro ao salvar: '+e.message));
@@ -40,6 +42,7 @@ async function openTree(name){
 }
 async function boot(){
   try{
+    await loadTreePorts();
     try{rootDir=(await api('/api/config')).config.agent_folder||''}catch{}
     names=(await api('/api/trees')).trees;
     if(!names.length){await api('/api/trees',{method:'POST',body:body({name:'principal'})});names=['principal']}
@@ -62,7 +65,10 @@ function render(){
   $('#N').innerHTML='';for(const k in els)delete els[k];
   page.nodes.forEach(n=>{
     const d=document.createElement('div');d.className='node';d.dataset.id=n.id;els[n.id]=d;
-    d.innerHTML=inst(SHAPES[n.t].svg,n.id)+'<textarea class="tx" spellcheck="false"></textarea>'+[0,1,2,3,4].map(i=>`<input class="ix${i}" spellcheck="false">`).join('')+'<div class="nm"></div><s class="pc" hidden></s><i class="rz"></i>';
+    const portMarkup=Object.entries(TREE_PORTS).map(([layer,def])=>
+      `<span class="tree-port ${def.direction} ${def.domain}" data-port-layer="${layer}" title="${layer}">${inst(TREE_PORT_SVGS[layer],n.id+'_'+layer)}</span>`
+    ).join('');
+    d.innerHTML=inst(SHAPES[n.t].svg,n.id)+portMarkup+'<textarea class="tx" spellcheck="false"></textarea>'+[0,1,2,3,4].map(i=>`<input class="ix${i}" spellcheck="false">`).join('')+'<div class="nm"></div><s class="pc" hidden></s><i class="rz"></i>';
     d.querySelector('.tx').value=n.funcs||'';d.querySelector('.tx').oninput=e=>{n.funcs=e.target.value;if(sel&&sel.k==='n'&&sel.id===n.id&&$('#ifuncs').value!==n.funcs)$('#ifuncs').value=n.funcs;sv()};
     n.idx.forEach((v,i)=>{const o=d.querySelector('.ix'+i);o.value=v;o.oninput=e=>{n.idx[i]=e.target.value;sv()}});
     d.addEventListener('focusout',e=>e.target.classList.remove('edit'));
@@ -81,7 +87,11 @@ function mark(){
   $('#aty').disabled=false;$('#alb').disabled=!ed;if(ed){newType=ed.type||'depends_on';arrowStyle=ed.arrow_style||(ed.type==='coexists'?'bidirectional':'directed');$('#aty').value=newType;$('#alb').value=ed.label||'';$('#arrowStyle').value=arrowStyle}
   document.querySelectorAll('.ed.e').forEach(p=>p.classList.toggle('sel',!!sel&&sel.k=='e'&&sel.id==p.dataset.id));
 }
-const port=(n,k)=>{const z=SHAPES[n.t].z[k];return{x:n.x+(z[0]+z[2]/2)*n.w,y:n.y+(z[1]+z[3])*n.h}};
+const port=(n,k,domain='logical')=>{
+  const def=Object.values(TREE_PORTS).find(p=>p.direction===k&&p.domain===domain)
+    ||Object.values(TREE_PORTS).find(p=>p.direction===k&&p.domain==='logical');
+  return{x:n.x+(def.side==='right'?n.w:0),y:n.y+def.y*n.h};
+};
 function rnd(P,r){
   P=P.filter((p,i)=>!i||p[0]!=P[i-1][0]||p[1]!=P[i-1][1]);let d=`M${P[0]}`;
   for(let i=1;i<P.length-1;i++){const a=P[i-1],b=P[i],c=P[i+1],l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.min(r,l1/2,l2/2);
@@ -91,7 +101,8 @@ function rnd(P,r){
 const TC={contains:'#8aa2c4',includes:'#38c8ff',calls:'#3fd68f',depends_on:'#f2a33a',coexists:'#c084fc',sibling:'#d6a6ff'};
 function route(e){
   const a=node(e.from),b=node(e.to);if(!a||!b)return null;
-  const p=port(a,'out'),q=port(b,'in');p.y-=2;q.y+=1;
+  const domain=e.connection_domain||'logical';
+  const p=port(a,'out',domain),q=port(b,'in',domain);p.y-=2;q.y+=1;
   if(page.style=='r')return{d:`M${p.x},${p.y}L${q.x},${q.y}`,x:(p.x+q.x)/2,y:(p.y+q.y)/2-6};
   const y=Math.max(p.y,q.y)+32;return{d:rnd([[p.x,p.y],[p.x,y],[q.x,y],[q.x,q.y]],14),x:(p.x+q.x)/2,y:y-6};
 }
@@ -141,11 +152,12 @@ cv.addEventListener('pointerdown',e=>{
   const [wx,wy]=W(e),rz=e.target.closest('.rz'),d=e.target.closest('.node'),h=e.target.closest('.hit');
   if(d&&connectionMode){
     const n=node(d.dataset.id);select({k:'n',id:n.id});
-    if(!connectionStart){connectionStart={id:n.id,mode:connectionMode};status(connectionMode==='out'?'Origem selecionada. Escolha o destino.':'Destino selecionado. Escolha a origem.');}
+    if(!connectionStart){connectionStart={id:n.id,mode:connectionMode,domain:connectionDomain};status(connectionMode==='out'?'Origem selecionada. Escolha o destino.':'Destino selecionado. Escolha a origem.');}
     else if(connectionStart.id!==n.id){
       const from=connectionStart.mode==='out'?connectionStart.id:n.id,to=connectionStart.mode==='out'?n.id:connectionStart.id;
-      const duplicate=page.edges.some(x=>x.from==from&&x.to==to&&x.type===newType);
-      if(!duplicate)page.edges.push({id:nid(),from,to,type:newType,label:'',arrow_style});
+      const domain=connectionStart.domain||'logical';
+      const duplicate=page.edges.some(x=>x.from==from&&x.to==to&&x.type===newType&&(x.connection_domain||'logical')===domain);
+      if(!duplicate)page.edges.push({id:nid(),from,to,type:newType,label:'',arrow_style,connection_domain:domain});
       connectionStart=null;connectionMode=null;$('#connectIn').classList.remove('tool-active');$('#connectOut').classList.remove('tool-active');
       edges();sv();status(duplicate?'Essa relação já existe.':'Conexão criada ✓');
     }else status('Escolha outro elemento para completar a conexão.');
@@ -154,7 +166,12 @@ cv.addEventListener('pointerdown',e=>{
   if(d){
     const n=node(d.dataset.id);select({k:'n',id:n.id});
     if(rz)mode={t:'rz',n,x:e.clientX,y:e.clientY,w:n.w,h:n.h};
-    else if(inz(frac(e,d),SHAPES[n.t].z.out))mode={t:'link',n};
+    else if(e.target.closest('.tree-port')){
+      const layer=e.target.closest('.tree-port').dataset.portLayer,def=TREE_PORTS[layer];
+      if(def&&def.direction==='out'){mode={t:'link',n,domain:def.domain};cv.setPointerCapture(e.pointerId);e.preventDefault();return}
+      status('Essa é uma porta de entrada. Inicie a ligação por uma porta de saída.');
+    }
+    else if(inz(frac(e,d),SHAPES[n.t].z.out))mode={t:'link',n,domain:connectionDomain};
     else mode={t:'mv',n,dx:wx-n.x,dy:wy-n.y};
   }else if(h)select({k:'e',id:h.dataset.id});
   else{select(null);mode={t:'pan',x:e.clientX-page.view.x,y:e.clientY-page.view.y}}
@@ -166,15 +183,16 @@ cv.addEventListener('pointermove',e=>{
   else if(m.t=='mv'){m.n.x=Math.round(wx-m.dx);m.n.y=Math.round(wy-m.dy);place(m.n);edges()}
   else if(m.t=='rz'){const z=page.view.z,r=SHAPES[m.n.t].ratio;m.n.w=Math.max(70,m.w+(e.clientX-m.x)/z);
     m.n.h=e.shiftKey?m.n.w/r:Math.max(40,m.h+(e.clientY-m.y)/z);place(m.n);edges()}
-  else if(m.t=='link'){const p=port(m.n,'out');$('#tmp').setAttribute('d',`M${p.x},${p.y}L${wx},${wy}`)}
+  else if(m.t=='link'){const p=port(m.n,'out',m.domain||connectionDomain);$('#tmp').setAttribute('d',`M${p.x},${p.y}L${wx},${wy}`)}
 });
 cv.addEventListener('pointerup',e=>{
   const m=mode;mode=null;if(!m)return;
   if(m.t=='link'){
     $('#tmp').removeAttribute('d');
     const d=document.elementFromPoint(e.clientX,e.clientY)?.closest('.node'),t=d&&d.dataset.id;
-    const duplicate=page.edges.some(x=>(x.from==m.n.id&&x.to==t)||(newType==='coexists'&&x.type==='coexists'&&x.from==t&&x.to==m.n.id));
-    if(t&&t!=m.n.id&&!duplicate){page.edges.push({id:nid(),from:m.n.id,to:t,type:newType,label:''});edges()}
+    const domain=m.domain||connectionDomain;
+    const duplicate=page.edges.some(x=>x.from==m.n.id&&x.to==t&&x.type===newType&&(x.connection_domain||'logical')===domain);
+    if(t&&t!=m.n.id&&!duplicate){page.edges.push({id:nid(),from:m.n.id,to:t,type:newType,label:'',arrow_style,connection_domain:domain});edges()}
   }
   sv();
 });
@@ -249,6 +267,8 @@ function armConnection(which){
   status(connectionMode?(which==='in'?'Modo Entrada: selecione o destino primeiro.':'Modo Saída: selecione a origem primeiro.'):'Criação de conexão cancelada.');
 }
 $('#connectIn').onclick=()=>armConnection('in');$('#connectOut').onclick=()=>armConnection('out');
+$('#connectionDomain').value=connectionDomain;
+$('#connectionDomain').onchange=e=>{connectionDomain=e.target.value;status('Portas '+(connectionDomain==='genealogical'?'genealógicas':'lógicas')+' selecionadas.');};
 $('#alb').oninput=e=>{const x=page.edges.find(x=>x.id==sel.id);x.label=e.target.value;edges();sv()};
 /* ---------- Índices lógicos §: edição manual e sincronização do catálogo ---------- */
 const isDir=n=>n.t!='Archives';

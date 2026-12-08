@@ -1,0 +1,17 @@
+GRIFO AGENT — CONTRATO DAS PORTAS SVG
+Versão 1.0
+
+Quatro SVGs editáveis definem as portas da Tree:
+- Porta_Entrada_Genealogica: lado esquerdo, domínio genealogical.
+- Porta_Saida_Genealogica: lado direito, domínio genealogical.
+- Porta_Entrada_Logica: lado esquerdo, domínio logical.
+- Porta_Saida_Logica: lado direito, domínio logical.
+
+O id da layer, inkscape:label e data-l devem conter exatamente o mesmo nome.
+O ports.js carrega os SVGs, valida a presença da layer e insere o desenho inline.
+A geometria da âncora é declarada em TREE_PORTS: genealogia ocupa a faixa superior
+e lógica a faixa inferior. O tipo semântico da relação (contains/calls/etc.) e a
+terminação da seta (directed/bidirectional/sibling) são propriedades independentes
+do domínio da porta.
+
+Não renomear as layers sem atualizar TREE_PORTS e a validação de carregamento.

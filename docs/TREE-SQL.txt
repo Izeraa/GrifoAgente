@@ -1,11 +1,11 @@
 GRIFO AGENT — TREE.SQLITE
 CONTRATO SQL E PERSISTÊNCIA
-Versão documental: 1.0
+Versão documental: 2.0
 Status: contrato da implementação de conexões vetoriais extensíveis
 
 1. FINALIDADE
 Tree.sqlite guarda a estrutura visual e lógica de uma página/subprojeto da Tree.
-Cada página/subprojeto possui seu próprio arquivo SQLite no diretório trees/.
+Cada página/subprojeto possui seu próprio arquivo SQLite no diretório trees/v2/. Os bancos anteriores, em trees/, não são abertos nem migrados.
 A interface SVG é uma representação editável; o SQLite é a fonte persistente dos nós,
 das relações, das funções e dos metadados.
 
@@ -31,7 +31,8 @@ tree_arrows
 - vector_direction: direção vetorial opcional (REAL); convenção matemática deve
   ser formalizada pelo futuro módulo antes de gravar valores calculados.
 - vector_sense: sentido vetorial opcional, texto extensível.
-Há unicidade por (from_node_id,to_node_id,arrow_type), FKs com exclusão em cascata
+- connection_domain: domínio da conexão (`genealogical` ou `logical`).
+Há unicidade por (from_node_id,to_node_id,arrow_type,connection_domain), FKs com exclusão em cascata
 e índices separados para origem e destino.
 
 tree_functions
@@ -53,11 +54,10 @@ bidirectional: pontas nas duas extremidades.
 sibling: terminações em colchetes, visualmente ]—[.
 O estilo visual não substitui arrow_type. Semântica e desenho são dimensões distintas.
 
-5. COMPATIBILIDADE E MIGRAÇÃO
-Ao abrir um banco, o módulo tree cria tabelas/índices ausentes e adiciona colunas
-compatíveis. Bancos com CHECK antigo em tree_arrows são reconstruídos em transação,
-preservando IDs, endpoints, tipos e rótulos; novas colunas recebem defaults/null.
-Não apagar nem substituir manualmente bancos existentes para aplicar esta evolução.
+5. GERAÇÕES DE BANCO
+A geração nova é criada do zero em trees/v2/. O código não executa ALTER TABLE,
+reconstrução de tabelas nem importação automática de bancos antigos. Os arquivos da
+geração anterior permanecem fora do caminho operacional e não são modificados.
 
 6. REGRAS DE INTEGRIDADE
 - Não aceitar auto conexão.

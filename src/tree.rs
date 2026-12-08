@@ -34,7 +34,7 @@ pub struct NodeIn {
 pub struct ArrowIn {
     id: i64, from_node_id: i64, to_node_id: i64, arrow_type: String, label: Option<String>,
     arrow_style: String, vector_magnitude: Option<f64>, vector_direction: Option<f64>,
-    vector_sense: Option<String>,
+    vector_sense: Option<String>, connection_domain: String,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -53,11 +53,14 @@ pub fn valid(name: &str) -> bool {
         && n.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ' '))
 }
 
+fn tree_db_dir() -> PathBuf {
+    crate::storage::paths::trees_dir().join("v2")
+}
 fn file(name: &str) -> R<PathBuf> {
     if !valid(name) {
         return Err("Nome inválido: use letras, números, espaço, - ou _ (até 40).".into());
     }
-    Ok(crate::storage::paths::trees_dir().join(format!("{}.sqlite", name.trim())))
+    Ok(tree_db_dir().join(format!("{}.sqlite", name.trim())))
 }
 
 const SCHEMA: &str = "
@@ -89,7 +92,9 @@ CREATE TABLE IF NOT EXISTS tree_arrows (
     vector_magnitude REAL,
     vector_direction REAL,
     vector_sense TEXT,
-    UNIQUE(from_node_id, to_node_id, arrow_type)
+    connection_domain TEXT NOT NULL DEFAULT 'logical'
+        CHECK(connection_domain IN ('genealogical','logical')),
+    UNIQUE(from_node_id, to_node_id, arrow_type, connection_domain)
 );
 CREATE TABLE IF NOT EXISTS tree_functions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -106,69 +111,29 @@ CREATE TABLE IF NOT EXISTS tree_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)
 
 fn open(name: &str, create: bool) -> R<Connection> {
     let f = file(name)?;
-    if !create && !f.exists() {
+    let is_new = !f.exists();
+    if !create && is_new {
         return Err(format!("O subprojeto \"{}\" não existe.", name.trim()));
     }
-    std::fs::create_dir_all(crate::storage::paths::trees_dir()).map_err(s)?;
+    if create && !is_new {
+        return Err(format!("O subprojeto \"{}\" já existe.", name.trim()));
+    }
+    if let Some(parent) = f.parent() { std::fs::create_dir_all(parent).map_err(s)?; }
     let c = Connection::open(&f).map_err(s)?;
     c.busy_timeout(Duration::from_secs(5)).map_err(s)?;
-    c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;").map_err(s)?;
-    c.execute_batch(SCHEMA).map_err(s)?;
-    // Bancos criados antes da coluna `link` (subprojeto vinculado) ganham a coluna
-    for (table, col, ddl) in [
-        ("tree_nodes", "link", "TEXT"),
-        ("tree_nodes", "status", "TEXT NOT NULL DEFAULT 'em andamento'"),
-        ("tree_nodes", "percent", "INTEGER NOT NULL DEFAULT 0"),
-        ("tree_nodes", "note", "TEXT NOT NULL DEFAULT ''"),
-        ("tree_functions", "summary", "TEXT"),
-        ("tree_arrows", "arrow_style", "TEXT NOT NULL DEFAULT 'directed'"),
-        ("tree_arrows", "vector_magnitude", "REAL"),
-        ("tree_arrows", "vector_direction", "REAL"),
-        ("tree_arrows", "vector_sense", "TEXT"),
-    ] {
-        let has = c
-            .prepare(&format!("SELECT 1 FROM pragma_table_info('{}') WHERE name='{}'", table, col))
-            .and_then(|mut st| st.exists([]))
-            .unwrap_or(false);
-        if !has {
-            c.execute_batch(&format!("ALTER TABLE {} ADD COLUMN {} {}", table, col, ddl)).map_err(s)?;
-            if table == "tree_arrows" && col == "arrow_style" {
-                c.execute("UPDATE tree_arrows SET arrow_style='bidirectional' WHERE arrow_type='coexists'", [])
-                    .map_err(s)?;
-            }
+
+    // A geração anterior em trees/ não é aberta nem adaptada. A Tree nova usa trees/v2/.
+    if !is_new {
+        let version: i64 = c.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(s)?;
+        if version != 1 {
+            return Err(format!("Banco Tree em versão incompatível ({}). Não foi migrado nem alterado.", version));
         }
     }
-
-    // Migra bancos antigos sem perder relações já cadastradas.
-    // SQLite não permite ampliar diretamente um CHECK: recriamos a tabela
-    // preservando IDs, endpoints, tipos e rótulos.
-    let arrow_sql: String = c
-        .query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='tree_arrows'", [], |r| r.get(0))
-        .map_err(s)?;
-    if !arrow_sql.contains("'sibling'") {
-        c.execute_batch("
-            BEGIN IMMEDIATE;
-            CREATE TABLE tree_arrows_new (
-                id INTEGER PRIMARY KEY,
-                from_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
-                to_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
-                arrow_type TEXT NOT NULL DEFAULT 'depends_on'
-                    CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists','sibling')),
-                label TEXT,
-                arrow_style TEXT NOT NULL DEFAULT 'directed' CHECK(arrow_style IN ('directed','bidirectional','sibling')),
-                vector_magnitude REAL, vector_direction REAL, vector_sense TEXT,
-                UNIQUE(from_node_id, to_node_id, arrow_type)
-            );
-            INSERT INTO tree_arrows_new(id,from_node_id,to_node_id,arrow_type,label,arrow_style)
-                SELECT id,from_node_id,to_node_id,arrow_type,label,
-                    CASE WHEN arrow_type='coexists' THEN 'bidirectional' ELSE 'directed' END
-                FROM tree_arrows;
-            DROP TABLE tree_arrows;
-            ALTER TABLE tree_arrows_new RENAME TO tree_arrows;
-            COMMIT;
-        ").map_err(s)?;
+    c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;").map_err(s)?;
+    if is_new {
+        c.execute_batch(SCHEMA).map_err(s)?;
+        c.execute_batch("PRAGMA user_version=1;").map_err(s)?;
     }
-    // Índices separados aceleram a consulta de relações que entram e saem de cada nó.
     c.execute_batch("
         CREATE INDEX IF NOT EXISTS idx_tree_arrows_from ON tree_arrows(from_node_id);
         CREATE INDEX IF NOT EXISTS idx_tree_arrows_to ON tree_arrows(to_node_id);
@@ -177,7 +142,6 @@ fn open(name: &str, create: bool) -> R<Connection> {
     ").map_err(s)?;
     Ok(c)
 }
-
 fn drop_side_files(f: &Path) {
     for ext in ["sqlite-wal", "sqlite-shm"] {
         let _ = std::fs::remove_file(f.with_extension(ext));
@@ -186,7 +150,7 @@ fn drop_side_files(f: &Path) {
 
 // ---------- Subprojetos ----------
 pub fn list() -> R<Value> {
-    let mut v: Vec<String> = match std::fs::read_dir(crate::storage::paths::trees_dir()) {
+    let mut v: Vec<String> = match std::fs::read_dir(tree_db_dir()) {
         Ok(rd) => rd
             .filter_map(|e| e.ok())
             .map(|e| e.path())
@@ -278,7 +242,7 @@ pub fn load(name: &str) -> R<Value> {
     }
 
     let mut st = c
-        .prepare("SELECT id,from_node_id,to_node_id,arrow_type,label,arrow_style,vector_magnitude,vector_direction,vector_sense FROM tree_arrows ORDER BY id")
+        .prepare("SELECT id,from_node_id,to_node_id,arrow_type,label,arrow_style,vector_magnitude,vector_direction,vector_sense,connection_domain FROM tree_arrows ORDER BY id")
         .map_err(s)?;
     let arrows = st
         .query_map([], |r| {
@@ -291,7 +255,8 @@ pub fn load(name: &str) -> R<Value> {
                 "arrow_style": r.get::<_, String>(5)?,
                 "vector_magnitude": r.get::<_, Option<f64>>(6)?,
                 "vector_direction": r.get::<_, Option<f64>>(7)?,
-                "vector_sense": r.get::<_, Option<String>>(8)?
+                "vector_sense": r.get::<_, Option<String>>(8)?,
+                "connection_domain": r.get::<_, String>(9)?
             }))
         })
         .map_err(s)?
@@ -365,6 +330,7 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
         }
         let t = if ARROWS.contains(&a.arrow_type.as_str()) { a.arrow_type.as_str() } else { "depends_on" };
         let style = if ["directed","bidirectional","sibling"].contains(&a.arrow_style.as_str()) { a.arrow_style.as_str() } else { "directed" };
+        let domain = if a.connection_domain == "genealogical" { "genealogical" } else { "logical" };
         if a.from_node_id == a.to_node_id { continue; }
         // Coexistência é uma relação simétrica: armazenamos sempre o menor ID
         // como origem para impedir duplicatas A↔B / B↔A.
@@ -375,8 +341,8 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
         };
         total_arrows += tx
             .execute(
-                "INSERT OR IGNORE INTO tree_arrows(id,from_node_id,to_node_id,arrow_type,label,arrow_style,vector_magnitude,vector_direction,vector_sense) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-                params![a.id, from, to, t, a.label, style, a.vector_magnitude, a.vector_direction, a.vector_sense],
+                "INSERT OR IGNORE INTO tree_arrows(id,from_node_id,to_node_id,arrow_type,label,arrow_style,vector_magnitude,vector_direction,vector_sense,connection_domain) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+                params![a.id, from, to, t, a.label, style, a.vector_magnitude, a.vector_direction, a.vector_sense, domain],
             )
             .map_err(s)?;
     }
@@ -938,4 +904,24 @@ pub fn functions(name: &str, q: &str) -> R<Value> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(s)?;
     Ok(json!({ "functions": list }))
+}
+
+
+#[cfg(test)]
+mod fresh_schema_tests {
+    use super::*;
+    #[test]
+    fn schema_persists_port_domain_and_passes_integrity_checks() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        c.execute("INSERT INTO tree_nodes(id,name) VALUES(1,'origem'),(2,'destino')", []).unwrap();
+        c.execute("INSERT INTO tree_arrows(from_node_id,to_node_id,connection_domain) VALUES(1,2,'genealogical')", []).unwrap();
+        let domain: String = c.query_row("SELECT connection_domain FROM tree_arrows", [], |row| row.get(0)).unwrap();
+        assert_eq!(domain, "genealogical");
+        let integrity: String = c.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+        let mut fk = c.prepare("PRAGMA foreign_key_check").unwrap();
+        assert_eq!(fk.query_map([], |_| Ok(())).unwrap().count(), 0);
+    }
 }

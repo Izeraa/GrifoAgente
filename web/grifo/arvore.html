@@ -14,7 +14,8 @@
   <label>Forma <select id="shp" disabled></select></label>
   <label>Cor <input type="color" id="col" value="#f2a718" disabled></label>
   <button id="del" disabled>Excluir</button>
-  <button id="graphMode" title="Alterna entre a estrutura hierárquica e a visão de conexões">Ver grafo</button>\n  <button id="incoming" disabled title="Destaca as relações que chegam ao item selecionado">Entradas</button>\n  <button id="outgoing" disabled title="Destaca as relações que saem do item selecionado">Saídas</button>\n  <button id="clearRelations" disabled title="Remove o destaque das relações">Limpar</button>\n  <button id="connectIn" title="Escolha primeiro o destino (entrada), depois a origem">＋ Entrada</button>\n  <button id="connectOut" title="Escolha primeiro a origem (saída), depois o destino">Saída ＋</button>\n  <label>Terminação <select id="arrowStyle"><option value="directed">Ponta →</option><option value="bidirectional">Pontas ↔</option><option value="sibling">Irmãos ]—[</option></select></label>\n  <button id="num" title="Registra os índices lógicos § editados nos nós; não numera pela hierarquia da árvore">Registrar §</button>
+  <button id="graphMode" title="Alterna entre a estrutura hierárquica e a visão de conexões">Ver grafo</button>\n  <button id="incoming" disabled title="Destaca as relações que chegam ao item selecionado">Entradas</button>\n  <button id="outgoing" disabled title="Destaca as relações que saem do item selecionado">Saídas</button>\n  <button id="clearRelations" disabled title="Remove o destaque das relações">Limpar</button>\n  <label>Árvore <select id="connectionDomain"><option value="genealogical">Genealógica</option><option value="logical" selected>Lógica</option></select></label>
+  <button id="connectIn" title="Escolha primeiro o destino (entrada), depois a origem">＋ Entrada</button>\n  <button id="connectOut" title="Escolha primeiro a origem (saída), depois o destino">Saída ＋</button>\n  <label>Terminação <select id="arrowStyle"><option value="directed">Ponta →</option><option value="bidirectional">Pontas ↔</option><option value="sibling">Irmãos ]—[</option></select></label>\n  <button id="num" title="Registra os índices lógicos § editados nos nós; não numera pela hierarquia da árvore">Registrar §</button>
   <button id="sub" disabled title="Abre (ou cria) o .sqlite deste item">Subprojeto ⤵</button>
   <button id="up" disabled title="Voltar para a página de cima">↑ Pai</button>
   <button id="man" title="Declaração § código : arquivo [funções]">Manifesto</button>
@@ -66,4 +67,5 @@
 <dialog id="mdlg"><textarea id="mtxt" readonly></textarea><div><button id="mcopy">Copiar</button><button id="mclose">Fechar</button></div></dialog>
 
 <script src="shapes.js"></script>
+<script src="ports.js"></script>
 <script src="arvore.js"></script>
