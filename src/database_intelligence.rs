@@ -55,7 +55,18 @@ fn collect_sqlite(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) -> Result<(),
             continue;
         } else if matches!(path.extension().and_then(|v| v.to_str()), Some("sqlite") | Some("sqlite3") | Some("db")) {
             if path.starts_with(root) {
-                out.push(path);
+                // Apenas bancos com contrato versionado entram na inspeção completa.
+                // Para os demais, lemos somente user_version; não enumeramos tabelas nem dados.
+                let conn = Connection::open_with_flags(
+                    &path,
+                    OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+                ).map_err(|e| format!("{}: {e}", path.display()))?;
+                let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                drop(conn);
+                if version == 1 {
+                    out.push(path);
+                }
             }
         }
     }
@@ -219,5 +230,24 @@ mod tests {
         assert!(report.contains("label"));
         assert_eq!(before, after);
         let _ = fs::remove_dir_all(root);
+    }    
+    #[test]
+    fn collection_skips_unversioned_legacy_databases() {
+        let root = std::env::temp_dir().join(format!("grifo-db-version-gate-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let legacy = root.join("legacy.sqlite3");
+        let conn = Connection::open(&legacy).unwrap();
+        conn.execute_batch("CREATE TABLE old_data(value TEXT);").unwrap();
+        drop(conn);
+        let active = root.join("active.sqlite3");
+        let conn = Connection::open(&active).unwrap();
+        conn.execute_batch("CREATE TABLE active_data(value TEXT); PRAGMA user_version=1;").unwrap();
+        drop(conn);
+        let mut files = Vec::new();
+        collect_sqlite(&root, &root, &mut files).unwrap();
+        assert_eq!(files, vec![active]);
+        let _ = fs::remove_dir_all(root);
     }
+
 }
