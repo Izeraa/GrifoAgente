@@ -38,3 +38,8 @@ PRESERVAÇÃO
 O novo schema v1 é criado somente em arquivo vazio. Bancos antigos com user_version=0, versão
 desconhecida ou objetos sem versão são recusados sem ALTER TABLE, rebuild ou migração.
 Funções e anotações manuais antigas não são copiadas automaticamente.
+
+CICLO DE VIDA SQLITE
+Ao excluir ou renomear uma árvore, o backend fecha as conexões e, quando necessário,
+executa checkpoint antes da operação. Nunca remove manualmente arquivos -wal ou -shm;
+esses arquivos auxiliares são administrados pelo próprio SQLite.

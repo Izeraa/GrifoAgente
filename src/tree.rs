@@ -159,12 +159,6 @@ fn open(name: &str, create: bool) -> R<Connection> {
     Ok(c)
 }
 
-fn drop_side_files(f: &Path) {
-    for ext in ["sqlite-wal", "sqlite-shm"] {
-        let _ = std::fs::remove_file(f.with_extension(ext));
-    }
-}
-
 // ---------- Subprojetos ----------
 pub fn list() -> R<Value> {
     let mut v: Vec<String> = match std::fs::read_dir(crate::storage::paths::trees_dir()) {
@@ -193,9 +187,9 @@ pub fn delete(name: &str) -> R<Value> {
     if !f.exists() {
         return Err("Esse subprojeto não existe.".into());
     }
+    // Fechar a conexão antes de remover o banco; o próprio SQLite administra WAL/SHM.
     drop(open(name, false)?);
     std::fs::remove_file(&f).map_err(s)?;
-    drop_side_files(&f);
     Ok(json!({}))
 }
 
@@ -210,9 +204,9 @@ pub fn rename(from: &str, to: &str) -> R<Value> {
     {
         let c = open(from, false)?;
         c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").map_err(s)?;
+        // Ao sair do escopo, a última conexão fecha e o SQLite gerencia os sidecars.
     }
     std::fs::rename(&a, &b).map_err(s)?;
-    drop_side_files(&a);
     Ok(json!({ "name": to.trim() }))
 }
 

@@ -1,8 +1,8 @@
 //! Catálogo declarativo dos bancos do Grifo Agent.
 //!
 //! Este catálogo descreve responsabilidades e políticas. Ele não abre bancos, não migra dados
-//! e não cria schemas de domínio. Bancos ainda não separados do grifo.sqlite3 são marcados como
-//! planejados; isso impede que a documentação afirme uma separação que o backend ainda não fez.
+//! e não cria schemas de domínio. O ciclo de vida deve refletir o backend efetivamente ativo,
+//! distinguindo bancos implementados, planejados, por workspace e em quarentena.
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -71,11 +71,11 @@ pub const DATABASES: &[DatabaseSpec] = &[
         id: "conversation-memory",
         file_name: "memory.sqlite3",
         responsibility: "Histórico operacional de conversas e memória relacional do agente.",
-        owns: "chat_history (separação futura de grifo.sqlite3).",
-        lifecycle: Lifecycle::Planned,
+        owns: "chat_history.",
+        lifecycle: Lifecycle::Active,
         rebuildable: false,
-        writer: "database.rs (a reendereçar)",
-        reader: "database.rs e contexto do agente (a reendereçar)",
+        writer: "database.rs — persistência do histórico operacional.",
+        reader: "database.rs — carregamento e substituição do histórico recente.",
     },
     DatabaseSpec {
         id: "git-history",
@@ -169,7 +169,7 @@ fn lifecycle_name(value: Lifecycle) -> &'static str {
 /// Gera o catálogo humano sem inspecionar nem alterar o conteúdo dos bancos.
 pub fn render_registry() -> String {
     let mut out = String::from(
-        "GRIFO AGENT — DATABASE REGISTRY\nVersão do contrato: 1\n\n         Este arquivo descreve responsabilidades arquiteturais, não prova que todos os schemas          já foram separados. Consulte Lifecycle de cada entrada.\n         Bancos em bkp/ nunca são inicializados como bancos ativos.\n\n"
+        "GRIFO AGENT — DATABASE REGISTRY\nVersão do contrato: 1\n\n         Este arquivo descreve responsabilidades e estado real de implementação. Consulte Lifecycle de cada entrada.\n         Bancos em bkp/ nunca são inicializados como bancos ativos.\n\n"
     );
     for db in DATABASES {
         out.push_str(&format!(
@@ -211,9 +211,10 @@ mod tests {
     }
 
     #[test]
-    fn registry_marks_planned_splits_honestly() {
+    fn registry_marks_active_and_planned_databases_honestly() {
         let registry = render_registry();
-        assert!(registry.contains("ainda não separado no backend"));
+        assert!(registry.contains("memory.sqlite3") && registry.contains("ATIVO"));
+        assert!(registry.contains("PLANEJADO — ainda não separado no backend"));
         assert!(registry.contains("logical_indices.sqlite3"));
         assert!(registry.contains("Não mover, renomear, apagar"));
     }

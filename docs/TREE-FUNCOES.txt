@@ -37,3 +37,7 @@ DEPENDÊNCIAS
 rusqlite: persistência, transações e FKs locais.
 serde/serde_json: payloads do editor e metadados.
 web/grifo/shapes.js: formas SVG editáveis e nomes de layers.
+
+SEGURANÇA DE ARQUIVOS SQLITE
+delete/rename fecham conexões antes da operação. rename executa wal_checkpoint(TRUNCATE)
+antes de mover o arquivo principal. O backend não apaga manualmente sidecars -wal/-shm.
