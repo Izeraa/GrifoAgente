@@ -21,6 +21,8 @@ jobs:
       - name: Verify Rust formatting
         run: cargo fmt --all -- --check
       - name: Compile with locked dependencies
+        if: always()
         run: cargo check --locked
       - name: Run tests with locked dependencies
+        if: always()
         run: cargo test --locked
