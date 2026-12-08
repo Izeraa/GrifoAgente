@@ -194,7 +194,7 @@
     }
 
     function mount() {
-        const dialog = $("settings");
+        const dialog = $("orchestration_settings");
         if (!dialog || !$("provider") || $("orchestration_panel")) return;
 
         const panel = el("section", { id: "orchestration_panel", class: "orchestration-panel" });
@@ -225,13 +225,12 @@
         save.addEventListener("click", saveSelection);
         panel.appendChild(save);
 
-        const firstLabel = dialog.querySelector('label[for="provider"]');
-        if (firstLabel) dialog.querySelector(".settings-inner").insertBefore(panel, firstLabel);
+        dialog.querySelector(".settings-inner").appendChild(panel);
         $("orchestration_primary")?.addEventListener("change", saveSelection);
         $("open_orchestration")?.addEventListener("click", () => {
-            window.shared.openSettings();
-            $("orchestration_panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            if (!dialog.open) dialog.showModal();
         });
+        $("close_orchestration")?.addEventListener("click", () => dialog.close());
         load();
     }
 
