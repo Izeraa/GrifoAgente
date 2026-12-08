@@ -119,7 +119,7 @@ pub fn inspect_database(path: &Path) -> Result<String, String> {
             let mut fk = conn.prepare(&foreign).map_err(|e| e.to_string())?;
             let rows = fk.query_map([], |row| Ok((
                 row.get::<_, String>(2)?, row.get::<_, String>(3)?,
-                row.get::<_, String>(4)?, row.get::<_, String>(6)?
+                row.get::<_, String>(4)?, row.get::<_, String>(5)?
             ))).map_err(|e| e.to_string())?;
             for row in rows {
                 let (target, from, to, on_update) = row.map_err(|e| e.to_string())?;
