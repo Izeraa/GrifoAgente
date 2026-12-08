@@ -329,7 +329,8 @@ pub fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result
     let mut content = render_packet(&task);
     let artifacts = continuity["artifacts"].as_array().cloned().unwrap_or_default();
     let missions = continuity["missions"].as_array().cloned().unwrap_or_default();
-    if !history.is_empty() || !artifacts.is_empty() || !missions.is_empty() {
+    let events = continuity["events"].as_array().cloned().unwrap_or_default();
+    if !history.is_empty() || !artifacts.is_empty() || !missions.is_empty() || !events.is_empty() {
         content.push_str("\n## Estado e histórico da tarefa\n");
         content.push_str(&format!("Estado atual: {}\n", task.status));
         for transition in history.iter().take(20) {
@@ -352,8 +353,16 @@ pub fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result
         }
         for mission in missions.iter().take(10) {
             content.push_str(&format!(
-                "- Missão #{}: {} · {} · eventos: {}\n",
-                mission["id"], mission["status"], mission["started_at"], mission["event_count"]
+                "- Missão #{}: {} · {} · eventos: {} · executor: {}/{}\n",
+                mission["id"], mission["status"], mission["started_at"], mission["event_count"],
+                mission["executor_provider"], mission["executor_model"]
+            ));
+        }
+        content.push_str("\n## Eventos observados\n");
+        for event in events.iter().take(40) {
+            content.push_str(&format!(
+                "- Evento #{} · ferramenta: {} · estado: {} · {} · resultado com {} caracteres\n",
+                event["id"], event["tool"], event["status"], event["created_at"], event["result_chars"]
             ));
         }
     }
