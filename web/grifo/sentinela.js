@@ -2,6 +2,9 @@
     const button = document.getElementById("sentinel_power_button");
     const status = document.getElementById("sentinel_power_status");
     if (!button || !status) return;
+    const dialog = document.getElementById("sentinel_settings");
+    document.getElementById("open_sentinel")?.addEventListener("click", () => { if (dialog && !dialog.open) dialog.showModal(); });
+    document.getElementById("close_sentinel")?.addEventListener("click", () => dialog?.close());
     let enabled = false;
     let busy = false;
     const show = (message, error = false) => {
