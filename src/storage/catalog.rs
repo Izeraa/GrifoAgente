@@ -214,7 +214,7 @@ mod tests {
     fn registry_marks_active_and_planned_databases_honestly() {
         let registry = render_registry();
         assert!(registry.contains("memory.sqlite3") && registry.contains("ATIVO"));
-        assert!(registry.contains("PLANEJADO — ainda não separado no backend"));
+        assert!(!DATABASES.iter().any(|db| db.lifecycle == Lifecycle::Planned));
         assert!(registry.contains("logical_indices.sqlite3"));
         assert!(registry.contains("Não mover, renomear, apagar"));
     }
