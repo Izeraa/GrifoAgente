@@ -23,7 +23,7 @@ FASE 3 — SEPARAÇÃO DOS PRÓXIMOS DOMÍNIOS
 B. git.sqlite3 (histórico Git).
 C. providers.sqlite3 — IMPLEMENTADO; schema versionado e CRUD proprietário; sem importar conexões antigas.
 D. logical_indices.sqlite3 — IMPLEMENTADO; schema versionado e catálogo lógico § separado.
-E. work_tasks.sqlite3 (missões, estados e handoffs).
+E. work_tasks.sqlite3 — IMPLEMENTADO; schema versionado e repositório proprietário para tarefas do usuário.
 F. sentinel.sqlite3 (eventos e evidências).
 G. memory.sqlite3 (histórico operacional).
 H. revisar projects.sqlite3, tasks.sqlite3 e trees/*.sqlite sem apagar dados manuais.

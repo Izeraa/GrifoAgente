@@ -4,51 +4,81 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_SQL: &str = "
+CREATE TABLE work_tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK(mode IN ('guided','free')),
+    scope_json TEXT NOT NULL DEFAULT '[]',
+    non_goals_json TEXT NOT NULL DEFAULT '[]',
+    acceptance_json TEXT NOT NULL DEFAULT '[]',
+    checks_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'prepared',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT(datetime('now'))
+);
+CREATE INDEX idx_work_tasks_status_id ON work_tasks(status,id);
+CREATE TABLE work_task_status_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL,
+    from_status TEXT NOT NULL,
+    to_status TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'user',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_work_task_status_history_task ON work_task_status_history(task_id,id);
+CREATE TABLE work_task_handoffs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    UNIQUE(task_id,version),
+    FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_work_task_handoffs_task ON work_task_handoffs(task_id,version);
+";
+
 fn db() -> rusqlite::Result<Connection> {
-    let conn = Connection::open(crate::storage::paths::data_file("grifo.sqlite3"))?;
+    let conn = Connection::open(crate::storage::paths::data_file(crate::storage::paths::DB_WORK_TASKS))?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
+    conn.execute_batch("PRAGMA foreign_keys=ON;")?;
     Ok(conn)
 }
 
 pub fn initialize() -> rusqlite::Result<()> {
     let conn = db()?;
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS work_tasks (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            goal TEXT NOT NULL,
-            mode TEXT NOT NULL CHECK(mode IN ('guided','free')),
-            scope_json TEXT NOT NULL DEFAULT '[]',
-            non_goals_json TEXT NOT NULL DEFAULT '[]',
-            acceptance_json TEXT NOT NULL DEFAULT '[]',
-            checks_json TEXT NOT NULL DEFAULT '[]',
-            status TEXT NOT NULL DEFAULT 'prepared',
-            created_at TEXT NOT NULL DEFAULT(datetime('now')),
-            updated_at TEXT NOT NULL DEFAULT(datetime('now'))
-        );
-        CREATE INDEX IF NOT EXISTS idx_work_tasks_status_id ON work_tasks(status,id);
-        CREATE TABLE IF NOT EXISTS work_task_status_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            task_id INTEGER NOT NULL,
-            from_status TEXT NOT NULL,
-            to_status TEXT NOT NULL,
-            note TEXT NOT NULL DEFAULT '',
-            source TEXT NOT NULL DEFAULT 'user',
-            created_at TEXT NOT NULL DEFAULT(datetime('now')),
-            FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
-        );
-        CREATE INDEX IF NOT EXISTS idx_work_task_status_history_task ON work_task_status_history(task_id,id);
-        UPDATE work_tasks SET status='prepared' WHERE status='queued';
-        CREATE TABLE IF NOT EXISTS work_task_handoffs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            task_id INTEGER NOT NULL,
-            version INTEGER NOT NULL,
-            snapshot_json TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT(datetime('now')),
-            UNIQUE(task_id,version),
-            FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
-        );
-        CREATE INDEX IF NOT EXISTS idx_work_task_handoffs_task ON work_task_handoffs(task_id,version);"
-    )?; 
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == SCHEMA_VERSION {
+        return validate_schema(&conn);
+    }
+    if version != 0 {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let objects: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND name NOT LIKE 'sqlite_%'",
+        [], |row| row.get(0)
+    )?;
+    if objects != 0 {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    conn.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"))?;
+    validate_schema(&conn)
+}
+
+fn validate_schema(conn: &Connection) -> rusqlite::Result<()> {
+    for table in ["work_tasks", "work_task_status_history", "work_task_handoffs"] {
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+            [table], |row| row.get(0)
+        )?;
+        if exists != 1 {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+    }
     Ok(())
 }
 
@@ -496,4 +526,39 @@ mod tests {
             acceptance_criteria: vec![], required_checks: vec![]
         }).is_err());
     }
+
+    #[test]
+    fn creates_versioned_work_tasks_database_and_persists_a_task() {
+        let _dir = crate::storage::paths::TestDataDir::new("work-tasks-schema");
+        initialize().unwrap();
+        let conn = db().unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        drop(conn);
+        let task = create(CreateWorkTask {
+            goal: "Validar banco de tarefas".into(),
+            mode: "guided".into(),
+            scope: vec!["src/".into()],
+            non_goals: vec![],
+            acceptance_criteria: vec!["testes passam".into()],
+            required_checks: vec![],
+        }).unwrap();
+        assert_eq!(task.goal, "Validar banco de tarefas");
+        let conn = db().unwrap();
+        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+    }
+
+    #[test]
+    fn refuses_unknown_nonempty_work_tasks_database_without_modifying_it() {
+        let _dir = crate::storage::paths::TestDataDir::new("work-tasks-unknown");
+        let conn = db().unwrap();
+        conn.execute_batch("CREATE TABLE preserve_me(value TEXT NOT NULL); INSERT INTO preserve_me VALUES('keep');").unwrap();
+        drop(conn);
+        assert!(initialize().is_err());
+        let conn = db().unwrap();
+        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
+        assert_eq!(value, "keep");
+    }
+
 }
