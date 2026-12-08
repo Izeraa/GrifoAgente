@@ -26,13 +26,17 @@ O Sentinela já possuía backend em Rust e persistência SQLite. Não foi criado
 | `GET /api/sentinel/missions` | Listar missões |
 | `GET /api/sentinel/missions/{id}/events` | Consultar eventos e argumentos redigidos |
 | `POST /api/sentinel/missions/{id}/analyze` | Analisar eventos e registrar propostas |
-| `GET /api/sentinel/proposals` | Listar propostas pendentes/históricas |\n| `GET /api/sentinel/tasks/{id}/continuity` | Consultar executores, eventos e artefatos de uma tarefa |
+| `GET /api/sentinel/proposals` | Listar propostas pendentes/históricas |
+| `GET /api/sentinel/tasks/{id}/continuity` | Consultar executores, eventos e artefatos de uma tarefa |
 
 A janela apresenta runtime, configurações, missões, eventos e propostas. As propostas permanecem sujeitas à revisão humana; a API atual não oferece operações de aprovação/rejeição e a interface não simula esses controles.
 
 ## Limites conhecidos
 
-- O runtime prioriza `.llamafile` em `~/Aplicativos/llamafile/models`, `~/Aplicativos/llamafile` ou `guf`; também aceita `GRIFO_SENTINEL_LLAMAFILE`. Se não encontrar, procura `.gguf` em `guf` e usa `llama-server` como fallback.\n- Instalações novas usam `http://127.0.0.1:8081/v1` por padrão; a porta efetiva vem da URL local configurada. O runtime via llamafile é iniciado por `sh` e recebe `--server`, `--host` e `--port`, preservando o marcador `...` do arquivo `.args`.\n- Cada missão registra o provedor e o modelo executor. O pacote de continuidade inclui os executores anteriores, eventos resumidos e artefatos observados.
-- A análise do Sentinela exige runtime ativo e eventos registrados.\n- A captura de artefatos cobre caminhos explicitamente informados às ferramentas observadas; ainda não monitora universalmente alterações externas ao runner.
+- O runtime prioriza `.llamafile` em `~/Aplicativos/llamafile/models`, `~/Aplicativos/llamafile` ou `guf`; também aceita `GRIFO_SENTINEL_LLAMAFILE`. Se não encontrar, procura `.gguf` em `guf` e usa `llama-server` como fallback.
+- Instalações novas usam `http://127.0.0.1:8081/v1` por padrão; a porta efetiva vem da URL local configurada. O runtime via llamafile é iniciado por `sh` e recebe `--server`, `--host` e `--port`, preservando o marcador `...` do arquivo `.args`.
+- Cada missão registra o provedor e o modelo executor. O pacote de continuidade inclui os executores anteriores, eventos resumidos e artefatos observados.
+- A análise do Sentinela exige runtime ativo e eventos registrados.
+- A captura de artefatos cobre caminhos explicitamente informados às ferramentas observadas; ainda não monitora universalmente alterações externas ao runner.
 - A interface não cria missões manualmente: elas são registradas pelo fluxo de chat quando ferramentas estão habilitadas e o Sentinela está ativo.
 - Esta alteração foi feita por revisão estática dos fluxos e das rotas. A execução de `cargo test`, build e testes em navegador precisa ser feita no ambiente do projeto.
