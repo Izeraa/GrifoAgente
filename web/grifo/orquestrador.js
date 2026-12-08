@@ -199,7 +199,7 @@
 
         const panel = el("section", { id: "orchestration_panel", class: "orchestration-panel" });
         panel.appendChild(el("h3", {}, "🎼 Orquestrador — líder da orquestra"));
-        panel.appendChild(el("p", {}, "Uma IA principal basta para o Grifo funcionar. As demais ficam cadastradas como possibilidades e não são iniciadas nem consomem recursos enquanto não forem convocadas."));
+        panel.appendChild(el("p", {}, "A IA principal é tentada primeiro. Se o endpoint não responder, o Grifo verifica as alternativas na ordem salva e usa a primeira disponível. O teste acontece antes da geração; modelos alternativos não são iniciados automaticamente."));
         panel.appendChild(el("label", { for: "orchestration_primary" }, "IA principal — padrão para todo o Grifo"));
         panel.appendChild(el("select", { id: "orchestration_primary" }));
         panel.appendChild(el("label", {}, "IAs alternativas — adicionar com +"));
