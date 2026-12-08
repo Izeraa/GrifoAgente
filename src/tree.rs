@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS tree_arrows (
     from_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
     to_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
     arrow_type TEXT NOT NULL DEFAULT 'depends_on'
-        CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists')),
+        CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists','sibling')),
     label TEXT,
     arrow_style TEXT NOT NULL DEFAULT 'directed' CHECK(arrow_style IN ('directed','bidirectional','sibling')),
     vector_magnitude REAL,
