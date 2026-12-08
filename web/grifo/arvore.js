@@ -10,17 +10,22 @@ async function api(path,opt){
 const T=n=>'/api/trees/'+encodeURIComponent(n), body=o=>JSON.stringify(o);
 const status=m=>{$('#msg').textContent=m};
 let newType='contains',names=[],page=null,sel=null,mode=null,timer,seq=0;
+let connectionMode=null,connectionStart=null,arrowStyle='directed';
 const nid=()=>++seq;
 function fromServer(name,g){
   const m=g.meta||{};
   (g.nodes||[]).forEach(n=>seq=Math.max(seq,n.id));(g.arrows||[]).forEach(a=>seq=Math.max(seq,a.id));
   return{name,project:m.project||rootDir||(m.parent?m.parent:name),style:m.style||'u',view:m.view||{x:200,y:60,z:1},prefix:m.prefix||[],parent:m.parent||null,
     nodes:(g.nodes||[]).map(n=>({...n,t:SHAPES[n.shape]?n.shape:'Archives',idx:[0,1,2,3,4].map(i=>(n.idx||[])[i]||'')})),
-    edges:(g.arrows||[]).map(a=>({id:a.id,from:a.from_node_id,to:a.to_node_id,type:a.arrow_type,label:a.label||''}))};
+    edges:(g.arrows||[]).map(a=>({id:a.id,from:a.from_node_id,to:a.to_node_id,type:a.arrow_type,label:a.label||'',
+    arrow_style:a.arrow_style||'directed',vector_magnitude:a.vector_magnitude??null,
+    vector_direction:a.vector_direction??null,vector_sense:a.vector_sense??null}))};
 }
 const toServer=p=>({meta:{project:p.project||rootDir||p.name,style:p.style,view:p.view,prefix:p.prefix||[],parent:p.parent||null},
   nodes:p.nodes.map(n=>({...n,...(typeof displayMode!=='undefined'&&displayMode==='graph'&&graphSnapshot&&graphSnapshot.has(n.id)?graphSnapshot.get(n.id):{}),shape:n.t,node_type:n.t=='Archives'?'file':'directory',link:n.link||null})),
-  arrows:p.edges.map(e=>({id:e.id,from_node_id:e.from,to_node_id:e.to,arrow_type:e.type||'depends_on',label:e.label||null}))});
+  arrows:p.edges.map(e=>({id:e.id,from_node_id:e.from,to_node_id:e.to,arrow_type:e.type||'depends_on',label:e.label||null,
+    arrow_style:e.arrow_style||'directed',vector_magnitude:e.vector_magnitude??null,
+    vector_direction:e.vector_direction??null,vector_sense:e.vector_sense??null}))});
 function flush(){
   clearTimeout(timer);if(!page)return Promise.resolve();
   return api(T(page.name),{method:'PUT',body:body(toServer(page))}).then(()=>status('Salvo ✓')).catch(e=>status('Erro ao salvar: '+e.message));
@@ -73,7 +78,7 @@ function mark(){
   $('#sub').disabled=!(n&&n.t!='Archives');$('#up').disabled=!page.parent;fillInfo();
   if(n){$('#shp').value=n.t;$('#col').value=n.color||'#f2a718'}
   const ed=sel&&sel.k=='e'?page.edges.find(x=>x.id==sel.id):null;
-  $('#aty').disabled=$('#alb').disabled=!ed;if(ed){$('#aty').value=ed.type||'depends_on';$('#alb').value=ed.label||''}
+  $('#aty').disabled=$('#alb').disabled=!ed;if(ed){$('#aty').value=ed.type||'depends_on';$('#alb').value=ed.label||'';$('#arrowStyle').value=ed.arrow_style||(ed.type==='coexists'?'bidirectional':'directed')}
   document.querySelectorAll('.ed.e').forEach(p=>p.classList.toggle('sel',!!sel&&sel.k=='e'&&sel.id==p.dataset.id));
 }
 const port=(n,k)=>{const z=SHAPES[n.t].z[k];return{x:n.x+(z[0]+z[2]/2)*n.w,y:n.y+(z[1]+z[3])*n.h}};
@@ -93,8 +98,9 @@ function route(e){
 function edges(){
   $('#G').innerHTML=page.edges.map(e=>{
     const r=route(e);if(!r)return'';const c=TC[e.type]||TC.depends_on;
-    const mutual=e.type==='coexists';
-    const markers=mutual?'marker-start="url(#ar)" marker-end="url(#ar)"':'marker-end="url(#ar)"';
+    const style=e.arrow_style||(e.type==='coexists'?'bidirectional':'directed');
+    const markers=style==='sibling'?'marker-start="url(#bracket-start)" marker-end="url(#bracket-end)"':
+      style==='bidirectional'?'marker-start="url(#ar-start)" marker-end="url(#ar)"':'marker-end="url(#ar)"';
     return`<path class="hit" data-id="${e.id}" d="${r.d}"/><path class="ed e" data-id="${e.id}" style="stroke:${c}" d="${r.d}" ${markers}/>`+(e.label?`<text class="lb" x="${r.x}" y="${r.y}">${esc(e.label)}</text>`:'');
   }).join('');
   mark();
@@ -133,6 +139,18 @@ function select(s){sel=s;mark()}
 cv.addEventListener('pointerdown',e=>{
   if(e.target.matches('.edit'))return;
   const [wx,wy]=W(e),rz=e.target.closest('.rz'),d=e.target.closest('.node'),h=e.target.closest('.hit');
+  if(d&&connectionMode){
+    const n=node(d.dataset.id);select({k:'n',id:n.id});
+    if(!connectionStart){connectionStart={id:n.id,mode:connectionMode};status(connectionMode==='out'?'Origem selecionada. Escolha o destino.':'Destino selecionado. Escolha a origem.');}
+    else if(connectionStart.id!==n.id){
+      const from=connectionStart.mode==='out'?connectionStart.id:n.id,to=connectionStart.mode==='out'?n.id:connectionStart.id;
+      const duplicate=page.edges.some(x=>x.from==from&&x.to==to&&x.type===newType);
+      if(!duplicate)page.edges.push({id:nid(),from,to,type:newType,label:'',arrow_style});
+      connectionStart=null;connectionMode=null;$('#connectIn').classList.remove('tool-active');$('#connectOut').classList.remove('tool-active');
+      edges();sv();status(duplicate?'Essa relação já existe.':'Conexão criada ✓');
+    }else status('Escolha outro elemento para completar a conexão.');
+    e.preventDefault();return;
+  }
   if(d){
     const n=node(d.dataset.id);select({k:'n',id:n.id});
     if(rz)mode={t:'rz',n,x:e.clientX,y:e.clientY,w:n.w,h:n.h};
@@ -224,6 +242,13 @@ $('#scan').onclick=async()=>{
   }catch(err){status(err.message)}
 };
 $('#aty').onchange=e=>{const x=page.edges.find(x=>x.id==sel.id);x.type=newType=e.target.value;edges();sv()};
+$('#arrowStyle').onchange=e=>{arrowStyle=e.target.value;const x=sel&&sel.k==='e'?page.edges.find(x=>x.id==sel.id):null;if(x){x.arrow_style=arrowStyle;edges();sv()}};
+function armConnection(which){
+  connectionMode=connectionMode===which?null:which;connectionStart=null;
+  $('#connectIn').classList.toggle('tool-active',connectionMode==='in');$('#connectOut').classList.toggle('tool-active',connectionMode==='out');
+  status(connectionMode?(which==='in'?'Modo Entrada: selecione o destino primeiro.':'Modo Saída: selecione a origem primeiro.'):'Criação de conexão cancelada.');
+}
+$('#connectIn').onclick=()=>armConnection('in');$('#connectOut').onclick=()=>armConnection('out');
 $('#alb').oninput=e=>{const x=page.edges.find(x=>x.id==sel.id);x.label=e.target.value;edges();sv()};
 /* ---------- Índices lógicos §: edição manual e sincronização do catálogo ---------- */
 const isDir=n=>n.t!='Archives';
