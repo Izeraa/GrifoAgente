@@ -162,7 +162,7 @@ fn lifecycle_name(value: Lifecycle) -> &'static str {
         Lifecycle::Active => "ATIVO",
         Lifecycle::Planned => "PLANEJADO — ainda não separado no backend",
         Lifecycle::PerWorkspace => "UM BANCO POR WORKSPACE",
-        Lifecycle::Quarantine => "QUARENTENA — somente leitura",
+        Lifecycle::Quarantine => "QUARENTENA LÓGICA — fora do runtime; não abrir",
     }
 }
 

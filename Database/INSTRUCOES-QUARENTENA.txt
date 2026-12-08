@@ -28,12 +28,15 @@ e não é aberto nem inspecionado.
 
 QUANDO UM ARQUIVO ANTIGO BLOQUEAR A CRIAÇÃO
 1. Encerre o Grifo Agent e confirme que não há processos usando os bancos.
-2. Faça backup consistente do arquivo. Prefira a função de backup do Grifo, que usa o mecanismo
-   de backup SQLite. Não copie um banco WAL em uso.
-3. Preserve o arquivo original e seus sidecars relacionados (-wal e -shm) como um conjunto.
-   Não apague WAL/SHM manualmente.
-4. Mova o banco antigo para Database/bkp/. Para árvores antigas, preserve os nomes dentro de
-   Database/bkp/trees/.
+2. Para bancos ativos com schema v1, use a função de backup do Grifo (SQLite Backup API).
+   Para bancos antigos sem versão reconhecida, não os abra com SQLite para tentar entendê-los.
+3. Com o processo parado e sem conexões abertas, preserve o arquivo principal e seus sidecars
+   (-wal e -shm) como um conjunto. Faça uma cópia de segurança em nível de arquivo; não apague
+   WAL/SHM manualmente nem copie enquanto houver processo usando o banco.
+4. Depois de verificar que a cópia foi preservada, mova o conjunto antigo para Database/bkp/.
+   Para árvores antigas, preserve os nomes dentro de Database/bkp/trees/. Se não puder confirmar
+   que o banco está fechado, não mova: deixe o arquivo no lugar; o runtime irá recusá-lo sem
+   alterá-lo.
 5. Reinicie o Grifo. O runtime poderá criar um arquivo novo com schema v1 no caminho ativo.
 
 O QUE NÃO É MIGRADO
