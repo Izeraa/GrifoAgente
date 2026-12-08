@@ -2,8 +2,21 @@
 use std::io;
 use std::path::PathBuf;
 
+/// Nome do banco SQLite compartilhado pelos módulos do agente.
+pub const DB_MAIN: &str = "grifo.sqlite3";
+
+/// Diretório de dados: permite isolamento por instalação/teste via GRIFO_DATA_DIR.
+/// Valor ausente ou vazio mantém o diretório legado padrão.
 pub fn data_dir() -> PathBuf {
-    PathBuf::from("GrifoAgente")
+    match std::env::var_os("GRIFO_DATA_DIR") {
+        Some(path) if !path.is_empty() => PathBuf::from(path),
+        _ => PathBuf::from("GrifoAgente"),
+    }
+}
+
+/// Diretório único das árvores SQLite.
+pub fn trees_dir() -> PathBuf {
+    data_dir().join("trees")
 }
 
 pub fn data_file(name: &str) -> PathBuf {

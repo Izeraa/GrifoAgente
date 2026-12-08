@@ -8,7 +8,6 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const DIR: &str = "GrifoAgente/trees";
 const IGNORE: [&str; 4] = ["target", ".git", "__pycache__", "node_modules"];
 const MAX_NODES: usize = 2000;
 const ARROWS: [&str; 5] = ["contains", "includes", "calls", "depends_on", "coexists"];
@@ -55,7 +54,7 @@ fn file(name: &str) -> R<PathBuf> {
     if !valid(name) {
         return Err("Nome inválido: use letras, números, espaço, - ou _ (até 40).".into());
     }
-    Ok(Path::new(DIR).join(format!("{}.sqlite", name.trim())))
+    Ok(crate::storage::paths::trees_dir().join(format!("{}.sqlite", name.trim())))
 }
 
 const SCHEMA: &str = "
@@ -103,7 +102,7 @@ fn open(name: &str, create: bool) -> R<Connection> {
     if !create && !f.exists() {
         return Err(format!("O subprojeto \"{}\" não existe.", name.trim()));
     }
-    std::fs::create_dir_all(DIR).map_err(s)?;
+    std::fs::create_dir_all(crate::storage::paths::trees_dir()).map_err(s)?;
     let c = Connection::open(&f).map_err(s)?;
     c.busy_timeout(Duration::from_secs(5)).map_err(s)?;
     c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;").map_err(s)?;
@@ -168,7 +167,7 @@ fn drop_side_files(f: &Path) {
 
 // ---------- Subprojetos ----------
 pub fn list() -> R<Value> {
-    let mut v: Vec<String> = match std::fs::read_dir(DIR) {
+    let mut v: Vec<String> = match std::fs::read_dir(crate::storage::paths::trees_dir()) {
         Ok(rd) => rd
             .filter_map(|e| e.ok())
             .map(|e| e.path())

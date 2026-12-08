@@ -5,7 +5,6 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{collections::HashSet, fs, path::{Path, PathBuf}};
 
-const DB: &str = "grifo.sqlite3";
 const MAX_FILES: usize = 3000;
 const MAX_BYTES: u64 = 1_000_000;
 
@@ -104,7 +103,7 @@ fn collect_rs(root:&Path, dir:&Path, out:&mut Vec<PathBuf>) {
 }
 
 fn connect()->Result<Connection,String>{
-    let c=Connection::open(DB).map_err(|e|e.to_string())?;
+    let c=Connection::open(crate::storage::paths::data_file(crate::storage::paths::DB_MAIN)).map_err(|e|e.to_string())?;
     c.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e|e.to_string())?;
     c.execute_batch("CREATE TABLE IF NOT EXISTS code_symbols(repo_id TEXT NOT NULL,path TEXT NOT NULL,name TEXT NOT NULL,kind TEXT NOT NULL,line_start INTEGER NOT NULL,line_end INTEGER NOT NULL,PRIMARY KEY(repo_id,path,name,kind)); CREATE INDEX IF NOT EXISTS idx_code_symbols_name ON code_symbols(repo_id,name); CREATE TABLE IF NOT EXISTS code_calls(repo_id TEXT NOT NULL,caller_path TEXT NOT NULL,caller_name TEXT NOT NULL,target_name TEXT NOT NULL,line INTEGER NOT NULL,PRIMARY KEY(repo_id,caller_path,caller_name,target_name,line)); CREATE INDEX IF NOT EXISTS idx_code_calls_target ON code_calls(repo_id,target_name);").map_err(|e|e.to_string())?;
     Ok(c)
@@ -203,7 +202,7 @@ pub fn changed_symbols(workspace:&str,path:&str)->Result<Value,String>{
             }
         }
     }
-    let db=Connection::open(DB).map_err(|e|e.to_string())?;
+    let db=Connection::open(crate::storage::paths::data_file(crate::storage::paths::DB_MAIN)).map_err(|e|e.to_string())?;
     let id=repo_id(&root);
     let mut st=db.prepare("SELECT name,kind,line_start,line_end FROM code_symbols WHERE repo_id=?1 AND path=?2 ORDER BY line_start").map_err(|e|e.to_string())?;
     let rows=st.query_map(params![id,rel],|r|Ok(json!({"name":r.get::<_,String>(0)?,"kind":r.get::<_,String>(1)?,"line_start":r.get::<_,i64>(2)?,"line_end":r.get::<_,i64>(3)?}))).map_err(|e|e.to_string())?;
