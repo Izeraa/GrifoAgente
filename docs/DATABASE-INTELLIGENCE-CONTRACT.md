@@ -13,7 +13,7 @@ FONTE DE VERDADE
 4. Os TXT são relatórios derivados. Se houver divergência, não corrigir o banco automaticamente.
 
 TRÊS DOCUMENTOS POR BANCO
-Cada banco reconhecido possui uma pasta própria em Database/specs/:
+Todos os relatórios TXT ficam versionados em docs/verdades/Database/. A estrutura espelha as subpastas de origem do banco, sem criar uma pasta individual para cada arquivo SQLite:
 - <nome>+sql.txt: user_version, integrity_check, foreign_key_check, DDL, colunas, constraints
   expressas no DDL, FKs e índices observados.
 - <nome>+regras.txt: finalidade declarada, propriedade dos dados, reconstruibilidade e políticas
@@ -21,9 +21,9 @@ Cada banco reconhecido possui uma pasta própria em Database/specs/:
 - <nome>+FUNCOES.txt: módulos escritores e leitores declarados pelo catálogo, limites do que foi
   rastreado e indicação de onde confirmar chamadas, transações e endpoints.
 
-A estrutura de documentação espelha o caminho relativo do banco sem sua extensão.
-Exemplo: Database/trees/Projeto.sqlite gera Database/specs/trees/Projeto/Projeto+sql.txt, Projeto+regras.txt e Projeto+FUNCOES.txt.
-Assim, dois arquivos com o mesmo nome em pastas distintas não sobrescrevem a documentação.
+A estrutura de documentação espelha o caminho relativo do banco, mantendo o nome-base nos três arquivos.
+Exemplo: Database/trees/Projeto.sqlite gera docs/verdades/Database/trees/Projeto+sql.txt, Projeto+regras.txt e Projeto+FUNCOES.txt.
+Bancos de workspaces externos ficam em docs/verdades/Database/workspaces/<workspace>/<caminho relativo>/ para evitar colisões.
 
 POLÍTICA DE INSPEÇÃO
 - Somente leitura; nunca abre bancos em modo de escrita.
@@ -64,7 +64,7 @@ em um arquivo novo, com schema versionado, teste de integridade e plano explíci
 Bancos históricos permanecem preservados até decisão explícita do usuário.
 
 ESTADO DE VALIDAÇÃO
-A presença de SQL.txt não significa que o significado funcional esteja totalmente validado.
+A presença de +sql.txt não significa que o significado funcional esteja totalmente validado.
 Registrar separadamente:
 - observado: schema, colunas, DDL, PRAGMAs e integridade;
 - declarado: responsabilidade e módulos indicados pelo catálogo;
