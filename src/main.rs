@@ -96,8 +96,8 @@ async fn main() {
         if let Err(error) = storage::task_repository::initialize() {
             eprintln!("Erro ao inicializar banco de tarefas: {error}");
         }
-        if let Err(error) = storage::catalog::write_registry() {
-            eprintln!("Não foi possível gerar DATABASE-REGISTRY.txt: {error}");
+        if let Err(error) = storage::catalog::write_catalog() {
+            eprintln!("Não foi possível gerar DATABASE-CATALOG.txt: {error}");
         }
         match database_intelligence::initialize() {
             Ok(count) => println!("Database Intelligence: {count} banco(s) documentado(s)."),

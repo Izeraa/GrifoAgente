@@ -185,9 +185,9 @@ pub fn render_registry() -> String {
 }
 
 /// Escreve o registro arquitetural em Database/DATABASE-REGISTRY.txt.
-pub fn write_registry() -> std::io::Result<PathBuf> {
+pub fn write_catalog() -> std::io::Result<PathBuf> {
     prepare_layout()?;
-    let path = database_dir().join("DATABASE-REGISTRY.txt");
+    let path = database_dir().join("DATABASE-CATALOG.txt");
     fs::write(&path, render_registry())?;
     Ok(path)
 }

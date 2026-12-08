@@ -21,7 +21,7 @@ em um único arquivo apenas para reduzir a quantidade de bancos.
 - work_tasks.sqlite3: PLANEJADO. Tarefas do usuário, estados, critérios e handoffs.
 - sentinel.sqlite3: PLANEJADO. Missões observadas, eventos, artefatos, configurações e propostas.
 
-O registry gerado em Database/DATABASE-REGISTRY.txt é a fonte do estado atual de cada domínio.
+O catálogo de responsabilidades é Database/DATABASE-CATALOG.txt. DATABASE-REGISTRY.txt é o inventário físico gerado pela Database Intelligence.
 Não interpretar um banco PLANEJADO como operacional.
 
 3. RESPONSABILIDADE E PROPRIEDADE
