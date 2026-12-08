@@ -217,8 +217,7 @@ const LEGACY_FILES: [&str; 3] = [
     "grifo-secrets.json.tmp",
 ];
 
-/// Migrações da versão antiga que `prepare_in(.., true)` executaria agora. Só lista; não move
-/// nada. Usa exatamente as mesmas condições das migrações: origem existe e destino não existe.
+/// Detecta arquivos legados que continuam no local original. Só lista; não move, copia ou abre nada.
 pub fn pending_migrations(data: &Path, legacy: &Path) -> Vec<String> {
     let mut pending = Vec::new();
     for name in [DB_MAIN, DB_PROJECTS, DB_TASKS] {
@@ -431,12 +430,13 @@ mod tests {
         assert!(pending_migrations(&data, &legacy).is_empty());
     }
 
+
     #[test]
-    fn prepare_in_without_permission_moves_nothing() {
-        let root = TestDataDir::new("prepare-blocked");
+    fn prepare_in_only_creates_new_directory_and_preserves_all_legacy_files() {
+        let root = TestDataDir::new("prepare-preserve-legacy");
         let (data, legacy) = legacy_layout(root.path());
 
-        prepare_in(&data, &legacy, false).unwrap();
+        prepare_in(&data).unwrap();
 
         assert!(data.is_dir());
         assert_eq!(std::fs::read(legacy.join(DB_MAIN)).unwrap(), b"banco-antigo");
@@ -444,57 +444,13 @@ mod tests {
             std::fs::read(legacy.join("grifo-config.json")).unwrap(),
             b"config-antiga"
         );
-        assert!(legacy.join("trees").join("a.sqlite").is_file());
+        assert_eq!(
+            std::fs::read(legacy.join("trees").join("a.sqlite")).unwrap(),
+            b"arvore-antiga"
+        );
         assert!(!data.join(DB_MAIN).exists());
         assert!(!data.join("grifo-config.json").exists());
         assert!(!data.join("trees").exists());
     }
 
-    #[test]
-    fn prepare_in_with_permission_keeps_the_previous_migration_behaviour() {
-        let root = TestDataDir::new("prepare-allowed");
-        let (data, legacy) = legacy_layout(root.path());
-
-        prepare_in(&data, &legacy, true).unwrap();
-
-        assert_eq!(std::fs::read(data.join(DB_MAIN)).unwrap(), b"banco-antigo");
-        assert!(!legacy.join(DB_MAIN).exists());
-        assert_eq!(
-            std::fs::read(data.join("grifo-config.json")).unwrap(),
-            b"config-antiga"
-        );
-        assert_eq!(
-            std::fs::read(data.join("trees").join("a.sqlite")).unwrap(),
-            b"arvore-antiga"
-        );
-    }
-
-    #[test]
-    fn prepare_in_migrates_all_known_sqlite_bundles() {
-        let root = TestDataDir::new("all-db-migration");
-        let data = root.path().join("data");
-        let legacy = root.path().join("legacy");
-        for name in [DB_MAIN, DB_PROJECTS, DB_TASKS] {
-            touch(&legacy.join(name));
-        }
-
-        prepare_in(&data, &legacy, true).unwrap();
-
-        for name in [DB_MAIN, DB_PROJECTS, DB_TASKS] {
-            assert!(data.join(name).is_file(), "{name} deveria ser migrado");
-            assert!(!legacy.join(name).exists(), "{name} antigo deveria ter sido movido");
-        }
-    }
-
-    #[test]
-    fn prepare_in_never_overwrites_an_existing_destination() {
-        let root = TestDataDir::new("prepare-no-overwrite");
-        let (data, legacy) = legacy_layout(root.path());
-        std::fs::write(data.join(DB_MAIN), b"banco-novo").unwrap();
-
-        prepare_in(&data, &legacy, true).unwrap();
-
-        assert_eq!(std::fs::read(data.join(DB_MAIN)).unwrap(), b"banco-novo");
-        assert_eq!(std::fs::read(legacy.join(DB_MAIN)).unwrap(), b"banco-antigo");
-    }
 }
