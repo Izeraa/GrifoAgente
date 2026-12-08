@@ -540,7 +540,7 @@ mod tests {
         assert!(functions.contains("não afirma que cada função interna foi rastreada"));
 
         let workspace_db = Path::new("/tmp/workspace/Database");
-        assert!(semantic_spec(workspace_db, &workspace_db.join("tasks.sqlite3")).is_none());
+        assert!(semantic_spec(workspace_db, &workspace_db.join(crate::storage::paths::DB_TASKS)).is_none());
         assert!(semantic_spec(
             Path::new("/tmp/grifo/Database"),
             &Path::new("/tmp/grifo/Database/trees").join(format!("Projeto.{}", crate::storage::paths::TREE_EXTENSION))
