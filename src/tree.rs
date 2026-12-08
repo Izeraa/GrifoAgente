@@ -132,6 +132,10 @@ fn open(name: &str, create: bool) -> R<Connection> {
             .unwrap_or(false);
         if !has {
             c.execute_batch(&format!("ALTER TABLE {} ADD COLUMN {} {}", table, col, ddl)).map_err(s)?;
+            if table == "tree_arrows" && col == "arrow_style" {
+                c.execute("UPDATE tree_arrows SET arrow_style='bidirectional' WHERE arrow_type='coexists'", [])
+                    .map_err(s)?;
+            }
         }
     }
 
@@ -155,17 +159,16 @@ fn open(name: &str, create: bool) -> R<Connection> {
                 vector_magnitude REAL, vector_direction REAL, vector_sense TEXT,
                 UNIQUE(from_node_id, to_node_id, arrow_type)
             );
-            INSERT INTO tree_arrows_new(id,from_node_id,to_node_id,arrow_type,label)
-                SELECT id,from_node_id,to_node_id,arrow_type,label FROM tree_arrows;
+            INSERT INTO tree_arrows_new(id,from_node_id,to_node_id,arrow_type,label,arrow_style)
+                SELECT id,from_node_id,to_node_id,arrow_type,label,
+                    CASE WHEN arrow_type='coexists' THEN 'bidirectional' ELSE 'directed' END
+                FROM tree_arrows;
             DROP TABLE tree_arrows;
             ALTER TABLE tree_arrows_new RENAME TO tree_arrows;
             COMMIT;
         ").map_err(s)?;
     }
     // Índices separados aceleram a consulta de relações que entram e saem de cada nó.
-    // Preserva a representação histórica de coexistência com pontas nas duas extremidades.
-    c.execute("UPDATE tree_arrows SET arrow_style='bidirectional' WHERE arrow_type='coexists' AND arrow_style='directed'", [])
-        .map_err(s)?;
     c.execute_batch("
         CREATE INDEX IF NOT EXISTS idx_tree_arrows_from ON tree_arrows(from_node_id);
         CREATE INDEX IF NOT EXISTS idx_tree_arrows_to ON tree_arrows(to_node_id);
