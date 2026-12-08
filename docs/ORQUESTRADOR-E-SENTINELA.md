@@ -19,8 +19,8 @@ O Sentinela já possuía backend em Rust e persistência SQLite. Não foi criado
 
 | Rota | Uso |
 |---|---|
-| `GET /api/sentinel/runtime` | Estado do runtime llama.cpp |
-| `POST /api/sentinel/runtime` | Iniciar ou parar llama-server |
+| `GET /api/sentinel/runtime` | Estado do runtime local e modelo detectado |
+| `POST /api/sentinel/runtime` | Iniciar ou parar llamafile ou llama-server |
 | `GET /api/sentinel/settings` | Ler endpoint e modelo |
 | `PUT /api/sentinel/settings` | Salvar endpoint e modelo local |
 | `GET /api/sentinel/missions` | Listar missões |
