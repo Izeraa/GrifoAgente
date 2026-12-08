@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 pub const DATA_DIR_ENV: &str = "GRIFO_DATA_DIR";
 const DEFAULT_DATA_DIR: &str = "GrifoAgente/Database";
 
-/// Banco principal: histórico, índices lógicos, tarefas de trabalho, Sentinela, Git e símbolos.
+/// Banco central legado: ainda contém domínios que serão separados incrementalmente.
 pub const DB_MAIN: &str = "grifo.sqlite3";
 /// Catálogo de projetos do gerenciador de workspace.
 pub const DB_PROJECTS: &str = "projects.sqlite3";

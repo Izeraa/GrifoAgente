@@ -1,6 +1,6 @@
 GRIFO AGENT — CONTRATO DA NOVA ARQUITETURA DE DADOS
-Versão: 1
-Estado: contrato arquitetural inicial; implementação incremental
+Versão: 1.1
+Estado: reconstrução incremental; símbolos já separados
 
 1. PRINCÍPIO CENTRAL
 Cada banco SQLite possui uma responsabilidade de domínio clara, limitada e documentada.
@@ -8,80 +8,65 @@ A quantidade de arquivos .sqlite não é uma restrição. Não concentrar domín
 em um único arquivo apenas para reduzir a quantidade de bancos.
 
 2. SEPARAÇÃO DE RESPONSABILIDADES
-- memory.sqlite3: histórico operacional de conversas e memória relacional.
-- git.sqlite3: repositórios, commits e arquivos alterados.
-- providers.sqlite3: conexões, endpoints, modelos e referências a segredos.
-- logical_indices.sqlite3: catálogo de índices lógicos, vínculos com nós/arquivos e relações.
-- symbols.sqlite3: símbolos e chamadas encontrados no código; índice derivado reconstruível.
-- work_tasks.sqlite3: tarefas solicitadas pelo usuário, estados, critérios e handoffs.
-- sentinel.sqlite3: missões observadas, eventos, artefatos, configurações e propostas.
-- projects.sqlite3: catálogo de workspaces e inventário de arquivos/símbolos.
-- tasks.sqlite3: fila persistente de jobs internos do scheduler.
-- trees/<workspace>.sqlite: um banco por subprojeto/árvore, com nós, funções, metadados e setas.
+- symbols.sqlite3: ATIVO. code_symbols e code_calls, índice lexical derivado e reconstruível.
+- projects.sqlite3: ATIVO. Catálogo de workspaces e inventário de arquivos/símbolos.
+- tasks.sqlite3: ATIVO. Fila persistente de jobs internos do scheduler.
+- trees/<workspace>.sqlite: ATIVO por workspace. Nós, funções manuais/esperadas, metadados e setas.
+- grifo.sqlite3: LEGADO ATIVO TEMPORÁRIO. Ainda concentra histórico operacional, Git, provedores,
+  índices lógicos, tarefas de trabalho e Sentinela; esses domínios serão separados em etapas.
+- memory.sqlite3: PLANEJADO. Histórico operacional de conversas e memória relacional.
+- git.sqlite3: PLANEJADO. Repositórios, commits e arquivos alterados.
+- providers.sqlite3: PLANEJADO. Conexões, endpoints, modelos e referências a segredos.
+- logical_indices.sqlite3: PLANEJADO. Catálogo de índices lógicos, vínculos e relações.
+- work_tasks.sqlite3: PLANEJADO. Tarefas do usuário, estados, critérios e handoffs.
+- sentinel.sqlite3: PLANEJADO. Missões observadas, eventos, artefatos, configurações e propostas.
 
-IMPORTANTE: a lista acima define a separação-alvo. O código atual ainda mantém alguns desses
-domínios dentro de grifo.sqlite3. O registro DATABASE-REGISTRY.txt identifica cada domínio
-como ATIVO ou PLANEJADO; não interpretar o nome futuro como banco já operacional.
+O registry gerado em Database/DATABASE-REGISTRY.txt é a fonte do estado atual de cada domínio.
+Não interpretar um banco PLANEJADO como operacional.
 
 3. RESPONSABILIDADE E PROPRIEDADE
-Cada tabela tem um único banco proprietário. Outros módulos podem consultar os dados por uma
-API Rust do módulo proprietário, ou por uma referência interbanco documentada. Não duplicar
-tabelas só para facilitar consultas. Não criar FKs SQLite entre arquivos distintos como se
-fossem um único banco; validar referências interbanco explicitamente.
+Cada tabela tem um único banco proprietário. O módulo Rust proprietário controla schema e escrita.
+Outros módulos usam APIs do proprietário ou referências interbancos documentadas. Não duplicar
+tabelas para facilitar consultas. Não criar FKs SQLite entre arquivos distintos.
 
 4. CLASSIFICAÇÃO DOS DADOS
-Permanentes/não reconstruíveis:
-- conversas operacionais e decisões confirmadas;
-- configurações e referências a segredos;
-- tarefas do usuário, estados, handoffs;
-- anotações manuais, funções esperadas e relações das árvores;
-- evidências da Sentinela e histórico Git que não possa ser recuperado da origem.
-
-Derivados/reconstruíveis, mediante fonte disponível:
-- símbolos e chamadas detectados no código;
-- inventários de arquivos, hashes e contagens, quando os arquivos originais existem;
-- relatórios de inspeção e documentação física de schema.
-
-A classificação deve ser aplicada por tabela/campo, não presumida para o banco inteiro.
+Permanentes/não reconstruíveis: conversas e decisões confirmadas, configurações e referências a
+segredos, tarefas do usuário, handoffs, anotações manuais, funções esperadas e relações das árvores,
+evidências da Sentinela e histórico Git sem origem recuperável.
+Derivados/reconstruíveis: símbolos e chamadas detectados no código, inventários e hashes quando
+as fontes existem, relatórios de inspeção.
+A classificação vale por tabela/campo, não por banco inteiro.
 
 5. PRESERVAÇÃO E RECONSTRUÇÃO
-- Nunca apagar um banco existente para criar outro.
-- Não executar migração automática de esquemas antigos desconhecidos.
-- Não abrir banco em bkp/ como banco operacional.
-- Não tratar a presença de um arquivo como prova de que ele é válido ou atual.
-- Antes de qualquer cópia/movimentação, obter backup consistente com SQLite Backup API ou
-  procedimento equivalente que respeite transações e WAL.
-- Não apagar -wal ou -shm manualmente.
-- A criação de bancos novos usa schema versionado e documentado.
-- A ativação de um banco novo exige validação de schema, integridade, APIs e testes.
+- Nunca apagar banco existente para criar outro.
+- Não migrar automaticamente schemas antigos desconhecidos.
+- Não abrir Database/bkp como banco operacional.
+- Criar banco novo somente em arquivo ausente ou vazio, com versão explícita.
+- Não corrigir automaticamente bancos com versão ou objetos desconhecidos.
+- Backup deve respeitar transações e WAL; não apagar sidecars manualmente.
+- Índices derivados podem ser reconstruídos a partir da fonte; dados manuais não.
+- Reindexar símbolos nunca apaga tree_functions nem outros dados manuais.
 
 6. RELAÇÕES INTERBANCOS
-Toda referência interbanco deve declarar:
-- banco/tabela/campo de origem;
-- banco/tabela/campo de destino;
-- chave ou regra de correspondência;
-- módulo responsável por validar;
-- comportamento quando a referência não existe;
-- política de exclusão/renomeação.
-IDs e caminhos são referências lógicas, não FKs físicas.
+Toda referência deve declarar origem, destino, chave, módulo validador, comportamento para
+referência ausente e política de exclusão/renomeação. IDs e caminhos são referências lógicas.
 
 7. DOCUMENTAÇÃO OBRIGATÓRIA
-Cada banco terá três documentos TXT:
-<NOME>-SQL.txt: DDL completo e versão do schema.
-<NOME>-REGRAS.txt: finalidade, propriedade, classificação dos dados, integridade e preservação.
-<NOME>-FUNCOES.txt: funções Rust de leitura/escrita, parâmetros, retornos, erros e dependências.
-A documentação deve corresponder ao schema efetivamente criado pelo código. Diferenças são falhas
-de contrato e bloqueiam a declaração de integração concluída.
+Cada banco terá:
+<NOME>-SQL.txt: DDL completo e versão.
+<NOME>-REGRAS.txt: finalidade, propriedade, classificação, integridade e preservação.
+<NOME>-FUNCOES.txt: funções Rust, parâmetros, retornos, erros e dependências.
+Os TXT devem corresponder ao schema criado pelo código. Diferenças bloqueiam a conclusão.
 
-8. ESTADOS DE INTEGRAÇÃO
-PLANEJADO: responsabilidade aprovada, banco ainda não separado/ativado.
+8. ESTADOS
+PLANEJADO: separação aprovada, ainda não implementada.
 IMPLEMENTADO: schema e módulo proprietário existem.
 VALIDADO: testes, integridade e documentação conferidos.
-ATIVO: usado pelo runtime após validação.
-QUARENTENA: preservado, sem uso operacional.
+ATIVO: runtime utiliza o banco.
+QUARENTENA: preservado e fora do runtime.
 
-9. CAMINHO DE ENTREGA
-A reconstrução será incremental por domínio. Em cada etapa: definir schema novo, documentar,
-implementar repositório Rust, criar banco de teste vazio, executar testes, verificar integridade,
-atualizar registry e só então conectar consumidores. Não declarar a reconstrução completa antes
-de todos os domínios críticos estarem VALIDADOS.
+9. ETAPAS
+Símbolos: implementado com schema versionado em symbols.sqlite3; reindexação ainda precisa ser
+validada em execução real e CI.
+Próximos domínios: Git, provedores, índices lógicos, tarefas do usuário, Sentinela e memória.
+Não declarar reconstrução total antes de cada domínio crítico estar VALIDADO/ATIVO.

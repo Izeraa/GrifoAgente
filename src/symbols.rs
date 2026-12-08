@@ -322,4 +322,35 @@ mod tests {
             assert!(symbols.iter().any(|s| s.name == expected), "missing {expected}");
         }
     }
+    
+    #[test]
+    fn creates_versioned_symbols_database_and_passes_integrity_check() {
+        let _dir = crate::storage::paths::TestDataDir::new("symbols-schema");
+        initialize().unwrap();
+        let conn = Connection::open(db_path()).unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+        for table in ["code_symbols", "code_calls"] {
+            let count: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+                [table], |row| row.get(0)
+            ).unwrap();
+            assert_eq!(count, 1, "missing table {table}");
+        }
+    }
+
+    #[test]
+    fn refuses_unknown_nonempty_database_without_modifying_it() {
+        let _dir = crate::storage::paths::TestDataDir::new("symbols-unknown");
+        let conn = Connection::open(db_path()).unwrap();
+        conn.execute_batch("CREATE TABLE preserve_me(value TEXT NOT NULL); INSERT INTO preserve_me VALUES('keep');").unwrap();
+        drop(conn);
+        assert!(initialize().is_err());
+        let conn = Connection::open(db_path()).unwrap();
+        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
+        assert_eq!(value, "keep");
+    }
+
 }

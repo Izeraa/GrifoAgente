@@ -1,28 +1,26 @@
 GRIFO AGENT — PLANO DE RECONSTRUÇÃO DO BACKEND E DOS BANCOS
-Versão: 1
+Versão: 1.1
 Estado: execução incremental
 
-FASE 1 — FUNDAÇÃO
-- Catálogo declarativo dos bancos e suas responsabilidades.
-- Diretórios Database/, trees/, specs/ e bkp/.
-- Registro que diferencia domínios ativos de separações planejadas.
-- Política de quarentena sem leitura operacional.
-- Proibir migração automática de bancos antigos desconhecidos.
+FASE 1 — FUNDAÇÃO (IMPLEMENTADA)
+- Catálogo declarativo e diretórios Database/, trees/, specs/ e bkp/.
+- Registro que distingue domínios ativos e planejados.
+- Database Intelligence exclui bkp/ da inspeção operacional.
+- Política documental de preservação e não migração automática.
 
-FASE 2 — REPOSITÓRIOS E SCHEMAS NOVOS
-Para cada domínio:
-1. Escrever <NOME>-SQL.txt com DDL exato.
-2. Escrever <NOME>-REGRAS.txt.
-3. Escrever <NOME>-FUNCOES.txt.
-4. Criar módulo Rust proprietário e API pública mínima.
-5. Definir PRAGMA user_version e validação estrita.
-6. Criar banco vazio em diretório temporário nos testes.
-7. Testar CRUD, transações, restrições, FKs e integridade.
+FASE 2 — PRIMEIRO DOMÍNIO SEPARADO
+A. symbols.sqlite3
+- Schema versionado user_version=1.
+- code_symbols e code_calls isolados do banco central.
+- Inicialização recusa arquivo não vazio de versão desconhecida.
+- Documentação SQL, REGRAS e FUNCOES.
+- Indexação continua sob demanda; não varre projetos na inicialização.
+- Dados antigos em grifo.sqlite3 não são copiados nem apagados.
+Estado: IMPLEMENTADO; testes automatizados adicionados; execução de cargo test/cargo check
+ainda precisa ser confirmada.
 
-FASE 3 — SEPARAÇÃO DE DOMÍNIOS
-Ordem sugerida:
-A. symbols.sqlite3 (derivado e reconstruível).
-B. git.sqlite3 (histórico de repositório).
+FASE 3 — SEPARAÇÃO DOS PRÓXIMOS DOMÍNIOS
+B. git.sqlite3 (histórico Git).
 C. providers.sqlite3 (configuração sensível; preservar referências a segredos).
 D. logical_indices.sqlite3 (classificação e referências interbancos).
 E. work_tasks.sqlite3 (missões, estados e handoffs).
@@ -31,28 +29,23 @@ G. memory.sqlite3 (histórico operacional).
 H. revisar projects.sqlite3, tasks.sqlite3 e trees/*.sqlite sem apagar dados manuais.
 
 Não copiar ou migrar automaticamente dados de bancos antigos. A ativação inicial usa bancos vazios
-com schemas novos. Se for necessário reaproveitar um dado antigo, isso será uma operação separada,
-explicitamente aprovada e validada por domínio.
+com schemas novos. Reaproveitar dados antigos exige operação separada, explicitamente aprovada.
 
 FASE 4 — INTEGRAÇÃO
-- Atualizar os módulos consumidores para usar APIs proprietárias.
-- Eliminar conexões ad hoc e nomes de arquivos espalhados.
+- Atualizar consumidores para APIs proprietárias.
+- Eliminar SQL ad hoc e caminhos espalhados.
 - Validar referências interbancos.
-- Fazer a Sentinela auditar operações relevantes.
+- Fazer Sentinela auditar operações relevantes.
 - Database Intelligence inspeciona schema e significado funcional.
 
 FASE 5 — VALIDAÇÃO
-- cargo fmt --check
-- cargo check
-- cargo test
-- PRAGMA integrity_check em cada banco de teste
-- PRAGMA foreign_key_check em cada banco de teste
-- comparar sqlite_master com os TXT SQL
-- testar instalação nova e instalação com bancos históricos preservados
-- confirmar que Database/bkp não é inicializado nem indexado como ativo.
+- cargo fmt --check; cargo check; cargo test.
+- PRAGMA integrity_check e foreign_key_check em cada banco de teste.
+- Comparar sqlite_master com TXT SQL.
+- Testar instalação nova e instalação com bancos históricos preservados.
+- Confirmar que Database/bkp não é inicializado nem indexado como ativo.
 
 CRITÉRIO DE CONCLUSÃO
-A reconstrução só estará concluída quando cada domínio crítico tiver schema novo, documentação
-correspondente, repositório Rust proprietário, consumidores conectados, testes passando e status
-VALIDADO/ATIVO no registry. Esta fase documental e de catálogo não equivale à conclusão de todas
-as separações.
+Cada domínio crítico precisa de schema novo, documentação correspondente, módulo Rust proprietário,
+consumidores conectados, testes passando e status VALIDADO/ATIVO. A separação dos símbolos é apenas
+a primeira etapa, não a reconstrução completa.

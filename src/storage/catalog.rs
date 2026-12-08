@@ -31,7 +31,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
         id: "grifo-core",
         file_name: "grifo.sqlite3",
         responsibility: "Memória operacional central legada; será reduzida após a separação dos domínios.",
-        owns: "chat_history, Git, provedores, índices lógicos, símbolos, tarefas de trabalho e Sentinela atualmente compartilhados.",
+        owns: "chat_history, Git, provedores, índices lógicos, tarefas de trabalho e Sentinela atualmente compartilhados; símbolos foram separados em symbols.sqlite3.",
         lifecycle: Lifecycle::Active,
         rebuildable: false,
         writer: "database.rs, indices.rs, symbols.rs, task_intelligence.rs e sentinel.rs (situação atual)",
