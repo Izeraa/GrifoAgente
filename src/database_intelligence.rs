@@ -149,7 +149,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
     collect_sqlite(database_dir, database_dir, &mut files)?;
     files.sort();
     let mut registry = String::from(
-        "GRIFO AGENT — REGISTRO DE BANCOS\\n\\n         Os bancos SQLite são a fonte técnica de verdade. Este registro é gerado automaticamente.\\n         Não confunda histórico arquivado com estado operacional.\\n         Bancos desconhecidos devem começar em somente leitura.\\n\\n",
+        "GRIFO AGENT — REGISTRO DE BANCOS\n\n         Os bancos SQLite são a fonte técnica de verdade. Este registro é gerado automaticamente.\n         Não confunda histórico arquivado com estado operacional.\n         Bancos desconhecidos devem começar em somente leitura.\n\n",
     );
     let mut count = 0usize;
     for path in files {
@@ -157,13 +157,13 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
         let label = relative.to_string_lossy();
         match inspect_database(&path) {
             Ok(report) => {
-                registry.push_str(&format!("- {label} — INSPECIONADO\\n"));
+                registry.push_str(&format!("- {label} — INSPECIONADO\n"));
                 private_write(&database_dir.join(doc_name(&path)), &report)?;
             }
             Err(error) => {
-                registry.push_str(&format!("- {label} — FALHA NA INSPEÇÃO: {error}\\n"));
+                registry.push_str(&format!("- {label} — FALHA NA INSPEÇÃO: {error}\n"));
                 let report = format!(
-                    "DATABASE INTELLIGENCE\\nBanco: {}\\nStatus: inspeção falhou\\nModo tentado: somente leitura\\nErro: {error}\\n\\nNão execute migrações ou alterações até investigar este arquivo.\\n",
+                    "DATABASE INTELLIGENCE\nBanco: {}\nStatus: inspeção falhou\nModo tentado: somente leitura\nErro: {error}\n\nNão execute migrações ou alterações até investigar este arquivo.\n",
                     path.display()
                 );
                 private_write(&database_dir.join(doc_name(&path)), &report)?;
@@ -171,7 +171,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
         }
         count += 1;
     }
-    registry.push_str(&format!("\\nTotal inspecionado: {count}\\n"));
+    registry.push_str(&format!("\nTotal inspecionado: {count}\n"));
     private_write(&database_dir.join(REGISTRY), &registry)?;
     private_write(&database_dir.join(RULES), RULES_TEXT)?;
     Ok(count)
