@@ -11,7 +11,7 @@ use std::time::Duration;
 
 const IGNORE: [&str; 4] = ["target", ".git", "__pycache__", "node_modules"];
 const MAX_NODES: usize = 2000;
-const ARROWS: [&str; 5] = ["contains", "includes", "calls", "depends_on", "coexists"];
+const ARROWS: [&str; 6] = ["contains", "includes", "calls", "depends_on", "coexists", "sibling"];
 
 type R<T> = Result<T, String>;
 fn s<E: ToString>(e: E) -> String {
@@ -33,6 +33,8 @@ pub struct NodeIn {
 #[serde(default)]
 pub struct ArrowIn {
     id: i64, from_node_id: i64, to_node_id: i64, arrow_type: String, label: Option<String>,
+    arrow_style: String, vector_magnitude: Option<f64>, vector_direction: Option<f64>,
+    vector_sense: Option<String>,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -83,6 +85,10 @@ CREATE TABLE IF NOT EXISTS tree_arrows (
     arrow_type TEXT NOT NULL DEFAULT 'depends_on'
         CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists')),
     label TEXT,
+    arrow_style TEXT NOT NULL DEFAULT 'directed' CHECK(arrow_style IN ('directed','bidirectional','sibling')),
+    vector_magnitude REAL,
+    vector_direction REAL,
+    vector_sense TEXT,
     UNIQUE(from_node_id, to_node_id, arrow_type)
 );
 CREATE TABLE IF NOT EXISTS tree_functions (
@@ -115,6 +121,10 @@ fn open(name: &str, create: bool) -> R<Connection> {
         ("tree_nodes", "percent", "INTEGER NOT NULL DEFAULT 0"),
         ("tree_nodes", "note", "TEXT NOT NULL DEFAULT ''"),
         ("tree_functions", "summary", "TEXT"),
+        ("tree_arrows", "arrow_style", "TEXT NOT NULL DEFAULT 'directed'"),
+        ("tree_arrows", "vector_magnitude", "REAL"),
+        ("tree_arrows", "vector_direction", "REAL"),
+        ("tree_arrows", "vector_sense", "TEXT"),
     ] {
         let has = c
             .prepare(&format!("SELECT 1 FROM pragma_table_info('{}') WHERE name='{}'", table, col))
@@ -131,7 +141,7 @@ fn open(name: &str, create: bool) -> R<Connection> {
     let arrow_sql: String = c
         .query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='tree_arrows'", [], |r| r.get(0))
         .map_err(s)?;
-    if !arrow_sql.contains("'coexists'") {
+    if !arrow_sql.contains("'sibling'") {
         c.execute_batch("
             BEGIN IMMEDIATE;
             CREATE TABLE tree_arrows_new (
@@ -139,8 +149,10 @@ fn open(name: &str, create: bool) -> R<Connection> {
                 from_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
                 to_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
                 arrow_type TEXT NOT NULL DEFAULT 'depends_on'
-                    CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists')),
+                    CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists','sibling')),
                 label TEXT,
+                arrow_style TEXT NOT NULL DEFAULT 'directed' CHECK(arrow_style IN ('directed','bidirectional','sibling')),
+                vector_magnitude REAL, vector_direction REAL, vector_sense TEXT,
                 UNIQUE(from_node_id, to_node_id, arrow_type)
             );
             INSERT INTO tree_arrows_new(id,from_node_id,to_node_id,arrow_type,label)
@@ -260,7 +272,7 @@ pub fn load(name: &str) -> R<Value> {
     }
 
     let mut st = c
-        .prepare("SELECT id,from_node_id,to_node_id,arrow_type,label FROM tree_arrows ORDER BY id")
+        .prepare("SELECT id,from_node_id,to_node_id,arrow_type,label,arrow_style,vector_magnitude,vector_direction,vector_sense FROM tree_arrows ORDER BY id")
         .map_err(s)?;
     let arrows = st
         .query_map([], |r| {
@@ -269,7 +281,11 @@ pub fn load(name: &str) -> R<Value> {
                 "from_node_id": r.get::<_, i64>(1)?,
                 "to_node_id": r.get::<_, i64>(2)?,
                 "arrow_type": r.get::<_, String>(3)?,
-                "label": r.get::<_, Option<String>>(4)?
+                "label": r.get::<_, Option<String>>(4)?,
+                "arrow_style": r.get::<_, String>(5)?,
+                "vector_magnitude": r.get::<_, Option<f64>>(6)?,
+                "vector_direction": r.get::<_, Option<f64>>(7)?,
+                "vector_sense": r.get::<_, Option<String>>(8)?
             }))
         })
         .map_err(s)?
@@ -342,6 +358,7 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
             continue;
         }
         let t = if ARROWS.contains(&a.arrow_type.as_str()) { a.arrow_type.as_str() } else { "depends_on" };
+        let style = if ["directed","bidirectional","sibling"].contains(&a.arrow_style.as_str()) { a.arrow_style.as_str() } else { "directed" };
         if a.from_node_id == a.to_node_id { continue; }
         // Coexistência é uma relação simétrica: armazenamos sempre o menor ID
         // como origem para impedir duplicatas A↔B / B↔A.
@@ -352,8 +369,8 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
         };
         total_arrows += tx
             .execute(
-                "INSERT OR IGNORE INTO tree_arrows(id,from_node_id,to_node_id,arrow_type,label) VALUES(?1,?2,?3,?4,?5)",
-                params![a.id, from, to, t, a.label],
+                "INSERT OR IGNORE INTO tree_arrows(id,from_node_id,to_node_id,arrow_type,label,arrow_style,vector_magnitude,vector_direction,vector_sense) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                params![a.id, from, to, t, a.label, style, a.vector_magnitude, a.vector_direction, a.vector_sense],
             )
             .map_err(s)?;
     }
