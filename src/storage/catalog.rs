@@ -34,7 +34,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
         owns: "chat_history, Git, provedores, índices lógicos, tarefas de trabalho e Sentinela atualmente compartilhados; símbolos foram separados em symbols.sqlite3.",
         lifecycle: Lifecycle::Active,
         rebuildable: false,
-        writer: "database.rs, indices.rs, symbols.rs, task_intelligence.rs e sentinel.rs (situação atual)",
+        writer: "database.rs, indices.rs, task_intelligence.rs e sentinel.rs (situação atual)",
         reader: "módulos de memória, Git, contexto, índices, tarefas e Sentinela (situação atual)",
     },
     DatabaseSpec {
@@ -184,7 +184,7 @@ pub fn render_registry() -> String {
     out
 }
 
-/// Escreve o registro arquitetural em Database/DATABASE-REGISTRY.txt.
+/// Escreve o catálogo de responsabilidades em Database/DATABASE-CATALOG.txt.
 pub fn write_catalog() -> std::io::Result<PathBuf> {
     prepare_layout()?;
     let path = database_dir().join("DATABASE-CATALOG.txt");
