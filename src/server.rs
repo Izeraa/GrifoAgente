@@ -230,7 +230,7 @@ fn valid_provider_slug(value: &str) -> bool {
         && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn provider_public(record: &crate::database::ProviderConnectionRecord, api_key_set: bool) -> Value {
+fn provider_public(record: &crate::provider_store::ProviderConnectionRecord, api_key_set: bool) -> Value {
     json!({
         "id": record.id, "name": record.name, "provider": record.provider,
         "kind": record.kind, "base_url": record.base_url, "model": record.model,
@@ -245,7 +245,7 @@ async fn list_providers() -> Response {
         Ok(value) => value,
         Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     };
-    match tokio::task::spawn_blocking(crate::database::list_provider_connections).await {
+    match tokio::task::spawn_blocking(crate::provider_store::list_provider_connections).await {
         Ok(Ok(records)) => {
             let items: Vec<Value> = records.iter().map(|record| {
                 provider_public(record, secrets.contains_key(&record.secret_ref))
@@ -302,7 +302,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
     let key = if supplied_key.trim().is_empty() { existing_secret } else { Some(supplied_key.trim().to_string()) };
 
     let secret_ref_for_db = if input.id.is_some() { secret_ref.clone() } else { String::new() };
-    let saved_id = match tokio::task::spawn_blocking(move || crate::database::save_provider_connection(
+    let saved_id = match tokio::task::spawn_blocking(move || crate::provider_store::save_provider_connection(
         input.id, &input.name, &input.provider, &input.kind, &input.base_url, &input.model,
         &input.access_tier, input.enabled, input.priority, &secret_ref_for_db
     )).await {
@@ -312,7 +312,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
 
     let final_ref = format!("provider:{saved_id}");
     let ref_for_db = final_ref.clone();
-    match tokio::task::spawn_blocking(move || crate::database::set_provider_secret_ref(saved_id, &ref_for_db)).await {
+    match tokio::task::spawn_blocking(move || crate::provider_store::set_provider_secret_ref(saved_id, &ref_for_db)).await {
         Ok(Ok(())) => {}
         _ => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível associar a credencial à conexão.").into_response(),
     }
@@ -322,7 +322,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
         return error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Conexão salva, mas não foi possível proteger a credencial: {error}")).into_response();
     }
 
-    let record = match tokio::task::spawn_blocking(crate::database::list_provider_connections).await {
+    let record = match tokio::task::spawn_blocking(crate::provider_store::list_provider_connections).await {
         Ok(Ok(records)) => records.into_iter().find(|record| record.id == saved_id),
         _ => None,
     };
@@ -334,7 +334,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
 
 async fn delete_provider(Path(id): Path<i64>) -> Response {
     let _guard = PROVIDER_SECRET_LOCK.lock().await;
-    let deleted = match tokio::task::spawn_blocking(move || crate::database::delete_provider_connection(id)).await {
+    let deleted = match tokio::task::spawn_blocking(move || crate::provider_store::delete_provider_connection(id)).await {
         Ok(Ok(value)) => value,
         _ => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível excluir a conexão.").into_response(),
     };
@@ -467,7 +467,7 @@ async fn save_orchestration_selection(Json(input): Json<OrchestrationSelectionIn
     if input.alternative_ids.len() > 32 {
         return error_response(StatusCode::BAD_REQUEST, "O limite é de 32 IAs alternativas.").into_response();
     }
-    let records = match tokio::task::spawn_blocking(crate::database::list_provider_connections).await {
+    let records = match tokio::task::spawn_blocking(crate::provider_store::list_provider_connections).await {
         Ok(Ok(records)) => records,
         _ => return error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível consultar as conexões cadastradas.").into_response(),
     };

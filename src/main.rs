@@ -13,6 +13,7 @@ mod modules;
 mod orchestration;
 mod provider_catalog;
 mod provider_runtime;
+mod provider_store;
 mod providers;
 mod runner;
 mod server;
@@ -78,6 +79,9 @@ async fn main() {
     } else {
         if let Err(error) = database::initialize() {
             eprintln!("Erro ao inicializar banco SQLite: {error}");
+        }
+        if let Err(error) = provider_store::initialize() {
+            eprintln!("Erro ao inicializar conexões de provedores: {error}");
         }
         if let Err(error) = git_history::initialize() {
             eprintln!("Erro ao inicializar histórico Git: {error}");

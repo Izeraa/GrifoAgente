@@ -1,0 +1,29 @@
+GRIFO AGENT — PROVIDERS.SQLITE3 — REGRAS
+Versão: 1
+
+FINALIDADE
+Manter o cadastro de conexões que o runtime usa para selecionar e consultar modelos de IA.
+
+PROPRIETÁRIO
+src/provider_store.rs é o único módulo autorizado a criar o schema e escrever neste banco.
+provider_runtime.rs seleciona e testa conexões; server.rs apresenta e altera configurações
+através das funções proprietárias.
+
+CLASSIFICAÇÃO
+Configurações e referências a segredos são dados permanentes. Não são índice reconstruível.
+secret_ref é uma referência opaca; nunca presumir que contém a chave secreta em texto puro.
+Não enviar segredo ao navegador nem registrar o segredo em logs.
+
+PRESERVAÇÃO E RECONSTRUÇÃO
+providers.sqlite3 começa vazio. Não importar nem migrar registros de grifo.sqlite3.
+As conexões antigas permanecem no banco antigo, sem serem lidas ou alteradas por esta versão.
+Como as conexões não são reconstruíveis a partir do código-fonte, o usuário deverá cadastrar
+novamente as conexões necessárias no novo banco. A referência de segredo só pode ser gravada
+quando o mecanismo de segredos tiver confirmado o armazenamento correspondente.
+
+VALIDAÇÃO
+kind aceita direct, aggregator ou local.
+access_tier aceita free, paid ou unknown.
+enabled aceita 0 ou 1.
+A prioridade define a ordem de seleção; a política de elegibilidade do provider_runtime continua
+sendo aplicada antes de usar uma conexão.

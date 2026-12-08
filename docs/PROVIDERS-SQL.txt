@@ -1,0 +1,32 @@
+GRIFO AGENT — PROVIDERS.SQLITE3 — CONTRATO SQL
+Versão do schema: 1
+PRAGMA user_version: 1
+Arquivo ativo: Database/providers.sqlite3
+Responsabilidade única: conexões, endpoints, modelos e referências a segredos dos provedores.
+
+DDL CANÔNICO
+CREATE TABLE provider_connections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('direct','aggregator','local')),
+    base_url TEXT NOT NULL,
+    model TEXT NOT NULL DEFAULT '',
+    access_tier TEXT NOT NULL CHECK(access_tier IN ('free','paid','unknown')),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+    priority INTEGER NOT NULL DEFAULT 0,
+    secret_ref TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_provider_connections_enabled ON provider_connections(enabled, priority DESC);
+
+DADOS
+secret_ref guarda somente a referência para o segredo. A chave/API key não deve ser gravada
+nesta tabela nem exposta no JSON público. O valor secreto continua sob o mecanismo próprio
+de segredos; este banco guarda o identificador de referência.
+
+VERSÃO E CRIAÇÃO
+Banco novo vazio recebe user_version=1. Banco com versão desconhecida ou objetos sem versão
+reconhecida é recusado sem alteração automática. Não copiar provider_connections do
+grifo.sqlite3 antigo.

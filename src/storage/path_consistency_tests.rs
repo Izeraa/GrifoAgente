@@ -16,7 +16,7 @@
 use crate::database;
 use crate::git_history::{self, GitCommitRecord};
 use crate::storage::paths::{self, TestDataDir};
-use crate::{indices, knowledge, modules, sentinel, symbols, task_intelligence, tree};
+use crate::{indices, knowledge, modules, provider_store, sentinel, symbols, task_intelligence, tree};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -50,6 +50,7 @@ fn legacy_fingerprints() -> Vec<Option<String>> {
         paths::DB_TASKS,
         paths::DB_SYMBOLS,
         paths::DB_GIT,
+        paths::DB_PROVIDERS,
         paths::TREES_SUBDIR,
         old_tree.as_str(),
     ]
@@ -84,6 +85,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
 
     database::initialize().unwrap();
     git_history::initialize().unwrap();
+    provider_store::initialize().unwrap();
     indices::initialize().unwrap();
     task_intelligence::initialize().unwrap();
     sentinel::initialize().unwrap();
@@ -161,7 +163,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
         inventoried, on_disk,
         "há banco SQLite fora do inventário (ou inventário com arquivo inexistente)"
     );
-    for expected in [paths::DB_MAIN, paths::DB_PROJECTS, paths::DB_TASKS, paths::DB_SYMBOLS, paths::DB_GIT] {
+    for expected in [paths::DB_MAIN, paths::DB_PROJECTS, paths::DB_TASKS, paths::DB_SYMBOLS, paths::DB_GIT, paths::DB_PROVIDERS] {
         assert!(
             on_disk.iter().any(|label| label == expected),
             "{expected} deveria existir após a inicialização: {on_disk:?}"

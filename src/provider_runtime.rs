@@ -14,7 +14,7 @@ fn local_http(url: &reqwest::Url) -> bool {
     url.scheme() == "http" && loopback_host(url)
 }
 
-fn eligible(record: &database::ProviderConnectionRecord, explicitly_selected: bool) -> bool {
+fn eligible(record: &crate::provider_store::ProviderConnectionRecord, explicitly_selected: bool) -> bool {
     record.enabled
         && !record.model.trim().is_empty()
         && if record.kind == "local" {
@@ -46,7 +46,7 @@ async fn secrets() -> Result<HashMap<String, String>, String> {
 
 /// Verifica a disponibilidade do endpoint antes de enviar o prompt.
 /// Isso permite usar a próxima alternativa quando a conexão está fora do ar.
-async fn probe(record: &database::ProviderConnectionRecord, config: &AgentConfig) -> Result<(), String> {
+async fn probe(record: &crate::provider_store::ProviderConnectionRecord, config: &AgentConfig) -> Result<(), String> {
     let url = format!("{}/models", config.base_url.trim_end_matches('/'));
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(8))
@@ -77,7 +77,7 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
         .await
         .map_err(|_| "Falha ao consultar a seleção global de IAs.".to_string())?
         .map_err(|_| "Falha ao consultar a seleção global no SQLite.".to_string())?;
-    let records = tokio::task::spawn_blocking(database::list_provider_connections)
+    let records = tokio::task::spawn_blocking(crate::provider_store::list_provider_connections)
         .await
         .map_err(|_| "Falha ao consultar conexões cadastradas.".to_string())?
         .map_err(|_| "Falha ao consultar conexões cadastradas no SQLite.".to_string())?;
@@ -132,7 +132,7 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
 }
 
 fn build_config(
-    record: &database::ProviderConnectionRecord,
+    record: &crate::provider_store::ProviderConnectionRecord,
     secrets: &HashMap<String, String>,
     legacy: &AgentConfig,
 ) -> Result<AgentConfig, String> {
@@ -160,8 +160,8 @@ fn build_config(
 mod tests {
     use super::*;
 
-    fn record(kind: &str, tier: &str, enabled: bool, model: &str, base_url: &str) -> database::ProviderConnectionRecord {
-        database::ProviderConnectionRecord {
+    fn record(kind: &str, tier: &str, enabled: bool, model: &str, base_url: &str) -> crate::provider_store::ProviderConnectionRecord {
+        crate::provider_store::ProviderConnectionRecord {
             id: 1, name: "teste".into(), provider: "ollama".into(), kind: kind.into(),
             base_url: base_url.into(), model: model.into(),
             access_tier: tier.into(), enabled, priority: 0, secret_ref: String::new(),
