@@ -211,7 +211,87 @@ Resultados mínimos:
 
 Uma divergência deve ser relatada com detalhes. O Grifo não deve alterar automaticamente o banco para fazê-lo coincidir com a documentação. Correções exigem migração explícita, backup seguro e autorização adequada.
 
-## 9. Limites de acesso e responsabilidade
+## 9. Índices lógicos §, árvores e subprojetos
+
+A arquitetura dos bancos também deve preservar a distinção entre a organização lógica do conhecimento e a localização física dos arquivos. Esta regra é obrigatória para o catálogo de índices, os bancos das árvores, o Database Intelligence e o Context Builder.
+
+A especificação detalhada do formato § está em [INDICES-ARVORE-E-SUBPROJETOS.md](INDICES-ARVORE-E-SUBPROJETOS.md). Este contrato resume as invariantes que os bancos e seus módulos devem respeitar.
+
+### 9.1. Índice lógico não é caminho físico
+
+Cada elemento pode ter informações independentes:
+
+- **Índice §:** endereço na organização lógica do projeto ou conhecimento.
+- **Path:** localização física real de um arquivo ou diretório, quando existir.
+- **Classificação/tipo:** o que o elemento representa (projeto, conjunto, arquivo, capítulo, assunto etc.).
+- **Relações explícitas:** dependências, chamadas, inclusão, coexistência ou outras relações semânticas.
+- **Mapa/árvore:** representação visual e hierárquica, que pode estar armazenada em banco separado.
+
+É proibido calcular ou reconstruir um `path` a partir do índice §, do nome do elemento ou da posição na árvore. Também é proibido concluir dependência funcional apenas pela proximidade, ordem ou prefixo dos índices.
+
+### 9.2. Significado da numeração e do marcador .0
+
+O índice § organiza divisões lógicas. O sufixo `.0` identifica um conjunto/agrupamento que pode conter subdivisões; não significa obrigatoriamente uma pasta Linux. Um conjunto pode representar pasta, módulo, subprojeto, seção, capítulo ou outra unidade lógica.
+
+O catálogo aceita atualmente de um a cinco componentes numéricos por índice. Esse limite operacional não limita a quantidade de elementos irmãos, a profundidade física dos diretórios nem a quantidade de mapas vinculados. Não preencher níveis artificiais apenas para atingir cinco componentes.
+
+### 9.3. Exemplo de ramos lógicos em locais físicos diferentes
+
+O projeto WolfStorm ilustra a regra:
+
+| Índice lógico | Elemento | Path físico |
+|---|---|---|
+| § 1.1.0 | WolfStorm | `/WolfStorm/` |
+| § 1.2.0 | DogRock — tradução para Vulkan | `/Creator/DogRock/` |
+| § 1.3.0 | BatGalaxy — tradução para backend | `/Creator/BatGalaxy/` |
+
+DogRock e BatGalaxy são ramos irmãos na organização lógica, embora estejam fisicamente fora de `/WolfStorm/`. A árvore lógica não exige que um subprojeto esteja dentro da pasta física do projeto principal. A numeração também não afirma, por si só, que DogRock ou BatGalaxy dependem de WolfStorm; qualquer dependência deve ser registrada como relação explícita.
+
+### 9.4. Responsabilidade dos campos da árvore
+
+Quando o banco de árvore utilizar os campos abaixo, seus significados não podem ser intercambiados:
+
+- `idx`: código(s) § associado(s) ao nó, quando preenchido(s).
+- `path`: caminho físico real registrado para o arquivo ou diretório.
+- `node_type`: classificação física do nó, como arquivo ou diretório.
+- `parent_id`: pai do nó na hierarquia visual/local daquele mapa. Não deve ser tratado automaticamente como caminho físico nem como dependência funcional entre subprojetos.
+- `link`: referência/nome do mapa de outro subprojeto vinculado. Deve ser resolvido como vínculo entre mapas, não como subdiretório do caminho do nó atual.
+
+A estrutura de nós, as setas/relações visuais, o catálogo § e as relações semânticas entre índices são dimensões diferentes. A existência de um nó ou mapa não prova que o índice lógico correspondente exista; a existência de um índice não exige um mapa visual.
+
+### 9.5. Resolução de subprojetos pelo Context Builder
+
+O Context Builder deve resolver o contexto seguindo a organização lógica e os registros de localização, não fazendo buscas presumidas dentro da pasta física do projeto pai.
+
+Fluxo obrigatório:
+
+1. Identificar o workspace/projeto lógico e consultar o catálogo § correspondente.
+2. Localizar o índice ou conjunto relevante para a tarefa.
+3. Recuperar os arquivos e caminhos associados diretamente ao índice, inclusive associações que não dependam de um mapa visual.
+4. Se um nó possuir `link`, resolver o mapa de subprojeto pelo registro de mapas/bancos e abrir esse mapa de forma independente.
+5. Consultar os nós, arquivos e relações explícitas do mapa vinculado.
+6. Resolver cada `path` a partir do caminho físico efetivamente armazenado, validando sua existência e escopo de acesso.
+7. Incluir no contexto as relações relevantes e preservar a origem de cada arquivo/trecho.
+8. Informar quando um índice, mapa, vínculo ou caminho não puder ser resolvido; não inventar caminhos nem declarar o subprojeto ausente apenas porque não está sob o diretório do pai.
+
+É proibido montar o caminho de DogRock como `/WolfStorm/Creator/DogRock/` apenas porque DogRock está logicamente subordinado ao projeto WolfStorm. O caminho deve vir do registro físico correspondente.
+
+### 9.6. Requisitos de persistência e integridade
+
+O contrato do banco que armazena índices/árvores deve documentar:
+- como índices § são identificados e validados;
+- como um índice é associado a arquivos e nós;
+- como são armazenados e resolvidos os caminhos físicos;
+- como mapas e subprojetos são identificados e vinculados;
+- o significado exato de `parent_id` e `link`;
+- quais relações são hierárquicas, visuais ou semânticas;
+- como o Context Builder consulta e resolve essas associações;
+- como referências quebradas, caminhos ausentes e mapas não encontrados são detectados;
+- quais operações Rust oficiais criam, atualizam, consultam e removem cada associação.
+
+A documentação SQL deve refletir as tabelas, chaves e constraints reais. Não adicionar colunas ou relações presumidas apenas porque aparecem conceitualmente neste contrato; primeiro inspecionar o código e o esquema efetivo e então criar migração explícita, se necessária.
+
+## 10. Limites de acesso e responsabilidade
 
 - Cada banco tem um domínio responsável.
 - Módulos de outros domínios solicitam operações pela API oficial, em vez de modificar tabelas diretamente.
