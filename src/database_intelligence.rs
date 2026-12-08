@@ -123,12 +123,17 @@ fn documentation_dir(database_dir: &Path, path: &Path) -> PathBuf {
     output
 }
 
-fn semantic_spec(path: &Path) -> Option<&'static crate::storage::catalog::DatabaseSpec> {
-    let file_name = path.file_name()?.to_str()?;
+fn semantic_spec(
+    database_dir: &Path,
+    path: &Path,
+) -> Option<&'static crate::storage::catalog::DatabaseSpec> {
+    let relative = path.strip_prefix(database_dir).ok()?;
+    let file_name = relative.file_name()?.to_str()?;
+    let parent = relative.parent()?;
     crate::storage::catalog::DATABASES.iter().find(|spec| {
-        spec.file_name == file_name
+        (parent.as_os_str().is_empty() && spec.file_name == file_name)
             || (spec.lifecycle == crate::storage::catalog::Lifecycle::PerWorkspace
-                && path.parent().and_then(Path::file_name).and_then(|value| value.to_str()) == Some("trees")
+                && parent == Path::new("trees")
                 && file_name.ends_with(".sqlite"))
     })
 }
@@ -376,7 +381,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
     for path in files {
         let relative = path.strip_prefix(database_dir).unwrap_or(&path);
         let label = relative.to_string_lossy();
-        let spec = semantic_spec(&path);
+        let spec = semantic_spec(database_dir, &path);
         match user_version(&path) {
             Ok(version) if version == SUPPORTED_SCHEMA_VERSION => {
                 match inspect_database(&path) {
@@ -526,7 +531,7 @@ mod tests {
     #[test]
     fn rules_and_functions_separate_observed_schema_from_semantics() {
         let path = Path::new("Database/work_tasks.sqlite3");
-        let spec = semantic_spec(path);
+        let spec = semantic_spec(Path::new("Database"), path);
         let rules = render_rules(path, spec, Some(1));
         let functions = render_functions(path, spec);
         assert!(rules.contains("ATIVO"));
