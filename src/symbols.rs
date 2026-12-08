@@ -102,13 +102,81 @@ fn collect_rs(root:&Path, dir:&Path, out:&mut Vec<PathBuf>) {
     }
 }
 
-/// Banco principal no diretório de dados (o mesmo de `database`, `indices`, `tasks` e `sentinel`).
-fn db_path()->PathBuf{crate::storage::paths::data_file(crate::storage::paths::DB_MAIN)}
+/// Banco exclusivo do índice técnico de símbolos e chamadas.
+fn db_path()->PathBuf{crate::storage::paths::data_file(crate::storage::paths::DB_SYMBOLS)}
+
+const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_SQL: &str = "
+CREATE TABLE code_symbols(
+    repo_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('function','struct','enum','trait','type','const','static','mod')),
+    line_start INTEGER NOT NULL CHECK(line_start > 0),
+    line_end INTEGER NOT NULL CHECK(line_end >= line_start),
+    PRIMARY KEY(repo_id,path,name,kind)
+);
+CREATE INDEX idx_code_symbols_name ON code_symbols(repo_id,name);
+CREATE INDEX idx_code_symbols_path ON code_symbols(repo_id,path,line_start);
+CREATE TABLE code_calls(
+    repo_id TEXT NOT NULL,
+    caller_path TEXT NOT NULL,
+    caller_name TEXT NOT NULL,
+    target_name TEXT NOT NULL,
+    line INTEGER NOT NULL CHECK(line > 0),
+    PRIMARY KEY(repo_id,caller_path,caller_name,target_name,line)
+);
+CREATE INDEX idx_code_calls_target ON code_calls(repo_id,target_name);
+CREATE INDEX idx_code_calls_caller ON code_calls(repo_id,caller_path,caller_name);
+";
+
+/// Inicializa apenas um arquivo vazio ou um symbols.sqlite3 criado por este contrato.
+/// Bancos com versão desconhecida ou objetos preexistentes não são alterados.
+pub fn initialize() -> Result<(), String> {
+    let path = db_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let conn = Connection::open(&path).map_err(|e| e.to_string())?;
+    conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
+    conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+    if version == SCHEMA_VERSION {
+        return validate_schema(&conn);
+    }
+    if version != 0 {
+        return Err(format!("symbols.sqlite3 possui user_version={version}; esperado {SCHEMA_VERSION}. Nenhuma alteração foi feita."));
+    }
+    let objects: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND name NOT LIKE 'sqlite_%'",
+        [], |row| row.get(0)
+    ).map_err(|e| e.to_string())?;
+    if objects != 0 {
+        return Err("symbols.sqlite3 já contém objetos sem versão reconhecida. O banco foi preservado sem alterações.".into());
+    }
+    conn.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"))
+        .map_err(|e| e.to_string())?;
+    validate_schema(&conn)
+}
+
+fn validate_schema(conn: &Connection) -> Result<(), String> {
+    for table in ["code_symbols", "code_calls"] {
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+            [table], |row| row.get(0)
+        ).map_err(|e| e.to_string())?;
+        if exists != 1 {
+            return Err(format!("Schema symbols.sqlite3 inválido: tabela {table} ausente."));
+        }
+    }
+    Ok(())
+}
 
 fn connect()->Result<Connection,String>{
+    initialize()?;
     let c=Connection::open(db_path()).map_err(|e|e.to_string())?;
     c.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e|e.to_string())?;
-    c.execute_batch("CREATE TABLE IF NOT EXISTS code_symbols(repo_id TEXT NOT NULL,path TEXT NOT NULL,name TEXT NOT NULL,kind TEXT NOT NULL,line_start INTEGER NOT NULL,line_end INTEGER NOT NULL,PRIMARY KEY(repo_id,path,name,kind)); CREATE INDEX IF NOT EXISTS idx_code_symbols_name ON code_symbols(repo_id,name); CREATE TABLE IF NOT EXISTS code_calls(repo_id TEXT NOT NULL,caller_path TEXT NOT NULL,caller_name TEXT NOT NULL,target_name TEXT NOT NULL,line INTEGER NOT NULL,PRIMARY KEY(repo_id,caller_path,caller_name,target_name,line)); CREATE INDEX IF NOT EXISTS idx_code_calls_target ON code_calls(repo_id,target_name);").map_err(|e|e.to_string())?;
+    c.execute_batch("PRAGMA foreign_keys=ON;").map_err(|e|e.to_string())?;
     Ok(c)
 }
 fn repo_id(root:&Path)->String {Sha256::digest(root.to_string_lossy().as_bytes()).iter().map(|b|format!("{b:02x}")).collect()}
@@ -205,7 +273,7 @@ pub fn changed_symbols(workspace:&str,path:&str)->Result<Value,String>{
             }
         }
     }
-    let db=Connection::open(db_path()).map_err(|e|e.to_string())?;
+    let db=connect()?;
     let id=repo_id(&root);
     let mut st=db.prepare("SELECT name,kind,line_start,line_end FROM code_symbols WHERE repo_id=?1 AND path=?2 ORDER BY line_start").map_err(|e|e.to_string())?;
     let rows=st.query_map(params![id,rel],|r|Ok(json!({"name":r.get::<_,String>(0)?,"kind":r.get::<_,String>(1)?,"line_start":r.get::<_,i64>(2)?,"line_end":r.get::<_,i64>(3)?}))).map_err(|e|e.to_string())?;

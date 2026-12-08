@@ -15,6 +15,8 @@ pub const DB_MAIN: &str = "grifo.sqlite3";
 pub const DB_PROJECTS: &str = "projects.sqlite3";
 /// Fila persistente do agendador.
 pub const DB_TASKS: &str = "tasks.sqlite3";
+/// Índice técnico reconstruível de símbolos e chamadas.
+pub const DB_SYMBOLS: &str = "symbols.sqlite3";
 /// Subpasta com um banco `.sqlite` por subprojeto da árvore.
 pub const TREES_SUBDIR: &str = "trees";
 pub const TREE_EXTENSION: &str = "sqlite";
@@ -100,7 +102,7 @@ fn tree_files(dir: &Path) -> Vec<PathBuf> {
 /// omitidas quando apontam para o mesmo arquivo de um banco já listado.
 pub fn inventory_for(data: &Path, legacy: &Path) -> Vec<DatabaseFile> {
     let mut found = Vec::new();
-    for name in [DB_MAIN, DB_PROJECTS, DB_TASKS] {
+    for name in [DB_MAIN, DB_PROJECTS, DB_TASKS, DB_SYMBOLS] {
         let path = data.join(name);
         if path.is_file() {
             found.push(DatabaseFile {

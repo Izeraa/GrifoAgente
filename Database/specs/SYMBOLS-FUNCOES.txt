@@ -1,0 +1,1 @@
+Consulte docs/SYMBOLS-FUNCOES.txt no repositório. Esta cópia é um ponteiro documental; o contrato de funções canônico está versionado em docs/.

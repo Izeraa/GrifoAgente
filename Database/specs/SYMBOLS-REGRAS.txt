@@ -1,0 +1,1 @@
+Consulte docs/SYMBOLS-REGRAS.txt no repositório. Esta cópia é um ponteiro documental; as regras canônicas estão versionadas em docs/.

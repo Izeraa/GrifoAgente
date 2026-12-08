@@ -1,0 +1,1 @@
+Consulte docs/SYMBOLS-SQL.txt no repositório. Esta cópia é um ponteiro documental; o contrato SQL canônico está versionado em docs/.
