@@ -35,7 +35,7 @@ pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, S
     drop(stmt);
 
     let mut trees = Vec::new();
-    let tree_dir = crate::storage::paths::trees_dir().as_path();
+    let tree_dir = crate::storage::paths::trees_dir();
     if let Ok(entries) = std::fs::read_dir(tree_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
