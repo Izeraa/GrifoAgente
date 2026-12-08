@@ -1,0 +1,61 @@
+GRIFO AGENT — TREE
+REGRAS DE ORGANIZAÇÃO E CONEXÕES
+Versão documental: 1.0
+
+1. PÁGINAS E SUBPROJETOS
+As abas do editor representam páginas/subprojetos. Cada página possui um arquivo
+.sqlite próprio. Um nó pode apontar para outro subprojeto por meio de link.
+Uma relação entre nós e a existência de uma página própria são conceitos diferentes.
+
+2. NÓS E ÍNDICES
+Cada elemento SVG representa um nó. Os cinco campos § são índices lógicos manuais.
+O índice 1 é abrangente e cobre o projeto inteiro; os índices 2 a 5 são estruturas
+lógicas. Não inferir hierarquia física ou dependência funcional apenas pelos índices.
+Path físico, posição visual, hierarquia e índice lógico são dimensões separadas.
+
+3. LAYER TEXT
+A layer Text guarda declarações de funções, uma por linha, no formato
+assinatura — resumo. Prefixos ✗, ✘ ou ❌ indicam função planejada/ainda ausente.
+A análise de arquivos com IA é acionada pelo usuário, não automaticamente.
+Alterar arquivo deve permitir marcar análise como desatualizada em evolução futura,
+sem iniciar análise pesada por conta própria.
+
+4. ENTRADAS E SAÍDAS
+Botão Saída: selecionar primeiro a origem e depois o destino.
+Botão Entrada: selecionar primeiro o destino e depois a origem.
+Ambos criam o mesmo registro from_node_id -> to_node_id; a ordem de seleção é
+uma conveniência de interação, não uma inversão semântica.
+O usuário escolhe a relação antes de criar a conexão.
+A interação existente de arrastar a zona SVG de saída permanece disponível.
+
+5. SEMÂNTICA E REPRESENTAÇÃO
+arrow_type responde “que relação é esta?”.
+arrow_style responde “como a ligação termina visualmente?”.
+- directed: seta pontuda na extremidade de destino.
+- bidirectional: pontas nas duas extremidades.
+- sibling: terminações em colchetes ]—[, sem ponta direcional.
+- coexists: relação simétrica já existente; não confundir com sibling.
+Uma ligação sibling não afirma que um nó envia dados ao outro.
+
+6. VETORES — PREPARAÇÃO PARA MÓDULO FUTURO
+A conexão reserva campos independentes para módulo, direção e sentido:
+vector_magnitude, vector_direction e vector_sense.
+Eles são opcionais e não são calculados nem interpretados pela Tree nesta versão.
+Não confundir módulo matemático com espessura/comprimento visual da seta.
+Não confundir direção geométrica com sentido da relação lógica.
+A convenção matemática exata pertence ao padrão vetorial original do usuário e deve
+ser documentada antes de ativar cálculos automáticos.
+
+7. INTEGRIDADE DO GRAFO
+- Uma conexão liga dois nós distintos da mesma página.
+- Nós removidos não podem deixar conexões órfãs.
+- A interface impede duplicatas simples do mesmo tipo e endpoints.
+- Coexistência é simétrica; sibling é preservada com endpoints definidos pelo usuário.
+- Ciclos são permitidos no grafo; análise de ciclos será responsabilidade de módulo futuro.
+- Conexões não substituem contains, includes, calls ou depends_on.
+
+8. PRINCÍPIO DE EVOLUÇÃO
+Tree pode continuar sendo árvore visual e também oferecer visão de grafo.
+O futuro VectorEngine poderá calcular e interpretar propriedades vetoriais sem exigir
+que o editor SVG implemente toda a matemática. A camada atual apenas persiste
+metadados e representa terminações.
