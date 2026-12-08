@@ -546,6 +546,23 @@ mod tests {
     }
 
     #[test]
+    fn prepare_in_migrates_all_known_sqlite_bundles() {
+        let root = TestDataDir::new("all-db-migration");
+        let data = root.path().join("data");
+        let legacy = root.path().join("legacy");
+        for name in [DB_MAIN, DB_PROJECTS, DB_TASKS] {
+            touch(&legacy.join(name));
+        }
+
+        prepare_in(&data, &legacy, true).unwrap();
+
+        for name in [DB_MAIN, DB_PROJECTS, DB_TASKS] {
+            assert!(data.join(name).is_file(), "{name} deveria ser migrado");
+            assert!(!legacy.join(name).exists(), "{name} antigo deveria ter sido movido");
+        }
+    }
+
+    #[test]
     fn prepare_in_never_overwrites_an_existing_destination() {
         let root = TestDataDir::new("prepare-no-overwrite");
         let (data, legacy) = legacy_layout(root.path());
