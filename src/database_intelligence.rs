@@ -149,7 +149,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
     collect_sqlite(database_dir, database_dir, &mut files)?;
     files.sort();
     let mut registry = String::from(
-        "GRIFO AGENT — REGISTRO DE BANCOS\n\n         Os bancos SQLite são a fonte técnica de verdade. Este registro é gerado automaticamente.\n         Não confunda histórico arquivado com estado operacional.\n         Bancos desconhecidos devem começar em somente leitura.\n\n"
+        "GRIFO AGENT — REGISTRO DE BANCOS\\n\\n         Os bancos SQLite são a fonte técnica de verdade. Este registro é gerado automaticamente.\\n         Não confunda histórico arquivado com estado operacional.\\n         Bancos desconhecidos devem começar em somente leitura.\\n\\n",
     );
     let mut count = 0usize;
     for path in files {
@@ -171,12 +171,7 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
         }
         count += 1;
     }
-    registry.push_str(&format!("- {label}\n"));
-        let report = inspect_database(&path)?;
-        private_write(&database_dir.join(doc_name(&path)), &report)?;
-        count += 1;
-    }
-    registry.push_str(&format!("\nTotal inspecionado: {count}\n"));
+    registry.push_str(&format!("\\nTotal inspecionado: {count}\\n"));
     private_write(&database_dir.join(REGISTRY), &registry)?;
     private_write(&database_dir.join(RULES), RULES_TEXT)?;
     Ok(count)
