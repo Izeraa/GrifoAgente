@@ -14,15 +14,15 @@ FONTE DE VERDADE
 
 TRÊS DOCUMENTOS POR BANCO
 Cada banco reconhecido possui uma pasta própria em Database/specs/:
-- SQL.txt: user_version, integrity_check, foreign_key_check, DDL, colunas, constraints
+- <nome>+sql.txt: user_version, integrity_check, foreign_key_check, DDL, colunas, constraints
   expressas no DDL, FKs e índices observados.
-- REGRAS.txt: finalidade declarada, propriedade dos dados, reconstruibilidade e políticas
+- <nome>+regras.txt: finalidade declarada, propriedade dos dados, reconstruibilidade e políticas
   de preservação, escrita e relacionamento.
-- FUNCOES.txt: módulos escritores e leitores declarados pelo catálogo, limites do que foi
+- <nome>+FUNCOES.txt: módulos escritores e leitores declarados pelo catálogo, limites do que foi
   rastreado e indicação de onde confirmar chamadas, transações e endpoints.
 
 A estrutura de documentação espelha o caminho relativo do banco sem sua extensão.
-Exemplo: Database/trees/Projeto.sqlite gera Database/specs/trees/Projeto/{SQL,REGRAS,FUNCOES}.txt.
+Exemplo: Database/trees/Projeto.sqlite gera Database/specs/trees/Projeto/Projeto+sql.txt, Projeto+regras.txt e Projeto+FUNCOES.txt.
 Assim, dois arquivos com o mesmo nome em pastas distintas não sobrescrevem a documentação.
 
 POLÍTICA DE INSPEÇÃO
