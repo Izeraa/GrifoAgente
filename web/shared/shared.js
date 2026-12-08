@@ -663,7 +663,7 @@ function getConfig() {
         base_url: el.llamafileInput.value.trim(),
         api_key: el.apiKeyInput ? el.apiKeyInput.value.trim() : "",
         model: el.modelInput ? el.modelInput.value.trim() : "",
-        agent_folder: el.folderInput.value.trim(),
+        agent_folder: el.folderInput ? el.folderInput.value.trim() : "",
     };
 }
 
@@ -675,7 +675,7 @@ function applyConfig(config) {
     if (el.apiKeyInput) el.apiKeyInput.value = "";
     keyAlreadySaved = !!config.api_key_set;
     syncProvider();
-    el.folderInput.value = config.agent_folder;
+    if (el.folderInput) el.folderInput.value = config.agent_folder || "";
     if (el.folderLabel) el.folderLabel.textContent = `Pasta autorizada: ${config.agent_folder}`;
     configured = true;
 }
@@ -798,6 +798,15 @@ function initShared() {
     // Event listeners de configurações
     if ($("open_settings")) $("open_settings").addEventListener("click", openSettings);
     if ($("open_settings_top")) $("open_settings_top").addEventListener("click", openSettings);
+    if ($("open_single_ai")) $("open_single_ai").addEventListener("click", openSettings);
+    if ($("open_app_settings")) $("open_app_settings").addEventListener("click", () => { const dialog = $("app_settings"); if (dialog && !dialog.open) dialog.showModal(); });
+    if ($("close_app_settings")) $("close_app_settings").addEventListener("click", () => $("app_settings")?.close());
+    if ($("save_app_settings")) $("save_app_settings").addEventListener("click", async () => {
+        const ok = await saveConfig();
+        const target = $("app_settings_status");
+        if (target) { target.textContent = ok ? "Configurações gerais salvas." : "Não foi possível salvar. Confira a mensagem no menu Single I.A.";
+            target.className = "status " + (ok ? "ok" : "bad"); }
+    });
     if ($("close_settings")) $("close_settings").addEventListener("click", () => el.settings.close());
     if (el.saveBtn) el.saveBtn.addEventListener("click", saveConfig);
     if (el.testBtn) el.testBtn.addEventListener("click", () => testConnection());
