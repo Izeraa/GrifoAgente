@@ -1,3 +1,7 @@
+> **ATUALIZAÇÃO ARQUITETURAL — leia primeiro:** este documento registra inspeções e decisões anteriores sobre a persistência. Para a reconstrução atual, prevalece [DATABASE-REBUILD-AND-SQL-CONTRACT.md](DATABASE-REBUILD-AND-SQL-CONTRACT.md). Bancos antigos são legados até serem totalmente compreendidos; não devem ser migrados automaticamente nem usados como modelo aprovado para os bancos novos. Os contratos SQL, REGRAS e FUNCOES definidos no documento normativo são obrigatórios. A descrição abaixo não comprova que os bancos atuais já estejam reconstruídos ou integrados.
+
+---
+
 # Grifo Agent — Arquitetura e documentação técnica dos bancos SQLite
 
 **Documento de referência da camada de persistência**
