@@ -755,7 +755,9 @@ pub async fn chat(
         }
     }
     let mission_goal=last.content.clone();
-    let mission_id=if use_tools && sentinel_enabled{match tokio::task::spawn_blocking(move||crate::sentinel::start_mission(&mission_goal,mission_task_id)).await{Ok(Ok(id))=>Some(id),Ok(Err(e))=>{eprintln!("Sentinela: {}",e);None},Err(e)=>{eprintln!("Sentinela: {}",e);None}}}else{None};
+    let executor_provider=config.provider.clone();
+    let executor_model=config.model_id();
+    let mission_id=if use_tools && sentinel_enabled{match tokio::task::spawn_blocking(move||crate::sentinel::start_mission(&mission_goal,mission_task_id,&executor_provider,&executor_model)).await{Ok(Ok(id))=>Some(id),Ok(Err(e))=>{eprintln!("Sentinela: {}",e);None},Err(e)=>{eprintln!("Sentinela: {}",e);None}}}else{None};
     let (tx, rx) = mpsc::unbounded_channel::<String>();
 
     tokio::spawn(async move {
