@@ -124,7 +124,7 @@ pub(crate) fn run_in(data: &Path, legacy: &Path, now: u64) -> io::Result<Startup
 
 /// Prepara o armazenamento na inicialização do Grifo. Substitui o antigo `paths::prepare()`.
 pub fn run() -> io::Result<StartupReport> {
-    let report = run_in(&paths::data_dir(), Path::new("."), backup::now_secs())?;
+    let report = run_in(&paths::data_dir(), &paths::legacy_data_dir(), backup::now_secs())?;
     DEGRADED.store(report.degraded(), Ordering::Relaxed);
     Ok(report)
 }
