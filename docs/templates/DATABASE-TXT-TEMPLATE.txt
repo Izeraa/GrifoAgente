@@ -1,0 +1,152 @@
+PADRÃO DE DOCUMENTAÇÃO DE BANCO SQLITE — MODELO
+
+Este arquivo é um modelo. Substituir todos os campos entre colchetes.
+Não preencher com suposições. Se uma informação ainda não foi verificada,
+registrar explicitamente: NÃO VERIFICADO.
+
+============================================================
+ARQUIVO 1 — [NOME]-SQL.txt
+============================================================
+
+BANCO: [nome lógico]
+ARQUIVO SQLITE: [caminho]
+FINALIDADE: [finalidade]
+VERSÃO INICIAL DO ESQUEMA: [número]
+SQLITE MÍNIMO: [versão ou não especificado]
+DATA: [data]
+RESPONSÁVEL: [módulo/equipe]
+
+REGRAS DE EXECUÇÃO
+- Este SQL deve ser o SQL real usado na criação.
+- Executar na ordem apresentada.
+- Não omitir constraints, índices, triggers ou views.
+- Não inserir dados reais ou segredos neste documento.
+- Registrar alterações posteriores em migrações versionadas.
+- Informar o checksum do conteúdo aplicado, quando disponível.
+
+SQL DE CRIAÇÃO
+[INSERIR AQUI O SQL COMPLETO E EXECUTÁVEL]
+
+FIM DO SQL DE CRIAÇÃO
+
+HISTÓRICO DE MIGRAÇÕES
+[Versão | Data | Objetivo | Arquivo/SQL | Checksum | Resultado]
+
+============================================================
+ARQUIVO 2 — [NOME]-REGRAS.txt
+============================================================
+
+1. IDENTIFICAÇÃO
+Nome lógico:
+Arquivo:
+Finalidade:
+Domínio responsável:
+O que pertence a este banco:
+O que NÃO pertence a este banco:
+Versão atual do esquema:
+
+2. TABELAS
+Para cada tabela:
+- Nome:
+- Finalidade:
+- Responsável:
+- Dados permanentes ou derivados:
+- Regras de retenção:
+
+3. COLUNAS
+Para cada coluna:
+- Nome:
+- Tipo SQLite:
+- NOT NULL:
+- DEFAULT:
+- PRIMARY KEY:
+- FOREIGN KEY:
+- CHECK/UNIQUE:
+- Significado:
+- Regras de preenchimento:
+
+4. RELACIONAMENTOS
+- Tabela de origem:
+- Coluna de origem:
+- Tabela de destino:
+- Coluna de destino:
+- Cardinalidade:
+- Regra ON DELETE / ON UPDATE:
+- Significado semântico:
+
+5. ÍNDICES, VIEWS E TRIGGERS
+Para cada objeto:
+- Nome:
+- Tipo:
+- SQL:
+- Finalidade:
+- Consultas ou regras atendidas:
+
+6. INVARIANTES E REGRAS DE NEGÓCIO
+[Descrever as regras que sempre devem ser verdadeiras.]
+
+7. PRESERVAÇÃO E SEGURANÇA
+[Dados que não podem ser descartados, política de backup,
+permissões, informações sensíveis e restrições.]
+
+8. EVOLUÇÃO
+[Como o esquema recebe novas versões e como validar migrações.]
+
+============================================================
+ARQUIVO 3 — [NOME]-FUNCOES.txt
+============================================================
+
+BANCO:
+DOMÍNIO:
+MÓDULO RUST RESPONSÁVEL:
+VERSÃO DO CONTRATO:
+
+Para cada função/operação:
+
+NOME:
+FINALIDADE:
+MÓDULO / CAMINHO RUST:
+VISIBILIDADE:
+PARÂMETROS E TIPOS:
+RETORNO:
+TABELAS LIDAS:
+TABELAS ALTERADAS:
+TRANSACIONAL: [sim/não]
+EFEITOS COLATERAIS:
+VALIDAÇÕES:
+PERMISSÕES:
+ERROS POSSÍVEIS:
+COMPORTAMENTO EM FALHA:
+EXEMPLO:
+TESTES:
+
+OPERAÇÕES PROIBIDAS
+[Listar operações que não podem ser executadas diretamente ou sem
+autorização.]
+
+============================================================
+CHECKLIST DE APROVAÇÃO
+============================================================
+
+[ ] Finalidade compreendida
+[ ] SQL completo e executável
+[ ] SQL corresponde ao esquema criado
+[ ] REGRAS explica tabelas, campos e relações
+[ ] FUNCOES lista as APIs Rust reais
+[ ] Permissões e responsabilidades definidas
+[ ] Versão e migrações documentadas
+[ ] Comparação com SQLite real executada
+[ ] PRAGMA integrity_check aprovado
+[ ] PRAGMA foreign_key_check aprovado
+[ ] Testes de leitura aprovados
+[ ] Testes de escrita aprovados
+[ ] Registro central atualizado
+
+ESTADO:
+[ ] RASCUNHO
+[ ] NÃO VERIFICADO
+[ ] DIVERGENTE
+[ ] VALIDADO
+[ ] INTEGRADO E COMPREENDIDO
+
+Não marcar VALIDADO ou INTEGRADO sem evidência de execução dos testes.
