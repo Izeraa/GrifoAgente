@@ -1,0 +1,56 @@
+GRIFO AGENT — TREE
+FUNÇÕES, INTERAÇÃO E API
+Versão documental: 1.0
+
+1. OPERAÇÕES DO EDITOR
+- Abrir e salvar página/subprojeto.
+- Criar, editar, mover, redimensionar e remover nós.
+- Criar e remover relações.
+- Alternar visualização árvore/grafo.
+- Destacar relações de entrada e saída.
+- Registrar índices §.
+- Abrir subprojetos.
+- Importar/exportar JSON e estrutura textual.
+- Acionar análise de funções por IA manualmente.
+
+2. CRIAÇÃO DE CONEXÕES
+Botão Saída:
+1) ativar modo Saída;
+2) selecionar nó de origem;
+3) selecionar nó de destino;
+4) gravar a relação.
+Botão Entrada:
+1) ativar modo Entrada;
+2) selecionar nó de destino;
+3) selecionar nó de origem;
+4) gravar a relação.
+Selecionar o mesmo nó duas vezes não cria conexão. Selecionar novamente o mesmo
+modo cancela a operação. O estilo de terminação pode ser directed, bidirectional
+ou sibling. O tipo semântico é escolhido no seletor Relação.
+
+3. PERSISTÊNCIA
+O frontend envia cada relação com:
+id, from_node_id, to_node_id, arrow_type, label, arrow_style,
+vector_magnitude, vector_direction e vector_sense.
+O backend Rust valida tipo e estilo, grava em tree_arrows e devolve esses campos
+na leitura. Metadados vetoriais ausentes permanecem NULL.
+
+4. ROTAS
+A página usa /api/trees/{name} para ler e salvar o grafo.
+O PUT substitui o conjunto de nós e setas da página em transação.
+As rotas de criação/listagem/renomeação/exclusão de páginas e as rotas de manifesto,
+análise, varredura e prompt permanecem existentes; esta evolução não cria endpoints
+adicionais para conexões.
+
+5. ANÁLISE E REGRAS FUTURAS
+Esta versão não calcula vetores, não detecta automaticamente ciclos, nem valida
+módulo/direção/sentido. O banco apenas reserva os campos e preserva os valores.
+O VectorEngine futuro deverá definir unidades, sistema de coordenadas, normalização
+angular, interpretação de sentido, validação e algoritmos.
+O sistema de entrada/saída também poderá futuramente analisar portas sem origem,
+saídas sem destino, caminhos e dependências.
+
+6. LIMITAÇÕES DE VALIDAÇÃO DESTA ENTREGA
+A alteração foi preparada no branch feature/tree-vector-connections.
+A compilação Rust, testes de migração SQLite e testes de interface no navegador ainda
+precisam ser executados no ambiente do projeto antes do merge para main.
