@@ -78,7 +78,7 @@ function mark(){
   $('#sub').disabled=!(n&&n.t!='Archives');$('#up').disabled=!page.parent;fillInfo();
   if(n){$('#shp').value=n.t;$('#col').value=n.color||'#f2a718'}
   const ed=sel&&sel.k=='e'?page.edges.find(x=>x.id==sel.id):null;
-  $('#aty').disabled=$('#alb').disabled=!ed;if(ed){$('#aty').value=ed.type||'depends_on';$('#alb').value=ed.label||'';$('#arrowStyle').value=ed.arrow_style||(ed.type==='coexists'?'bidirectional':'directed')}
+  $('#aty').disabled=false;$('#alb').disabled=!ed;if(ed){$('#aty').value=ed.type||'depends_on';$('#alb').value=ed.label||'';$('#arrowStyle').value=ed.arrow_style||(ed.type==='coexists'?'bidirectional':'directed')}
   document.querySelectorAll('.ed.e').forEach(p=>p.classList.toggle('sel',!!sel&&sel.k=='e'&&sel.id==p.dataset.id));
 }
 const port=(n,k)=>{const z=SHAPES[n.t].z[k];return{x:n.x+(z[0]+z[2]/2)*n.w,y:n.y+(z[1]+z[3])*n.h}};
@@ -88,7 +88,7 @@ function rnd(P,r){
     d+=`L${b[0]+(a[0]-b[0])*k/l1},${b[1]+(a[1]-b[1])*k/l1}Q${b} ${b[0]+(c[0]-b[0])*k/l2},${b[1]+(c[1]-b[1])*k/l2}`}
   return d+`L${P[P.length-1]}`;
 }
-const TC={contains:'#8aa2c4',includes:'#38c8ff',calls:'#3fd68f',depends_on:'#f2a33a',coexists:'#c084fc'};
+const TC={contains:'#8aa2c4',includes:'#38c8ff',calls:'#3fd68f',depends_on:'#f2a33a',coexists:'#c084fc',sibling:'#d6a6ff'};
 function route(e){
   const a=node(e.from),b=node(e.to);if(!a||!b)return null;
   const p=port(a,'out'),q=port(b,'in');p.y-=2;q.y+=1;
@@ -241,7 +241,7 @@ $('#scan').onclick=async()=>{
     page=null;await openTree(nm);status(r.nodes+' itens importados');
   }catch(err){status(err.message)}
 };
-$('#aty').onchange=e=>{const x=page.edges.find(x=>x.id==sel.id);x.type=newType=e.target.value;edges();sv()};
+$('#aty').onchange=e=>{newType=e.target.value;const x=sel&&sel.k==='e'?page.edges.find(x=>x.id==sel.id):null;if(x){x.type=newType;edges();sv()}};
 $('#arrowStyle').onchange=e=>{arrowStyle=e.target.value;const x=sel&&sel.k==='e'?page.edges.find(x=>x.id==sel.id):null;if(x){x.arrow_style=arrowStyle;edges();sv()}};
 function armConnection(which){
   connectionMode=connectionMode===which?null:which;connectionStart=null;
