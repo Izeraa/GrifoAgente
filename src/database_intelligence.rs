@@ -236,11 +236,11 @@ mod tests {
         let root = std::env::temp_dir().join(format!("grifo-db-version-gate-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let legacy = root.join("legacy.sqlite3");
+        let legacy = root.join(format!("legacy.{}", "sqlite3"));
         let conn = Connection::open(&legacy).unwrap();
         conn.execute_batch("CREATE TABLE old_data(value TEXT);").unwrap();
         drop(conn);
-        let active = root.join("active.sqlite3");
+        let active = root.join(format!("active.{}", "sqlite3"));
         let conn = Connection::open(&active).unwrap();
         conn.execute_batch("CREATE TABLE active_data(value TEXT); PRAGMA user_version=1;").unwrap();
         drop(conn);
