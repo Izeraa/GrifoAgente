@@ -83,7 +83,7 @@ pub async fn status() -> serde_json::Value {
             Err(_) => false,
         }
     } else { false };
-    let (host, port) = configured_endpoint();
+    let (_, host, port) = configured_endpoint();
     serde_json::json!({
         "success": true,
         "enabled": crate::sentinel::load_settings().map(|s| s.enabled).unwrap_or(false),
@@ -140,7 +140,7 @@ pub async fn start() -> Result<serde_json::Value, String> {
         RuntimeKind::LlamaServer => {
             let mut cmd = Command::new("llama-server");
             cmd.arg("-m").arg(&candidate.path)
-                .arg("--host").arg("127.0.0.1")
+                .arg("--host").arg(&host)
                 .arg("--port").arg(port.to_string())
                 .arg("--ctx-size").arg("2048")
                 .arg("--alias").arg(&model_name);
