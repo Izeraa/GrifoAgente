@@ -1,6 +1,7 @@
 mod config;
 mod core;
 mod database;
+mod database_intelligence;
 mod git;
 mod history_memory;
 mod indices;
@@ -87,6 +88,10 @@ async fn main() {
         }
         if let Err(error) = storage::task_repository::initialize() {
             eprintln!("Erro ao inicializar banco de tarefas: {error}");
+        }
+        match database_intelligence::initialize() {
+            Ok(count) => println!("Database Intelligence: {count} banco(s) documentado(s)."),
+            Err(error) => eprintln!("Database Intelligence não conseguiu atualizar os TXT: {error}"),
         }
     }
 
