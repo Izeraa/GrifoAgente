@@ -1,7 +1,7 @@
-//! Database Intelligence: inventário e documentação verificável dos bancos SQLite.
+//! Database Intelligence: documentação física e funcional verificável dos bancos SQLite.
 //!
-//! Os bancos são a fonte técnica de verdade. Os arquivos TXT são relatórios derivados,
-//! regeneráveis e nunca substituem os dados nem autorizam migrações.
+//! O SQLite é a fonte de verdade do schema. A documentação é derivada, privada e regenerável.
+//! A inspeção é somente leitura; bancos sem versão reconhecida nunca são promovidos a ativos.
 
 use rusqlite::{Connection, OpenFlags};
 use std::fs;
@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 const REGISTRY: &str = "DATABASE-REGISTRY.txt";
 const RULES: &str = "DATABASE-RULES.txt";
+const SUPPORTED_SCHEMA_VERSION: i64 = 1;
 
 fn private_dir(path: &Path) -> Result<(), String> {
     fs::create_dir_all(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -35,7 +36,7 @@ fn private_write(path: &Path, content: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn collect_sqlite(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+fn collect_sqlite(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -46,84 +47,187 @@ fn collect_sqlite(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) -> Result<(),
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         if path.is_dir() {
-            if name == "backups" || name == "bkp" || name == ".git" {
+            if matches!(name.as_str(), "backups" | "bkp" | ".git" | "specs") {
                 continue;
             }
-            collect_sqlite(&path, root, out)?;
-        } else if path.file_name().and_then(|v| v.to_str()) == Some(crate::storage::paths::DB_MAIN) {
-            // grifo.sqlite3 é legado desativado: nunca abrir nem inspecionar.
+            collect_sqlite(&path, out)?;
+        } else if path.file_name().and_then(|v| v.to_str())
+            == Some(crate::storage::paths::DB_MAIN)
+        {
+            // Banco monolítico legado: nunca abrir nem inspecionar.
             continue;
-        } else if matches!(path.extension().and_then(|v| v.to_str()), Some("sqlite") | Some("sqlite3") | Some("db")) {
-            if path.starts_with(root) {
-                // Apenas bancos com contrato versionado entram na inspeção completa.
-                // Para os demais, lemos somente user_version; não enumeramos tabelas nem dados.
-                let conn = Connection::open_with_flags(
-                    &path,
-                    OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-                ).map_err(|e| format!("{}: {e}", path.display()))?;
-                let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))
-                    .map_err(|e| format!("{}: {e}", path.display()))?;
-                drop(conn);
-                if version == 1 {
-                    out.push(path);
-                }
-            }
+        } else if matches!(
+            path.extension().and_then(|v| v.to_str()),
+            Some("sqlite") | Some("sqlite3") | Some("db")
+        ) {
+            out.push(path);
         }
     }
     Ok(())
 }
 
-fn quote_identifier(value: &str) -> String {
-    format!("\"{}\"", value.replace('\"', "\"\""))
+fn open_read_only(path: &Path) -> Result<Connection, String> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|e| format!("{}: {e}", path.display()))?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    Ok(conn)
 }
 
-/// Inspeciona um banco em modo somente leitura. Não cria tabelas, não executa migrações
-/// e não modifica o arquivo analisado.
+fn user_version(path: &Path) -> Result<i64, String> {
+    let conn = open_read_only(path)?;
+    conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| format!("user_version: {e}"))
+}
+
+fn quote_identifier(value: &str) -> String {
+    format!("""{}""", value.replace('"', "\"\""))
+}
+
+fn now_utc() -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_secs())
+        .unwrap_or(0);
+    format!("unix:{seconds}")
+}
+
+fn safe_component(value: &str) -> String {
+    value
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_') {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+/// Caminho exclusivo por banco: Database/specs/<subpastas>/<nome>/SQL.txt.
+/// Preserva a distinção entre árvores de subprojetos com nomes de arquivo iguais.
+fn documentation_dir(database_dir: &Path, path: &Path) -> PathBuf {
+    let relative = path.strip_prefix(database_dir).unwrap_or(path);
+    let mut output = database_dir.join("specs");
+    if let Some(parent) = relative.parent() {
+        for component in parent.components() {
+            output.push(safe_component(&component.as_os_str().to_string_lossy()));
+        }
+    }
+    let stem = relative.file_stem().and_then(|value| value.to_str()).unwrap_or("database");
+    output.push(safe_component(stem));
+    output
+}
+
+fn semantic_spec(path: &Path) -> Option<&'static crate::storage::catalog::DatabaseSpec> {
+    let file_name = path.file_name()?.to_str()?;
+    crate::storage::catalog::DATABASES.iter().find(|spec| {
+        spec.file_name == file_name
+            || (spec.lifecycle == crate::storage::catalog::Lifecycle::PerWorkspace
+                && file_name.ends_with(".sqlite"))
+    })
+}
+
+fn lifecycle_text(spec: &crate::storage::catalog::DatabaseSpec) -> &'static str {
+    match spec.lifecycle {
+        crate::storage::catalog::Lifecycle::Active => "ATIVO",
+        crate::storage::catalog::Lifecycle::Planned => "PLANEJADO",
+        crate::storage::catalog::Lifecycle::PerWorkspace => "POR WORKSPACE",
+        crate::storage::catalog::Lifecycle::Quarantine => "QUARENTENA",
+    }
+}
+
+/// Relatório físico exato extraído do sqlite_master e dos PRAGMAs, sem ler registros de domínio.
 pub fn inspect_database(path: &Path) -> Result<String, String> {
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(|e| format!("Não foi possível abrir {} em somente leitura: {e}", path.display()))?;
-    conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
-    let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0))
+    let conn = open_read_only(path)?;
+    let integrity: String = conn
+        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
         .map_err(|e| format!("integrity_check: {e}"))?;
-    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(|e| format!("user_version: {e}"))?;
+    if version != SUPPORTED_SCHEMA_VERSION {
+        return Err(format!(
+            "Schema version {version} não reconhecida; versão documentável: {SUPPORTED_SCHEMA_VERSION}. Nenhuma alteração foi feita."
+        ));
+    }
+
+    let fk_violations: Vec<String> = {
+        let mut statement = conn.prepare("PRAGMA foreign_key_check").map_err(|e| e.to_string())?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(format!(
+                    "tabela={} rowid={:?} parent={} fk_id={}",
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<i64>>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+    };
+
     let mut output = format!(
-        "DATABASE INTELLIGENCE\nBanco: {}\nGerado: {}\nModo de inspeção: SOMENTE LEITURA\nuser_version: {}\nintegrity_check: {}\n\n",
+        "GRIFO AGENT — CONTRATO FÍSICO SQLITE\nBanco: {}\nGerado: {}\nInspeção: SOMENTE LEITURA\nuser_version: {}\nintegrity_check: {}\nforeign_key_check: {}\n\n",
         path.display(),
         now_utc(),
         version,
-        integrity
+        integrity,
+        if fk_violations.is_empty() { "sem violações" } else { "VIOLAÇÕES ENCONTRADAS" }
     );
-    let mut statement = conn.prepare(
-        "SELECT type, name, tbl_name, COALESCE(sql, '') FROM sqlite_master
-         WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
-    ).map_err(|e| e.to_string())?;
-    let objects = statement.query_map([], |row| Ok((
-        row.get::<_, String>(0)?,
-        row.get::<_, String>(1)?,
-        row.get::<_, String>(2)?,
-        row.get::<_, String>(3)?,
-    ))).map_err(|e| e.to_string())?;
+    for violation in fk_violations {
+        output.push_str(&format!("FK VIOLATION: {violation}\n"));
+    }
+
+    let mut statement = conn
+        .prepare(
+            "SELECT type, name, tbl_name, COALESCE(sql, '')
+             FROM sqlite_master
+             WHERE name NOT LIKE 'sqlite_%'
+             ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, name",
+        )
+        .map_err(|e| e.to_string())?;
+    let objects = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+
     for object in objects {
         let (kind, name, table, sql) = object.map_err(|e| e.to_string())?;
-        output.push_str(&format!("## {kind}: {name}\nTabela associada: {table}\n"));
+        output.push_str(&format!("\n## {kind}: {name}\nObjeto associado: {table}\n"));
         if !sql.trim().is_empty() {
-            output.push_str(&format!("SQL:\n{sql}\n"));
+            output.push_str(&format!("DDL:\n{sql}\n"));
         }
         if kind == "table" {
             let pragma = format!("PRAGMA table_info({})", quote_identifier(&name));
             let mut columns = conn.prepare(&pragma).map_err(|e| e.to_string())?;
-            let rows = columns.query_map([], |row| Ok((
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, Option<String>>(4)?,
-                row.get::<_, i64>(5)?,
-            ))).map_err(|e| e.to_string())?;
+            let rows = columns
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, i64>(3)?,
+                        row.get::<_, Option<String>>(4)?,
+                        row.get::<_, i64>(5)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
             output.push_str("Colunas (nome | tipo | NOT NULL | padrão | PK):\n");
             for row in rows {
-                let (column, ty, not_null, default, primary) = row.map_err(|e| e.to_string())?;
-                output.push_str(&format!("- {column} | {ty} | {} | {} | {}\n",
+                let (column, kind, not_null, default, primary) = row.map_err(|e| e.to_string())?;
+                output.push_str(&format!(
+                    "- {column} | {kind} | {} | {} | {}\n",
                     if not_null != 0 { "sim" } else { "não" },
                     default.unwrap_or_else(|| "nenhum".into()),
                     if primary != 0 { "sim" } else { "não" }
@@ -131,77 +235,227 @@ pub fn inspect_database(path: &Path) -> Result<String, String> {
             }
             let foreign = format!("PRAGMA foreign_key_list({})", quote_identifier(&name));
             let mut fk = conn.prepare(&foreign).map_err(|e| e.to_string())?;
-            let rows = fk.query_map([], |row| Ok((
-                row.get::<_, String>(2)?, row.get::<_, String>(3)?,
-                row.get::<_, String>(4)?, row.get::<_, String>(5)?
-            ))).map_err(|e| e.to_string())?;
+            let rows = fk
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(5)?,
+                        row.get::<_, String>(6)?,
+                        row.get::<_, String>(7)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
             for row in rows {
-                let (target, from, to, on_update) = row.map_err(|e| e.to_string())?;
-                output.push_str(&format!("FK: {from} -> {target}.{to} (ON UPDATE {on_update})\n"));
+                let (target, from, to, on_update, on_delete, match_type) =
+                    row.map_err(|e| e.to_string())?;
+                output.push_str(&format!(
+                    "FK: {from} -> {target}.{to} | ON UPDATE {on_update} | ON DELETE {on_delete} | MATCH {match_type}\n"
+                ));
+            }
+            let indexes = format!("PRAGMA index_list({})", quote_identifier(&name));
+            let mut index_statement = conn.prepare(&indexes).map_err(|e| e.to_string())?;
+            let index_rows = index_statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, String>(3)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            for index in index_rows {
+                let (index_name, unique, origin) = index.map_err(|e| e.to_string())?;
+                output.push_str(&format!(
+                    "ÍNDICE: {index_name} | unique={} | origem={origin}\n",
+                    unique != 0
+                ));
             }
         }
-        output.push('\n');
     }
     Ok(output)
 }
 
-fn now_utc() -> String {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH).map(|v| v.as_secs()).unwrap_or(0);
-    format!("unix:{seconds}")
+fn render_rules(path: &Path, spec: Option<&crate::storage::catalog::DatabaseSpec>, version: Option<i64>) -> String {
+    let mut out = format!(
+        "GRIFO AGENT — REGRAS DO BANCO\nArquivo: {}\nGerado: {}\n",
+        path.display(),
+        now_utc()
+    );
+    if let Some(spec) = spec {
+        out.push_str(&format!(
+            "ID: {}\nEstado no catálogo: {}\nResponsabilidade declarada: {}\nDados proprietários declarados: {}\nReconstruível: {}\n",
+            spec.id,
+            lifecycle_text(spec),
+            spec.responsibility,
+            spec.owns,
+            if spec.rebuildable { "SIM, dados derivados" } else { "NÃO, preservar" }
+        ));
+    } else {
+        out.push_str("Estado: BANCO NÃO MAPEADO NO CATÁLOGO. Não presumir finalidade ou permissão de escrita.\n");
+    }
+    out.push_str(&format!("user_version observada: {}\n\n", version.map_or_else(|| "indisponível".into(), |v| v.to_string())));
+    out.push_str(
+        "REGRAS OPERACIONAIS\n\
+         1. O banco é proprietário apenas dos dados explicitamente listados em seu contrato.\n\
+         2. Usar o módulo Rust proprietário; não escrever diretamente em tabelas por conveniência.\n\
+         3. Não inferir relações entre bancos como FKs físicas quando o SQLite não as declara.\n\
+         4. Não migrar, apagar, renomear ou recriar banco existente sem backup consistente e plano aprovado.\n\
+         5. Bancos desconhecidos, com versão não reconhecida ou inspeção incompleta permanecem bloqueados para escrita.\n\
+         6. Bancos em Database/bkp e Database/backups não são bancos operacionais.\n\
+         7. SQLite administra seus arquivos WAL/SHM; não removê-los manualmente.\n\
+         8. TXT é documentação derivada; em divergência, registrar a diferença e validar o código antes de agir.\n\
+         9. Distinguir dados permanentes de índices reconstruíveis; reconstruibilidade não autoriza apagamento automático.\n\
+         10. Registrar separadamente fatos observados, inferências e decisões confirmadas.\n"
+    );
+    out
 }
 
-fn doc_name(path: &Path) -> String {
-    let stem = path.file_stem().and_then(|v| v.to_str()).unwrap_or("database");
-    let safe: String = stem.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
-    format!("DATABASE-{safe}.txt")
+fn render_functions(path: &Path, spec: Option<&crate::storage::catalog::DatabaseSpec>) -> String {
+    let mut out = format!(
+        "GRIFO AGENT — FUNÇÕES E FLUXOS DO BANCO\nArquivo: {}\nGerado: {}\n\n",
+        path.display(),
+        now_utc()
+    );
+    if let Some(spec) = spec {
+        out.push_str(&format!(
+            "Módulo escritor declarado: {}\nMódulos leitores declarados: {}\n",
+            spec.writer, spec.reader
+        ));
+        out.push_str(&format!(
+            "Responsabilidade: {}\nTabelas proprietárias: {}\n\n",
+            spec.responsibility, spec.owns
+        ));
+        out.push_str(
+            "LIMITE DESTA DOCUMENTAÇÃO\n\
+             Os módulos acima vêm do catálogo arquitetural. Esta lista não afirma que cada função interna foi rastreada individualmente.\n\
+             Antes de uma alteração, conferir as funções públicas e privadas do módulo, seus chamadores, transações, endpoints e tratamento de erros no código Rust.\n\
+             Relações por ID, caminho ou chave textual entre bancos devem ser descritas como referências lógicas, nunca como FK física sem confirmação no PRAGMA.\n"
+        );
+    } else {
+        out.push_str(
+            "Módulo responsável: NÃO IDENTIFICADO.\n\
+             Não há mapeamento funcional confirmado para este banco. Identificar escritor, leitores e fluxos no código antes de utilizá-lo.\n"
+        );
+    }
+    out
+}
+
+fn write_triplet(
+    database_dir: &Path,
+    path: &Path,
+    sql: &str,
+    spec: Option<&crate::storage::catalog::DatabaseSpec>,
+    version: Option<i64>,
+) -> Result<PathBuf, String> {
+    let directory = documentation_dir(database_dir, path);
+    private_dir(&directory)?;
+    private_write(&directory.join("SQL.txt"), sql)?;
+    private_write(&directory.join("REGRAS.txt"), &render_rules(path, spec, version))?;
+    private_write(&directory.join("FUNCOES.txt"), &render_functions(path, spec))?;
+    Ok(directory)
 }
 
 fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
     private_dir(database_dir)?;
     let mut files = Vec::new();
-    collect_sqlite(database_dir, database_dir, &mut files)?;
+    collect_sqlite(database_dir, &mut files)?;
     files.sort();
+
     let mut registry = String::from(
-        "GRIFO AGENT — REGISTRO DE BANCOS\n\n         Os bancos SQLite são a fonte técnica de verdade. Este registro é gerado automaticamente.\n         Não confunda histórico arquivado com estado operacional.\n         Bancos desconhecidos devem começar em somente leitura.\n\n",
+        "GRIFO AGENT — DATABASE REGISTRY\n\n\
+         Os bancos SQLite são a fonte técnica de verdade. A documentação é derivada.\n\
+         Apenas user_version=1 é inspecionado como schema conhecido nesta versão.\n\
+         Bancos em bkp/, backups/ e grifo.sqlite3 legado são excluídos.\n\
+         Cada banco possui uma pasta de documentação própria para evitar colisões de nomes.\n\n"
     );
-    let mut count = 0usize;
+    let mut inspected = 0usize;
     for path in files {
         let relative = path.strip_prefix(database_dir).unwrap_or(&path);
         let label = relative.to_string_lossy();
-        match inspect_database(&path) {
-            Ok(report) => {
-                registry.push_str(&format!("- {label} — INSPECIONADO\n"));
-                private_write(&database_dir.join(doc_name(&path)), &report)?;
+        let spec = semantic_spec(&path);
+        match user_version(&path) {
+            Ok(version) if version == SUPPORTED_SCHEMA_VERSION => {
+                match inspect_database(&path) {
+                    Ok(sql) => {
+                        let docs = write_triplet(database_dir, &path, &sql, spec, Some(version))?;
+                        registry.push_str(&format!(
+                            "- {label}\n  estado: INSPECIONADO\n  user_version: {version}\n  finalidade: {}\n  documentação: {}\n",
+                            spec.map_or("não mapeada", |value| value.responsibility),
+                            docs.strip_prefix(database_dir).unwrap_or(&docs).display()
+                        ));
+                        inspected += 1;
+                    }
+                    Err(error) => {
+                        let report = format!("INSPEÇÃO FALHOU\nBanco: {}\nErro: {error}\nNenhuma alteração foi feita no banco.\n", path.display());
+                        let docs = write_triplet(database_dir, &path, &report, spec, Some(version))?;
+                        registry.push_str(&format!(
+                            "- {label}\n  estado: FALHA NA INSPEÇÃO\n  erro: {error}\n  documentação: {}\n",
+                            docs.strip_prefix(database_dir).unwrap_or(&docs).display()
+                        ));
+                    }
+                }
             }
-            Err(error) => {
-                registry.push_str(&format!("- {label} — FALHA NA INSPEÇÃO: {error}\n"));
+            Ok(version) => {
                 let report = format!(
-                    "DATABASE INTELLIGENCE\nBanco: {}\nStatus: inspeção falhou\nModo tentado: somente leitura\nErro: {error}\n\nNão execute migrações ou alterações até investigar este arquivo.\n",
+                    "SCHEMA NÃO RECONHECIDO\nBanco: {}\nuser_version: {version}\nVersão documentável: {SUPPORTED_SCHEMA_VERSION}\n\nA Database Intelligence não enumerou tabelas nem dados. Não migrar ou escrever neste banco até identificar seu contrato.\n",
                     path.display()
                 );
-                private_write(&database_dir.join(doc_name(&path)), &report)?;
+                let docs = write_triplet(database_dir, &path, &report, spec, Some(version))?;
+                registry.push_str(&format!(
+                    "- {label}\n  estado: BLOQUEADO — versão não reconhecida\n  user_version: {version}\n  documentação: {}\n",
+                    docs.strip_prefix(database_dir).unwrap_or(&docs).display()
+                ));
+            }
+            Err(error) => {
+                let report = format!(
+                    "BANCO NÃO INSPECIONÁVEL\nBanco: {}\nErro: {error}\nNenhuma migração ou correção foi tentada.\n",
+                    path.display()
+                );
+                let docs = write_triplet(database_dir, &path, &report, spec, None)?;
+                registry.push_str(&format!(
+                    "- {label}\n  estado: ERRO DE LEITURA\n  erro: {error}\n  documentação: {}\n",
+                    docs.strip_prefix(database_dir).unwrap_or(&docs).display()
+                ));
             }
         }
-        count += 1;
+        registry.push('\n');
     }
-    registry.push_str(&format!("\nTotal inspecionado: {count}\n"));
+    registry.push_str(&format!(
+        "Total de arquivos SQLite encontrados: {}\nSchemas inspecionados: {inspected}\n",
+        files.len()
+    ));
     private_write(&database_dir.join(REGISTRY), &registry)?;
     private_write(&database_dir.join(RULES), RULES_TEXT)?;
-    Ok(count)
+    Ok(inspected)
 }
 
-const RULES_TEXT: &str = "GRIFO AGENT — REGRAS DE ACESSO A DATABASES\n\n1. Identificar o banco, projeto, finalidade e responsável antes de utilizá-lo.\n2. Bancos desconhecidos ou históricos começam em somente leitura.\n3. TXT de documentação é relatório derivado; o esquema SQLite real prevalece.\n4. Não executar migração sem backup consistente, verificado e plano de retorno.\n5. Não apagar bancos, tabelas, registros ou arquivos WAL/SHM por conveniência.\n6. Não tratar índices de código reconstruíveis como memória histórica permanente.\n7. Não misturar bancos de projetos diferentes sem relação explícita e autorizada.\n8. Histórico em Documentos/GrifoAgente é evidência antiga, não verdade atual.\n9. Consultar histórico não concede permissão para modificá-lo.\n10. Separar fatos observados, inferências, propostas e decisões confirmadas.\n";
+const RULES_TEXT: &str = "GRIFO AGENT — REGRAS GERAIS DE DATABASES\n\n\
+1. Identificar banco, projeto, finalidade e módulo proprietário antes de utilizá-lo.\n\
+2. Bancos desconhecidos ou históricos começam em somente leitura.\n\
+3. TXT de documentação é relatório derivado; o schema SQLite real prevalece.\n\
+4. Não executar migração sem backup consistente, verificado e plano de retorno.\n\
+5. Não apagar bancos, tabelas, registros ou arquivos WAL/SHM por conveniência.\n\
+6. Não tratar índices de código reconstruíveis como memória histórica permanente.\n\
+7. Não misturar bancos de projetos diferentes sem relação explícita e autorizada.\n\
+8. Histórico externo é evidência antiga, não verdade atual.\n\
+9. Consultar histórico não concede permissão para modificá-lo.\n\
+10. Separar fatos observados, inferências, propostas e decisões confirmadas.\n\
+11. Diferenciar work_tasks (missões do usuário) de tasks (jobs internos do scheduler).\n\
+12. Diferenciar project_symbols de code_symbols e tree_functions de símbolos encontrados no código.\n\
+13. Referências entre bancos por ID, path ou chave textual não são FKs físicas automaticamente.\n";
 
 /// Atualiza inventário e relatórios dos bancos centrais ativos.
 pub fn initialize() -> Result<usize, String> {
     refresh_directory(&crate::storage::paths::data_dir())
 }
 
-/// Inspeciona a pasta Database de um workspace e grava os TXT ao lado dos bancos daquele projeto.
-/// A pasta do projeto não é movida nem mesclada com o banco central.
+/// Inspeciona a pasta Database de um workspace e grava a documentação em Database/specs/.
 pub fn refresh_project_databases(workspace: &Path) -> Result<usize, String> {
-    let root = workspace.canonicalize().map_err(|e| format!("Workspace inválido: {e}"))?;
+    let root = workspace
+        .canonicalize()
+        .map_err(|e| format!("Workspace inválido: {e}"))?;
     refresh_directory(&root.join("Database"))
 }
 
@@ -219,35 +473,62 @@ mod tests {
         let root = std::env::temp_dir().join(format!("grifo-db-intel-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let path = root.join(format!("test.{}", "sqlite3"));
+        let path = root.join("test.sqlite3");
         let conn = Connection::open(&path).unwrap();
-        conn.execute_batch("CREATE TABLE sample(id INTEGER PRIMARY KEY, label TEXT NOT NULL); INSERT INTO sample(label) VALUES ('x');").unwrap();
+        conn.execute_batch(
+            "CREATE TABLE sample(id INTEGER PRIMARY KEY, label TEXT NOT NULL);
+             INSERT INTO sample(label) VALUES ('x');
+             PRAGMA user_version=1;",
+        )
+        .unwrap();
         drop(conn);
         let before = fs::read(&path).unwrap();
         let report = inspect_database(&path).unwrap();
         let after = fs::read(&path).unwrap();
         assert!(report.contains("sample"));
         assert!(report.contains("label"));
+        assert!(report.contains("foreign_key_check"));
         assert_eq!(before, after);
-        let _ = fs::remove_dir_all(root);
-    }    
-    #[test]
-    fn collection_skips_unversioned_legacy_databases() {
-        let root = std::env::temp_dir().join(format!("grifo-db-version-gate-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
-        let legacy = root.join(format!("legacy.{}", "sqlite3"));
-        let conn = Connection::open(&legacy).unwrap();
-        conn.execute_batch("CREATE TABLE old_data(value TEXT);").unwrap();
-        drop(conn);
-        let active = root.join(format!("active.{}", "sqlite3"));
-        let conn = Connection::open(&active).unwrap();
-        conn.execute_batch("CREATE TABLE active_data(value TEXT); PRAGMA user_version=1;").unwrap();
-        drop(conn);
-        let mut files = Vec::new();
-        collect_sqlite(&root, &root, &mut files).unwrap();
-        assert_eq!(files, vec![active]);
         let _ = fs::remove_dir_all(root);
     }
 
+    #[test]
+    fn collection_finds_supported_and_unsupported_files_without_opening_them() {
+        let root = std::env::temp_dir().join(format!("grifo-db-collect-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("trees")).unwrap();
+        fs::create_dir_all(root.join("bkp")).unwrap();
+        fs::write(root.join("known.sqlite3"), b"not opened during collection").unwrap();
+        fs::write(root.join("trees/Other.sqlite"), b"not opened during collection").unwrap();
+        fs::write(root.join("bkp/old.sqlite3"), b"quarantine").unwrap();
+        fs::write(root.join("grifo.sqlite3"), b"legacy").unwrap();
+        let mut files = Vec::new();
+        collect_sqlite(&root, &mut files).unwrap();
+        files.sort();
+        assert_eq!(files.len(), 2);
+        assert!(files.iter().any(|path| path.ends_with("known.sqlite3")));
+        assert!(files.iter().any(|path| path.ends_with("Other.sqlite")));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn documentation_paths_do_not_collide_for_same_tree_filename() {
+        let root = Path::new("/tmp/Grifo/Database");
+        let first = documentation_dir(root, &root.join("trees/ProjetoA.sqlite"));
+        let second = documentation_dir(root, &root.join("trees/ProjetoB.sqlite"));
+        assert_ne!(first, second);
+        assert!(first.ends_with("specs/trees/ProjetoA"));
+        assert!(second.ends_with("specs/trees/ProjetoB"));
+    }
+
+    #[test]
+    fn rules_and_functions_separate_observed_schema_from_semantics() {
+        let path = Path::new("Database/work_tasks.sqlite3");
+        let spec = semantic_spec(path);
+        let rules = render_rules(path, spec, Some(1));
+        let functions = render_functions(path, spec);
+        assert!(rules.contains("ATIVO"));
+        assert!(functions.contains("task_intelligence.rs"));
+        assert!(functions.contains("não afirma que cada função interna foi rastreada"));
+    }
 }
