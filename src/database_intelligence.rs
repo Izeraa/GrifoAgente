@@ -537,5 +537,12 @@ mod tests {
         assert!(rules.contains("ATIVO"));
         assert!(functions.contains("task_intelligence.rs"));
         assert!(functions.contains("não afirma que cada função interna foi rastreada"));
+
+        let workspace_db = Path::new("/tmp/workspace/Database");
+        assert!(semantic_spec(workspace_db, &workspace_db.join("tasks.sqlite3")).is_none());
+        assert!(semantic_spec(
+            Path::new("/tmp/grifo/Database"),
+            Path::new("/tmp/grifo/Database/trees/Projeto.sqlite")
+        ).is_some());
     }
 }
