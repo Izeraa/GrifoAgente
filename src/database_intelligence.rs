@@ -155,7 +155,23 @@ fn refresh_directory(database_dir: &Path) -> Result<usize, String> {
     for path in files {
         let relative = path.strip_prefix(database_dir).unwrap_or(&path);
         let label = relative.to_string_lossy();
-        registry.push_str(&format!("- {label}\n"));
+        match inspect_database(&path) {
+            Ok(report) => {
+                registry.push_str(&format!("- {label} — INSPECIONADO\\n"));
+                private_write(&database_dir.join(doc_name(&path)), &report)?;
+            }
+            Err(error) => {
+                registry.push_str(&format!("- {label} — FALHA NA INSPEÇÃO: {error}\\n"));
+                let report = format!(
+                    "DATABASE INTELLIGENCE\\nBanco: {}\\nStatus: inspeção falhou\\nModo tentado: somente leitura\\nErro: {error}\\n\\nNão execute migrações ou alterações até investigar este arquivo.\\n",
+                    path.display()
+                );
+                private_write(&database_dir.join(doc_name(&path)), &report)?;
+            }
+        }
+        count += 1;
+    }
+    registry.push_str(&format!("- {label}\n"));
         let report = inspect_database(&path)?;
         private_write(&database_dir.join(doc_name(&path)), &report)?;
         count += 1;
