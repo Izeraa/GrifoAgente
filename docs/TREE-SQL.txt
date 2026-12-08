@@ -1,0 +1,75 @@
+GRIFO AGENT — TREE.SQLITE
+CONTRATO SQL E PERSISTÊNCIA
+Versão documental: 1.0
+Status: contrato da implementação de conexões vetoriais extensíveis
+
+1. FINALIDADE
+Tree.sqlite guarda a estrutura visual e lógica de uma página/subprojeto da Tree.
+Cada página/subprojeto possui seu próprio arquivo SQLite no diretório trees/.
+A interface SVG é uma representação editável; o SQLite é a fonte persistente dos nós,
+das relações, das funções e dos metadados.
+
+2. TABELAS PRINCIPAIS
+tree_nodes
+- id: identificador do nó.
+- name, path, node_type, emoji: identidade e localização.
+- parent_id: vínculo hierárquico opcional.
+- shape: forma SVG usada pelo editor.
+- x, y, w, h: geometria visual.
+- color, idx, link: apresentação, cinco índices lógicos e subprojeto vinculado.
+- status, percent, note: acompanhamento e descrição.
+As funções da layer Text são normalizadas em tree_functions.
+
+tree_arrows
+- id: identificador da conexão.
+- from_node_id: nó de origem, FK para tree_nodes.
+- to_node_id: nó de destino, FK para tree_nodes.
+- arrow_type: semântica da relação.
+- label: rótulo opcional.
+- arrow_style: terminação visual: directed, bidirectional ou sibling.
+- vector_magnitude: módulo vetorial opcional (REAL).
+- vector_direction: direção vetorial opcional, em graus (REAL); convenção matemática deve
+  ser formalizada pelo futuro módulo antes de gravar valores calculados.
+- vector_sense: sentido vetorial opcional, texto extensível.
+Há unicidade por (from_node_id,to_node_id,arrow_type), FKs com exclusão em cascata
+e índices separados para origem e destino.
+
+tree_functions
+Armazena declarações identificadas na layer Text: nome, assinatura, linguagem,
+status (exists/missing) e resumo.
+
+tree_meta
+Armazena metadados da página como JSON sob a chave meta.
+
+3. TIPOS DE RELAÇÃO
+contains, includes, calls, depends_on, coexists e sibling.
+sibling representa parentesco/ligação entre irmãos sem afirmar fluxo de dados.
+coexists continua sendo uma relação simétrica preexistente; sibling é uma relação
+distinta e não deve ser automaticamente tratada como simétrica pelo backend.
+
+4. ESTILOS DE SETA
+directed: ponta no destino.
+bidirectional: pontas nas duas extremidades.
+sibling: terminações em colchetes, visualmente ]—[.
+O estilo visual não substitui arrow_type. Semântica e desenho são dimensões distintas.
+
+5. COMPATIBILIDADE E MIGRAÇÃO
+Ao abrir um banco, o módulo tree cria tabelas/índices ausentes e adiciona colunas
+compatíveis. Bancos com CHECK antigo em tree_arrows são reconstruídos em transação,
+preservando IDs, endpoints, tipos e rótulos; novas colunas recebem defaults/null.
+Não apagar nem substituir manualmente bancos existentes para aplicar esta evolução.
+
+6. REGRAS DE INTEGRIDADE
+- Não aceitar auto conexão.
+- Ignorar relações cujos nós não pertençam ao grafo salvo.
+- Tipos desconhecidos são normalizados para depends_on.
+- Estilos desconhecidos são normalizados para directed.
+- A direção de armazenamento é preservada; coexists é normalizado pelo menor ID.
+- vector_magnitude, vector_direction e vector_sense são metadados opcionais. Ainda não
+  existe cálculo vetorial nem validação matemática desses valores.
+
+7. VERIFICAÇÃO
+Após compilar e executar, validar PRAGMA table_info(tree_arrows), sqlite_master,
+PRAGMA integrity_check e PRAGMA foreign_key_check em uma cópia de teste.
+A migração real deve ser testada com bancos antigos representativos antes de declarar
+a compatibilidade de produção como validada.
