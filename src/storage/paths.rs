@@ -5,9 +5,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// Variável de ambiente que redefine o diretório de dados (testes e instalações personalizadas).
-/// Vazia ou ausente: vale o padrão `GrifoAgente`, relativo ao diretório atual.
+/// Vazia ou ausente: vale `GrifoAgente/Database`, relativo ao diretório atual.
 pub const DATA_DIR_ENV: &str = "GRIFO_DATA_DIR";
-const DEFAULT_DATA_DIR: &str = "GrifoAgente";
+const DEFAULT_DATA_DIR: &str = "GrifoAgente/Database";
 
 /// Banco principal: histórico, índices lógicos, tarefas de trabalho, Sentinela, Git e símbolos.
 pub const DB_MAIN: &str = "grifo.sqlite3";
@@ -41,8 +41,8 @@ fn test_override() -> Option<PathBuf> {
     None
 }
 
-/// Diretório privado de dados. Ordem: redirecionamento de teste (somente `cfg(test)`),
-/// `GRIFO_DATA_DIR`, e por fim o padrão `GrifoAgente`.
+/// Diretório privado dos bancos ativos. Ordem: redirecionamento de teste (somente `cfg(test)`),
+/// `GRIFO_DATA_DIR`, e por fim `GrifoAgente/Database`.
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = test_override() {
         return dir;
@@ -52,6 +52,16 @@ pub fn data_dir() -> PathBuf {
 
 pub fn data_file(name: &str) -> PathBuf {
     data_dir().join(name)
+}
+
+/// Diretório legado usado antes da separação entre dados ativos e histórico.
+/// Com GRIFO_DATA_DIR personalizado, mantém a compatibilidade antiga com arquivos na pasta atual.
+pub fn legacy_data_dir() -> PathBuf {
+    if test_override().is_some() || std::env::var_os(DATA_DIR_ENV).is_some() {
+        PathBuf::from(".")
+    } else {
+        PathBuf::from("GrifoAgente")
+    }
 }
 
 /// Pasta dos bancos de árvore (um `.sqlite` por subprojeto).
@@ -118,12 +128,14 @@ pub fn inventory_for(data: &Path, legacy: &Path) -> Vec<DatabaseFile> {
         .filter_map(|database| database.path.canonicalize().ok())
         .collect();
     let mut legacy_found = Vec::new();
-    let main = legacy.join(DB_MAIN);
-    if main.is_file() {
-        legacy_found.push(DatabaseFile {
-            label: format!("legacy-root/{DB_MAIN}"),
-            path: main,
-        });
+    for name in [DB_MAIN, DB_PROJECTS, DB_TASKS] {
+        let old = legacy.join(name);
+        if old.is_file() {
+            legacy_found.push(DatabaseFile {
+                label: format!("legacy-root/{name}"),
+                path: old,
+            });
+        }
     }
     for path in tree_files(&legacy.join(TREES_SUBDIR)) {
         let Some(file) = path
@@ -153,7 +165,7 @@ pub fn inventory_for(data: &Path, legacy: &Path) -> Vec<DatabaseFile> {
 
 /// Inventário do diretório de dados atual mais os locais legados relativos ao diretório atual.
 pub fn sqlite_inventory() -> Vec<DatabaseFile> {
-    inventory_for(&data_dir(), Path::new("."))
+    inventory_for(&data_dir(), &legacy_data_dir())
 }
 
 /// Redireciona `data_dir()` para uma pasta temporária **somente na thread do teste** e a remove
@@ -277,12 +289,14 @@ fn migrate_tree_directory(data: &Path, legacy: &Path) -> io::Result<()> {
 /// nada. Usa exatamente as mesmas condições das migrações: origem existe e destino não existe.
 pub fn pending_migrations(data: &Path, legacy: &Path) -> Vec<String> {
     let mut pending = Vec::new();
-    if legacy.join(DB_MAIN).exists() && !data.join(DB_MAIN).exists() {
-        pending.push(format!(
-            "{DB_MAIN}: {} -> {}",
-            legacy.join(DB_MAIN).display(),
-            data.join(DB_MAIN).display()
-        ));
+    for name in [DB_MAIN, DB_PROJECTS, DB_TASKS] {
+        if legacy.join(name).exists() && !data.join(name).exists() {
+            pending.push(format!(
+                "{name}: {} -> {}",
+                legacy.join(name).display(),
+                data.join(name).display()
+            ));
+        }
     }
     for name in LEGACY_FILES {
         if legacy.join(name).exists() && !data.join(name).exists() {
@@ -321,7 +335,9 @@ pub(super) fn prepare_in(data: &Path, legacy: &Path, allow_migrations: bool) -> 
         std::fs::set_permissions(data, std::fs::Permissions::from_mode(0o700))?;
     }
     if allow_migrations {
-        migrate_sqlite_bundle(data, legacy, DB_MAIN)?;
+        for name in [DB_MAIN, DB_PROJECTS, DB_TASKS] {
+            migrate_sqlite_bundle(data, legacy, name)?;
+        }
         for name in LEGACY_FILES {
             migrate_file(&legacy.join(name), data.join(name))?;
         }
@@ -351,10 +367,10 @@ mod tests {
 
     #[test]
     fn default_data_dir_is_preserved() {
-        assert_eq!(resolve_data_dir(None), PathBuf::from("GrifoAgente"));
+        assert_eq!(resolve_data_dir(None), PathBuf::from("GrifoAgente/Database"));
         assert_eq!(
             resolve_data_dir(Some(OsString::new())),
-            PathBuf::from("GrifoAgente")
+            PathBuf::from("GrifoAgente/Database")
         );
     }
 
