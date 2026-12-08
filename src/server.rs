@@ -512,6 +512,7 @@ pub fn create_router(config: SharedConfig, scheduler: Arc<crate::core::scheduler
     Router::new()
     .merge(task_routes)
     .route("/api/config", post(save_config).get(get_config))
+    .route("/api/config/folder", post(save_agent_folder))
     .route("/api/providers", get(list_providers).post(save_provider))
     .route("/api/providers/{id}", axum::routing::delete(delete_provider))
     .route("/api/orchestration", get(get_orchestration_selection).put(save_orchestration_selection))
@@ -641,6 +642,86 @@ async fn save_config(
          "message": "Configurações salvas.",
          "config": config.public()
      })),
+    )
+}
+
+#[derive(Deserialize)]
+struct AgentFolderInput {
+    agent_folder: String,
+}
+
+/// Salva somente a pasta autorizada, sem validar nem alterar a configuração do provedor.
+async fn save_agent_folder(
+    State(state): State<SharedConfig>,
+    Json(input): Json<AgentFolderInput>,
+) -> impl IntoResponse {
+    let raw = input.agent_folder.trim();
+    if raw.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "message": "Informe o caminho da pasta." })),
+        );
+    }
+
+    let canonical = match std::path::Path::new(raw).canonicalize() {
+        Ok(path) if path.is_dir() => path,
+        Ok(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "success": false, "message": "O caminho informado não é uma pasta." })),
+            );
+        }
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "success": false, "message": "A pasta informada não existe ou não pode ser acessada." })),
+            );
+        }
+    };
+
+    let mut guard = state.write().await;
+    let Some(current) = guard.as_ref() else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "message": "Configure e salve primeiro a conexão da Single I.A." })),
+        );
+    };
+
+    let mut updated = current.clone();
+    updated.agent_folder = canonical.to_string_lossy().to_string();
+
+    let serialized = match serde_json::to_string_pretty(&updated) {
+        Ok(data) => data,
+        Err(_) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "success": false, "message": "Erro ao preparar o caminho para salvar." })),
+            );
+        }
+    };
+
+    let config_path = crate::storage::paths::data_file("grifo-config.json");
+    if let Err(error) = tokio::fs::write(&config_path, serialized).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "success": false, "message": format!("Erro ao salvar a pasta: {}", error) })),
+        );
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = tokio::fs::set_permissions(&config_path, std::fs::Permissions::from_mode(0o600)).await;
+    }
+
+    *guard = Some(updated.clone());
+    (
+        StatusCode::OK,
+        Json(json!({
+            "success": true,
+            "message": "Pasta autorizada salva.",
+            "config": updated.public()
+        })),
     )
 }
 
