@@ -4,32 +4,122 @@ use serde::{Deserialize,Serialize};
 use serde_json::{json,Value};
 use sha2::{Digest,Sha256};
 use std::path::{Path,PathBuf};
-fn db()->rusqlite::Result<Connection>{let c=Connection::open(crate::storage::paths::data_file("grifo.sqlite3"))?;c.busy_timeout(std::time::Duration::from_secs(5))?;Ok(c)}
-pub fn initialize()->rusqlite::Result<()>{let c=db()?;c.execute_batch("CREATE TABLE IF NOT EXISTS sentinel_missions(id INTEGER PRIMARY KEY AUTOINCREMENT,goal TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'running',started_at TEXT NOT NULL DEFAULT(datetime('now')),finished_at TEXT,work_task_id INTEGER,executor_provider TEXT NOT NULL DEFAULT 'unknown',executor_model TEXT NOT NULL DEFAULT 'unknown');
-CREATE TABLE IF NOT EXISTS sentinel_events(id INTEGER PRIMARY KEY AUTOINCREMENT,mission_id INTEGER NOT NULL,tool_name TEXT NOT NULL,arguments_json TEXT NOT NULL,result_summary TEXT NOT NULL,result_chars INTEGER NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT(datetime('now')),FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE);
-CREATE INDEX IF NOT EXISTS idx_sentinel_events_mission ON sentinel_events(mission_id,id);
-CREATE TABLE IF NOT EXISTS sentinel_artifacts(
- id INTEGER PRIMARY KEY AUTOINCREMENT,
- mission_id INTEGER NOT NULL,
- task_id INTEGER,
- event_id INTEGER NOT NULL,
- path TEXT NOT NULL,
- operation TEXT NOT NULL,
- before_sha256 TEXT,
- after_sha256 TEXT,
- size_bytes INTEGER,
- state TEXT NOT NULL,
- validation_status TEXT NOT NULL DEFAULT 'not_checked',
- validated_at TEXT,
- created_at TEXT NOT NULL DEFAULT(datetime('now')),
- FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE,
- FOREIGN KEY(event_id) REFERENCES sentinel_events(id) ON DELETE CASCADE
+const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_SQL: &str = "
+CREATE TABLE sentinel_missions(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    started_at TEXT NOT NULL DEFAULT(datetime('now')),
+    finished_at TEXT,
+    work_task_id INTEGER,
+    executor_provider TEXT NOT NULL DEFAULT 'unknown',
+    executor_model TEXT NOT NULL DEFAULT 'unknown'
 );
-CREATE INDEX IF NOT EXISTS idx_sentinel_artifacts_task ON sentinel_artifacts(task_id,id);
-CREATE TABLE IF NOT EXISTS sentinel_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 0,base_url TEXT NOT NULL DEFAULT 'http://127.0.0.1:8081/v1',model TEXT NOT NULL DEFAULT 'Qwen2.5-0.5B-Instruct');
-CREATE TABLE IF NOT EXISTS sentinel_proposals(id INTEGER PRIMARY KEY AUTOINCREMENT,mission_id INTEGER NOT NULL,proposal_json TEXT NOT NULL,evidence_json TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT(datetime('now')),FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE);
-INSERT OR IGNORE INTO sentinel_settings(id,enabled,base_url,model) VALUES(1,0,'http://127.0.0.1:8081/v1','Qwen2.5-0.5B-Instruct');
-UPDATE sentinel_settings SET base_url='http://127.0.0.1:8081/v1' WHERE id=1 AND enabled=0 AND base_url='http://127.0.0.1:8080/v1' AND model='Qwen2.5-0.5B-Instruct';")?;let has_task_link={let mut q=c.prepare("PRAGMA table_info(sentinel_missions)")?;let rows=q.query_map([],|r|r.get::<_,String>(1))?;rows.collect::<rusqlite::Result<Vec<_>>>()?.iter().any(|n|n=="work_task_id")};if !has_task_link{c.execute("ALTER TABLE sentinel_missions ADD COLUMN work_task_id INTEGER",[])?;}let columns={let mut q=c.prepare("PRAGMA table_info(sentinel_missions)")?;let rows=q.query_map([],|r|r.get::<_,String>(1))?;rows.collect::<rusqlite::Result<Vec<_>>>()?};if !columns.iter().any(|n|n=="executor_provider"){c.execute("ALTER TABLE sentinel_missions ADD COLUMN executor_provider TEXT NOT NULL DEFAULT 'unknown'",[])?;}if !columns.iter().any(|n|n=="executor_model"){c.execute("ALTER TABLE sentinel_missions ADD COLUMN executor_model TEXT NOT NULL DEFAULT 'unknown'",[])?;}let mut q=c.prepare("SELECT work_task_id FROM sentinel_missions WHERE status='running' AND work_task_id IS NOT NULL")?;let rows=q.query_map([],|r|r.get::<_,i64>(0))?;let linked=rows.collect::<rusqlite::Result<Vec<_>>>()?;drop(q);for task_id in linked { if let Ok(Some(task))=crate::task_intelligence::get(task_id) {  if task.status=="running" { let _=crate::task_intelligence::set_status_with_source(task_id,"partial","O processo foi encerrado antes de finalizar a missão; revisar o estado e continuar.","sentinel"); } }}c.execute("UPDATE sentinel_missions SET status='interrupted',finished_at=datetime('now') WHERE status='running'",[])?;Ok(())}
+CREATE TABLE sentinel_events(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER NOT NULL,
+    tool_name TEXT NOT NULL,
+    arguments_json TEXT NOT NULL,
+    result_summary TEXT NOT NULL,
+    result_chars INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_sentinel_events_mission ON sentinel_events(mission_id,id);
+CREATE TABLE sentinel_artifacts(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER NOT NULL,
+    task_id INTEGER,
+    event_id INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    before_sha256 TEXT,
+    after_sha256 TEXT,
+    size_bytes INTEGER,
+    state TEXT NOT NULL,
+    validation_status TEXT NOT NULL DEFAULT 'not_checked',
+    validated_at TEXT,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE,
+    FOREIGN KEY(event_id) REFERENCES sentinel_events(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_sentinel_artifacts_task ON sentinel_artifacts(task_id,id);
+CREATE TABLE sentinel_settings(
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    base_url TEXT NOT NULL DEFAULT 'http://127.0.0.1:8081/v1',
+    model TEXT NOT NULL DEFAULT 'Qwen2.5-0.5B-Instruct'
+);
+CREATE TABLE sentinel_proposals(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER NOT NULL,
+    proposal_json TEXT NOT NULL,
+    evidence_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE
+);
+";
+
+fn db()->rusqlite::Result<Connection>{
+    let c=Connection::open(crate::storage::paths::data_file(crate::storage::paths::DB_SENTINEL))?;
+    c.busy_timeout(std::time::Duration::from_secs(5))?;
+    c.execute_batch("PRAGMA foreign_keys=ON;")?;
+    Ok(c)
+}
+
+fn validate_schema(c:&Connection)->rusqlite::Result<()> {
+    for table in ["sentinel_missions","sentinel_events","sentinel_artifacts","sentinel_settings","sentinel_proposals"] {
+        let exists:i64=c.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+            [table],|r|r.get(0)
+        )?;
+        if exists!=1 { return Err(rusqlite::Error::InvalidQuery); }
+    }
+    Ok(())
+}
+
+pub fn initialize()->rusqlite::Result<()> {
+    let c=db()?;
+    let version:i64=c.query_row("PRAGMA user_version",[],|r|r.get(0))?;
+    if version==SCHEMA_VERSION {
+        validate_schema(&c)?;
+    } else {
+        if version!=0 { return Err(rusqlite::Error::InvalidQuery); }
+        let objects:i64=c.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND name NOT LIKE 'sqlite_%'",
+            [],|r|r.get(0)
+        )?;
+        if objects!=0 { return Err(rusqlite::Error::InvalidQuery); }
+        c.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"))?;
+        validate_schema(&c)?;
+    }
+    c.execute(
+        "INSERT OR IGNORE INTO sentinel_settings(id,enabled,base_url,model) VALUES(1,0,'http://127.0.0.1:8081/v1','Qwen2.5-0.5B-Instruct')",
+        []
+    )?;
+
+    // Recupera missões interrompidas sem acessar tabelas de tarefas neste banco.
+    let mut q=c.prepare("SELECT work_task_id FROM sentinel_missions WHERE status='running' AND work_task_id IS NOT NULL")?;
+    let rows=q.query_map([],|r|r.get::<_,i64>(0))?;
+    let linked=rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    drop(q);
+    for task_id in linked {
+        if let Ok(Some(task))=crate::task_intelligence::get(task_id) {
+            if task.status=="running" {
+                let _=crate::task_intelligence::set_status_with_source(
+                    task_id,"partial",
+                    "O processo foi encerrado antes de finalizar a missão; revisar o estado e continuar.",
+                    "sentinel"
+                );
+            }
+        }
+    }
+    c.execute("UPDATE sentinel_missions SET status='interrupted',finished_at=datetime('now') WHERE status='running'",[])?;
+    Ok(())
+}
 #[derive(Debug,Clone,Serialize,Deserialize)]pub struct Settings{pub enabled:bool,pub base_url:String,pub model:String}
 pub fn is_enabled()->bool{load_settings().map(|s|s.enabled).unwrap_or(false)}
 pub fn load_settings()->rusqlite::Result<Settings>{let c=db()?;c.query_row("SELECT enabled,base_url,model FROM sentinel_settings WHERE id=1",[],|r|Ok(Settings{enabled:r.get::<_,i64>(0)?!=0,base_url:r.get(1)?,model:r.get(2)?}))}
@@ -83,18 +173,18 @@ pub fn finish_mission(id:i64,status:&str)->rusqlite::Result<()>{
  let tx=c.transaction()?;
  let task_id:Option<i64>=tx.query_row("SELECT work_task_id FROM sentinel_missions WHERE id=?1 AND status='running'",[id],|r|r.get(0)).optional()?.flatten();
  let changed=tx.execute("UPDATE sentinel_missions SET status=?2,finished_at=datetime('now') WHERE id=?1 AND status='running'",params![id,mission_status])?;
+ tx.commit()?;
  if changed>0 {
   if let Some(task_id)=task_id {
-   let current:Option<String>=tx.query_row("SELECT status FROM work_tasks WHERE id=?1",[task_id],|r|r.get(0)).optional()?;
-   if let Some(current)=current {
-    if crate::task_intelligence::status_transition_allowed(&current,task_status) {
-     tx.execute("UPDATE work_tasks SET status=?1,updated_at=datetime('now') WHERE id=?2",params![task_status,task_id])?;
-     tx.execute("INSERT INTO work_task_status_history(task_id,from_status,to_status,note,source) VALUES(?1,?2,?3,?4,'sentinel')",params![task_id,current,task_status,note])?;
+   if let Ok(Some(task))=crate::task_intelligence::get(task_id) {
+    if crate::task_intelligence::status_transition_allowed(&task.status,task_status) {
+     crate::task_intelligence::set_status_with_source(task_id,task_status,note,"sentinel")
+      .map_err(|error|rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(error))))?;
     }
    }
   }
  }
- tx.commit()
+ Ok(())
 }
 pub fn list_missions()->rusqlite::Result<Value>{
  let c=db()?;
@@ -173,3 +263,36 @@ pub fn revalidate_task_artifacts(task_id:i64,workspace:&str)->rusqlite::Result<V
 pub async fn analyze_mission(id:i64)->Result<Value,String>{let s=load_settings().map_err(|e|e.to_string())?;if !s.enabled{return Err("Sentinela desativado.".into())}let c=db().map_err(|e|e.to_string())?;let goal:String=c.query_row("SELECT goal FROM sentinel_missions WHERE id=?1",[id],|r|r.get(0)).map_err(|_|"Missão não encontrada.".to_string())?;let ev=list_events(id).map_err(|e|e.to_string())?;let rows=ev["events"].as_array().cloned().unwrap_or_default();if rows.is_empty(){return Err("Missão sem eventos.".into())}let prompt=json!({"mission":goal,"events":rows,"instruction":"Interprete apenas eventos observados. Não invente fatos. Separe observações, inferências, dúvidas e conflitos. Retorne JSON com proposals: [{kind: observed|inference|unknown|conflict, statement, source_event_ids, confidence, why_useful}] e open_questions."});let url=format!("{}/chat/completions",s.base_url.trim_end_matches('/'));let resp=reqwest::Client::new().post(url).timeout(std::time::Duration::from_secs(120)).json(&json!({"model":s.model,"messages":[{"role":"system","content":"Você é o Grifo Sentinela. Responda somente JSON válido. Nunca transforme hipótese em fato. Cite IDs de eventos existentes."},{"role":"user","content":prompt.to_string()}],"temperature":0.1,"max_tokens":900,"stream":false})).send().await.map_err(|e|e.to_string())?;let status=resp.status();let body:Value=resp.json().await.map_err(|e|e.to_string())?;if !status.is_success(){return Err(format!("Servidor local HTTP {}",status))}let text=body["choices"][0]["message"]["content"].as_str().ok_or("Modelo sem conteúdo.")?;let mut out:Value=serde_json::from_str(text.trim()).map_err(|e|format!("JSON inválido: {}",e))?;let ps=out["proposals"].as_array_mut().ok_or("Resposta sem proposals.")?;let ids:std::collections::HashSet<i64>=rows.iter().filter_map(|v|v["id"].as_i64()).collect();let mut valid=Vec::new();for p in ps.iter(){let refs=p["source_event_ids"].as_array().ok_or("Proposta sem evidência.")?;if refs.is_empty()||refs.iter().any(|v|v.as_i64().map_or(true,|n|!ids.contains(&n))){return Err("Proposta com referência de evento inválida.".into())}if !["observed","inference","unknown","conflict"].contains(&p["kind"].as_str().unwrap_or("")){return Err("Tipo de proposta inválido.".into())}let conf=p["confidence"].as_f64().unwrap_or(0.0);if !(0.0..=1.0).contains(&conf){return Err("Confiança fora do intervalo.".into())}valid.push(p.clone())}let mut c=db().map_err(|e|e.to_string())?;let tx=c.transaction().map_err(|e|e.to_string())?;for p in &valid{tx.execute("INSERT INTO sentinel_proposals(mission_id,proposal_json,evidence_json,status) VALUES(?1,?2,?3,'pending')",params![id,p.to_string(),p["source_event_ids"].to_string()]).map_err(|e|e.to_string())?;}tx.commit().map_err(|e|e.to_string())?;out["accepted_count"]=json!(valid.len());out["status"]=json!("pending_review");Ok(out)}
 pub fn list_proposals()->rusqlite::Result<Value>{let c=db()?;let mut s=c.prepare("SELECT id,mission_id,proposal_json,evidence_json,status,created_at FROM sentinel_proposals ORDER BY id DESC LIMIT 100")?;let rows=s.query_map([],|r|{let p:String=r.get(2)?;let e:String=r.get(3)?;Ok(json!({"id":r.get::<_,i64>(0)?,"mission_id":r.get::<_,i64>(1)?,"proposal":serde_json::from_str::<Value>(&p).unwrap_or(Value::Null),"evidence":serde_json::from_str::<Value>(&e).unwrap_or(Value::Null),"status":r.get::<_,String>(4)?,"created_at":r.get::<_,String>(5)?}))})?;let mut v=Vec::new();for r in rows{v.push(r?)}Ok(json!({"success":true,"proposals":v}))}
 #[cfg(test)]mod tests{use super::redact;use serde_json::json;#[test]fn redact_secrets_and_patch_content(){let mut v=json!({"path":"src/lib.rs","api_key":"secret","expected":"code","nested":{"password":"x"}});redact(&mut v);assert_eq!(v["api_key"],"[OMITIDO]");assert_eq!(v["expected"],"[OMITIDO]");assert_eq!(v["nested"]["password"],"[OMITIDO]");assert_eq!(v["path"],"src/lib.rs");}}
+
+
+#[cfg(test)]
+mod database_tests {
+    use super::*;
+
+    #[test]
+    fn creates_versioned_sentinel_database_and_default_settings() {
+        let _dir = crate::storage::paths::TestDataDir::new("sentinel-schema");
+        crate::task_intelligence::initialize().unwrap();
+        initialize().unwrap();
+        let conn = db().unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+        let settings = load_settings().unwrap();
+        assert!(!settings.enabled);
+        assert_eq!(settings.base_url, "http://127.0.0.1:8081/v1");
+    }
+
+    #[test]
+    fn refuses_unknown_nonempty_sentinel_database_without_modifying_it() {
+        let _dir = crate::storage::paths::TestDataDir::new("sentinel-unknown");
+        let conn = db().unwrap();
+        conn.execute_batch("CREATE TABLE preserve_me(value TEXT NOT NULL); INSERT INTO preserve_me VALUES('keep');").unwrap();
+        drop(conn);
+        assert!(initialize().is_err());
+        let conn = db().unwrap();
+        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
+        assert_eq!(value, "keep");
+    }
+}

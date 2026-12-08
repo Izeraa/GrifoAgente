@@ -1,0 +1,29 @@
+GRIFO AGENT — SENTINEL.SQLITE3 — REGRAS
+Versão: 1
+
+FINALIDADE
+A Sentinela registra o que observou durante a execução: missões, ferramentas, resumos, evidências
+de arquivos, hashes, validações e propostas de conhecimento.
+
+PROPRIETÁRIO
+src/sentinel.rs é o proprietário do schema e das escritas neste banco.
+
+EVIDÊNCIA
+sentinel_events guarda resumo da ferramenta e argumentos redigidos; não duplica conteúdo bruto.
+sentinel_artifacts guarda caminho, operação, hashes anterior/posterior, estado e validação.
+sentinel_proposals guarda propostas e referências às evidências; proposta não é fato confirmado.
+
+DADOS PERMANENTES
+Missões, eventos, artefatos, configurações e propostas são dados de auditoria. Não são reconstruídos
+por varredura do código-fonte. O novo sentinel.sqlite3 começa vazio; não importar dados antigos de
+grifo.sqlite3.
+
+REFERÊNCIA INTERBANCOS
+work_task_id/task_id referenciam work_tasks.sqlite3 por ID lógico. A aplicação valida a tarefa
+através de task_intelligence. Como os bancos são separados, a atualização do estado da tarefa e
+o fechamento da missão não compartilham uma transação SQLite. Se uma operação interbancos falhar,
+o erro deve ser reportado e a continuidade revalidada.
+
+SEGURANÇA
+Argumentos sensíveis são redigidos antes de persistir. Endpoints da Sentinela aceitam apenas
+localhost/loopback e não devem conter credenciais, query ou fragmento.

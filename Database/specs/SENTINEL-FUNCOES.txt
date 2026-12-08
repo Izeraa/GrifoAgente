@@ -1,0 +1,29 @@
+GRIFO AGENT — SENTINEL.SQLITE3 — FUNÇÕES RUST
+Versão: 1
+Módulo proprietário: src/sentinel.rs
+
+initialize() -> rusqlite::Result<()>
+Cria schema v1 somente em banco vazio; insere a configuração local padrão; recupera missões
+interrompidas e atualiza tarefas relacionadas através da API task_intelligence.
+
+load_settings() / save_settings(Settings)
+Carrega ou altera a configuração. save_settings valida URL local e limites do modelo.
+
+start_mission(goal, task_id, executor_provider, executor_model) -> rusqlite::Result<i64>
+Cria missão e tenta transicionar tarefa relacionada para running usando task_intelligence.
+
+record_tool_event(id, name, args, result, failed, artifacts)
+Redige argumentos sensíveis, grava resumo do evento e evidências dos arquivos.
+
+finish_mission(id, status) -> rusqlite::Result<()>
+Fecha a missão no banco Sentinel e, após commit, solicita atualização da tarefa no banco Work Tasks.
+As duas operações são interbancos e não atômicas.
+
+list_missions() / list_events(id) / task_continuity(task_id)
+Consultam missões, eventos e evidências para continuidade.
+
+DEPENDÊNCIAS
+rusqlite: persistência e FKs locais.
+serde/serde_json: argumentos, resultados e propostas.
+task_intelligence.rs: validação e transição de tarefas interbancos.
+reqwest: validação de endpoint local da Sentinela.

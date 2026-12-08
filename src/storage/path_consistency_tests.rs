@@ -163,7 +163,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
         inventoried, on_disk,
         "há banco SQLite fora do inventário (ou inventário com arquivo inexistente)"
     );
-    for expected in [paths::DB_MAIN, paths::DB_PROJECTS, paths::DB_TASKS, paths::DB_SYMBOLS, paths::DB_GIT, paths::DB_PROVIDERS, paths::DB_LOGICAL_INDICES, paths::DB_WORK_TASKS] {
+    for expected in [paths::DB_MAIN, paths::DB_PROJECTS, paths::DB_TASKS, paths::DB_SYMBOLS, paths::DB_GIT, paths::DB_PROVIDERS, paths::DB_LOGICAL_INDICES, paths::DB_WORK_TASKS, paths::DB_SENTINEL] {
         assert!(
             on_disk.iter().any(|label| label == expected),
             "{expected} deveria existir após a inicialização: {on_disk:?}"
