@@ -5,11 +5,23 @@
 
 use serde::{Deserialize, Serialize};
 
+/// AntHAT coordinates missions; Task Intelligence remains the owner of task data.
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkMode {
     Guided,
     Free,
+}
+
+impl WorkMode {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "guided" => Ok(Self::Guided),
+            "free" => Ok(Self::Free),
+            _ => Err("Modo inválido: use guided ou free.".into()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -26,6 +38,20 @@ pub enum MissionStatus {
 }
 
 impl MissionStatus {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "prepared" => Ok(Self::Prepared),
+            "running" => Ok(Self::Running),
+            "partial" => Ok(Self::Partial),
+            "blocked" => Ok(Self::Blocked),
+            "completed" => Ok(Self::Completed),
+            "failed" => Ok(Self::Failed),
+            "cancelled" => Ok(Self::Cancelled),
+            "needs_user" => Ok(Self::NeedsUser),
+            _ => Err("Estado de missão desconhecido.".into()),
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Prepared => "prepared",
@@ -116,6 +142,66 @@ impl MissionControl {
         self.status.allows(next)
     }
 }
+
+/// Prepara uma missão sob autoridade do AntHAT; Task Intelligence persiste seus dados.
+pub fn prepare_task(input: crate::task_intelligence::CreateWorkTask) -> Result<crate::task_intelligence::WorkTask, String> {
+    let intent = MissionIntent {
+        goal: input.goal.clone(),
+        mode: WorkMode::parse(&input.mode)?,
+        scope: input.scope.clone(),
+        non_goals: input.non_goals.clone(),
+        acceptance_criteria: input.acceptance_criteria.clone(),
+        required_checks: input.required_checks.clone(),
+    };
+    intent.validate()?;
+
+    let task = crate::task_intelligence::create(input)?;
+    let control = MissionControl {
+        task_id: task.id,
+        owner: "grifo".into(),
+        status: MissionStatus::parse(&task.status)?,
+        intent: MissionIntent {
+            goal: task.goal.clone(),
+            mode: WorkMode::parse(&task.mode)?,
+            scope: task.scope.clone(),
+            non_goals: task.non_goals.clone(),
+            acceptance_criteria: task.acceptance_criteria.clone(),
+            required_checks: task.required_checks.clone(),
+        },
+    };
+    control.validate()?;
+    Ok(task)
+}
+
+/// Coordena a transição e delega a gravação atômica ao Task Intelligence.
+pub fn transition_task(id: i64, next: MissionStatus, note: &str) -> Result<crate::task_intelligence::WorkTask, String> {
+    let task = crate::task_intelligence::get(id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Tarefa não encontrada.".to_string())?;
+    let control = MissionControl {
+        task_id: task.id,
+        owner: "grifo".into(),
+        status: MissionStatus::parse(&task.status)?,
+        intent: MissionIntent {
+            goal: task.goal,
+            mode: WorkMode::parse(&task.mode)?,
+            scope: task.scope,
+            non_goals: task.non_goals,
+            acceptance_criteria: task.acceptance_criteria,
+            required_checks: task.required_checks,
+        },
+    };
+    control.validate()?;
+    if !control.can_transition_to(next) {
+        return Err(format!(
+            "Transição de '{}' para '{}' não permitida.",
+            control.status.as_str(),
+            next.as_str()
+        ));
+    }
+    crate::task_intelligence::set_status_with_source(id, next.as_str(), note, "ant_hat")
+}
+
 
 #[cfg(test)]
 mod tests {
