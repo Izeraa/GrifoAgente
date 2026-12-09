@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub mod database_docs;
 pub mod database_inspection;
 pub mod git_impact;
+pub mod workspace_trees;
 
 /// Fontes de onde uma afirmação pode ter sido obtida.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
