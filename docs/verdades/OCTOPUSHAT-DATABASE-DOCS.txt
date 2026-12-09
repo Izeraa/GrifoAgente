@@ -218,3 +218,56 @@ TESTES ESCRITOS
 - registra árvore ausente sem inventar conhecimento.
 
 A compilação e a execução dos testes ainda precisam ser confirmadas no ambiente do projeto.
+
+
+ADAPTADOR DOS ÍNDICES LÓGICOS §
+================================
+
+Implementado:
+- src/octopus_hat/logical_indices.rs
+- módulo público octopus_hat::logical_indices
+- API load_logical_index_knowledge() -> Result<KnowledgeBundle, String>
+
+Propriedade e leitura:
+- src/indices.rs continua proprietário do schema, das regras, da validação e das
+  operações de escrita dos índices lógicos.
+- O adaptador não consulta SQLite diretamente e não reutiliza list()/get(), pois
+  essas APIs passam por connect() e initialize().
+- Foi adicionada em indices.rs a API knowledge_snapshot(offset, limit), que abre
+  exclusivamente o arquivo existente com SQLITE_OPEN_READ_ONLY, valida user_version
+  e as tabelas esperadas e retorna páginas de até 512 índices.
+- A API read-only não cria banco ausente, não inicializa schema, não migra e não grava.
+- O adaptador consulta páginas de 64 índices e representa cada índice em um
+  KnowledgeItem independente.
+
+Conteúdo preservado por item:
+- projeto e código § (mantidos como campos distintos);
+- nome, classificação e descrição;
+- datas registradas;
+- associações com nós de árvores (árvore, ID do nó e caminho);
+- arquivos e seus papéis/origens;
+- relações de entrada e saída, tipo, rótulo e índices de origem/destino.
+
+Proveniência:
+- source = logical_index
+- reliability = observed
+- referência ao banco logical_indices.sqlite3 e à chave projeto+código §.
+A observação confirma o conteúdo armazenado no momento da consulta; não confirma
+que descrições, caminhos ou relações ainda correspondam à realidade do código.
+
+Limites:
+- Um índice acima de 64 KiB é omitido por inteiro, com justificativa.
+- O pacote respeita os limites globais de 512 itens e 1 MiB.
+- Quando os limites são atingidos, páginas restantes não são carregadas e a omissão
+  é registrada; nenhum índice é truncado como se estivesse completo.
+- Banco ausente ou schema/versão desconhecidos geram erro explícito. O adaptador
+  não tenta corrigir ou inicializar o banco.
+
+TESTES ESCRITOS
+- carrega índice de teste como Observed e compara os bytes do SQLite antes/depois;
+- confirma que a consulta não cria logical_indices.sqlite3 quando o arquivo está ausente.
+
+VALIDAÇÃO
+Os testes foram escritos, mas cargo fmt --check, cargo check e cargo test ainda
+precisam ser executados no ambiente do projeto. Não considerar a etapa validada
+até essas verificações serem executadas.
