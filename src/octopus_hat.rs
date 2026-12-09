@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod database_docs;
+pub mod database_inspection;
 pub mod git_impact;
 
 /// Fontes de onde uma afirmação pode ter sido obtida.
