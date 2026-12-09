@@ -1053,7 +1053,7 @@ async fn git_tree_impact(
         Some(config) => config,
         None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.").into_response(),
     };
-    match crate::knowledge::impact_map_async(
+    match crate::octopus_hat::git_impact::impact_map_async(
         config.agent_folder,
         query.q.unwrap_or_default(),
         query.limit.unwrap_or(10).clamp(1, 30),
