@@ -10,6 +10,7 @@ pub mod code_symbols;
 pub mod database_docs;
 pub mod database_inspection;
 pub mod git_impact;
+pub mod git_history_source;
 pub mod logical_indices;
 pub mod workspace_trees;
 
