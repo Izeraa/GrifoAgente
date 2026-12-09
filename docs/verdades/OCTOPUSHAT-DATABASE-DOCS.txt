@@ -1,0 +1,73 @@
+GRIFO AGENT — OCTOPUSHAT: LEITOR DA DOCUMENTAÇÃO DE DATABASE
+==============================================================
+
+ESTADO
+Implementado no código:
+- src/octopus_hat/database_docs.rs
+- registrado por src/octopus_hat.rs como octopus_hat::database_docs
+
+Ainda NÃO integrado ao Context Builder, Handoff, runner, chat ou fluxo de execução.
+A existência deste adaptador não significa que o OctopusHAT já consulta automaticamente
+os bancos ou injeta documentação no contexto de uma IA.
+
+RESPONSABILIDADE
+Ler, sob demanda e somente para leitura, o trio documental de um banco central:
+- <banco>+sql.txt
+- <banco>+regras.txt
+- <banco>+FUNCOES.txt
+
+Origem fixa:
+docs/verdades/Database/
+
+Cada arquivo carregado vira um KnowledgeItem independente, com:
+- source = database_documentation
+- reliability = documented
+- reference_id e path apontando para o TXT de origem
+- tags identificando banco e tipo de documento
+
+A documentação é tratada como declaração documental. Mesmo quando o TXT contém
+resultados medidos anteriormente no SQLite ou referências ao código, o leitor não
+transforma esse conteúdo em observação atual. Uma inspeção atual deverá ser feita por
+um adaptador próprio e registrada com outra origem/confiabilidade.
+
+SEGURANÇA E LIMITES
+- Não abre nem modifica bancos SQLite.
+- Não executa SQL.
+- Não percorre diretórios nem aceita separadores de caminho no identificador do banco.
+- Resolve caminhos e rejeita arquivos que escapem da raiz documental.
+- Limita cada TXT a 64 KiB.
+- Usa os limites agregados e de quantidade do KnowledgeBundle.
+- Arquivos ausentes ou acima do limite são registrados em omitted_reasons.
+- Erros de leitura ou de codificação UTF-8 interrompem a operação; não são convertidos
+  em conteúdo vazio ou em afirmações inventadas.
+
+INTERFACE
+load_database_documentation(database_key: &str) -> Result<KnowledgeBundle, String>
+
+Exemplos de chaves centrais:
+memory
+projects
+providers
+logical_indices
+work_tasks
+grifo-legado-em-uso
+
+O modelo de árvore em docs/verdades/Database/trees/ e documentos de workspaces ainda
+não fazem parte deste primeiro adaptador.
+
+TESTES ESCRITOS
+- rejeição de tentativa de traversal no identificador;
+- carregamento dos três documentos como Documented;
+- registro explícito de documentos ausentes.
+
+VALIDAÇÃO
+Os testes foram escritos, mas sua execução e a compilação desta alteração ainda não
+foram confirmadas. Não declarar o adaptador validado até executar cargo fmt --check,
+cargo check e cargo test no ambiente do projeto.
+
+PRÓXIMAS ETAPAS
+1. Validar compilação e testes.
+2. Criar adaptador separado para o catálogo arquitetural (src/storage/catalog.rs) e
+   para o inventário/inspeção física atual, sem misturar suas proveniências.
+3. Suportar o modelo de árvore e documentação por workspace.
+4. Só então compor essas fontes no Context Builder, com recuperação sob demanda.
