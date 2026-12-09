@@ -402,3 +402,13 @@ O contexto de tarefas e handoffs inclui estado Git atual, commits recentes, trec
 
 
 A recuperação do Context Builder também pesquisa símbolos do índice de Projetos existente, restrita a raízes canônicas dentro da pasta autorizada e com timestamp da última indexação. A busca não atualiza índices automaticamente; resultados podem estar desatualizados.
+
+
+## Fundação modular (09/12/2026)
+
+Foram criados e registrados em `src/main.rs`:
+- `src/ant_hat.rs`: contratos de intenção, propriedade e transições da missão; ainda não substitui a persistência em Task Intelligence.
+- `src/handoff.rs`: contrato canônico `grifo.handoff`, com schema versionado, progresso, evidências, artefatos e referências; ainda não persiste nem converte snapshots legados.
+- `src/octopus_hat.rs`: tipos para conhecimento, fontes, confiabilidade e proveniência; ainda não consulta os bancos/índices existentes.
+
+Os módulos são fundações de domínio, não integrações completas. Não criam bancos, tabelas, endpoints ou despacho de modelos. Não presumir que já controlam o fluxo ativo. Leia `docs/verdades/FUNDACAO-MODULOS-ANTHAT-HANDOFF-OCTOPUSHAT.md` antes de conectá-los. A sequência recomendada é AntHAT ↔ Task Intelligence, Handoff ↔ `work_task_handoffs` com leitura compatível dos snapshots antigos, e OctopusHAT ↔ fontes de conhecimento já existentes.
