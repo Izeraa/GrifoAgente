@@ -1,6 +1,6 @@
 GRIFO AGENT — WORK_TASKS.SQLITE3 — FUNÇÕES RUST
 Versão: 1
-Módulo proprietário: src/task_intelligence.rs
+Módulo proprietário: src/ant_hat.rs
 
 initialize() -> rusqlite::Result<()>
 Cria schema v1 somente em banco vazio; recusa versão ou objetos desconhecidos.
