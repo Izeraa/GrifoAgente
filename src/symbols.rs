@@ -181,6 +181,88 @@ fn connect()->Result<Connection,String>{
 }
 fn repo_id(root:&Path)->String {Sha256::digest(root.to_string_lossy().as_bytes()).iter().map(|b|format!("{b:02x}")).collect()}
 
+/// Snapshot paginado do índice técnico para consumidores de conhecimento.
+/// Abre symbols.sqlite3 estritamente em modo read-only; nunca indexa nem inicializa.
+pub fn knowledge_snapshot(
+    workspace: &str,
+    symbol_offset: usize,
+    call_offset: usize,
+    limit: usize,
+) -> Result<Value, String> {
+    use rusqlite::OpenFlags;
+
+    let root = PathBuf::from(workspace)
+        .canonicalize()
+        .map_err(|error| format!("Workspace indisponível: {error}"))?;
+    if !root.is_dir() {
+        return Err("O workspace informado não é um diretório.".into());
+    }
+
+    let path = db_path();
+    if !path.is_file() {
+        return Err("Banco symbols.sqlite3 ausente; a consulta não criou um arquivo.".into());
+    }
+    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|error| format!("Não foi possível abrir symbols.sqlite3 somente para leitura: {error}"))?;
+    conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if version != SCHEMA_VERSION {
+        return Err(format!("Versão do banco symbols.sqlite3 não reconhecida: {version}; esperado {SCHEMA_VERSION}."));
+    }
+    validate_schema(&conn)?;
+
+    let id = repo_id(&root);
+    let limit = limit.clamp(1, 256) as i64;
+    let symbol_offset = symbol_offset.min(i64::MAX as usize) as i64;
+    let call_offset = call_offset.min(i64::MAX as usize) as i64;
+
+    let mut symbol_stmt = conn.prepare(
+        "SELECT path,name,kind,line_start,line_end FROM code_symbols
+         WHERE repo_id=?1 ORDER BY path,line_start,name LIMIT ?2 OFFSET ?3"
+    ).map_err(|e| e.to_string())?;
+    let symbol_rows = symbol_stmt.query_map(params![id, limit + 1, symbol_offset], |row| {
+        Ok(json!({
+            "path": row.get::<_, String>(0)?,
+            "name": row.get::<_, String>(1)?,
+            "kind": row.get::<_, String>(2)?,
+            "line_start": row.get::<_, i64>(3)?,
+            "line_end": row.get::<_, i64>(4)?
+        }))
+    }).map_err(|e| e.to_string())?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string())?;
+    drop(symbol_stmt);
+
+    let mut call_stmt = conn.prepare(
+        "SELECT caller_path,caller_name,target_name,line FROM code_calls
+         WHERE repo_id=?1 ORDER BY caller_path,caller_name,line,target_name LIMIT ?2 OFFSET ?3"
+    ).map_err(|e| e.to_string())?;
+    let call_rows = call_stmt.query_map(params![id, limit + 1, call_offset], |row| {
+        Ok(json!({
+            "caller_path": row.get::<_, String>(0)?,
+            "caller": row.get::<_, String>(1)?,
+            "target": row.get::<_, String>(2)?,
+            "line": row.get::<_, i64>(3)?
+        }))
+    }).map_err(|e| e.to_string())?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string())?;
+
+    let has_more_symbols = symbol_rows.len() > limit as usize;
+    let has_more_calls = call_rows.len() > limit as usize;
+    Ok(json!({
+        "workspace": root.to_string_lossy(),
+        "repo_id": id,
+        "symbol_offset": symbol_offset,
+        "call_offset": call_offset,
+        "symbols": symbol_rows.into_iter().take(limit as usize).collect::<Vec<_>>(),
+        "calls": call_rows.into_iter().take(limit as usize).collect::<Vec<_>>(),
+        "has_more_symbols": has_more_symbols,
+        "has_more_calls": has_more_calls
+    }))
+}
+
 pub fn index(workspace:&str)->Result<Value,String>{
     let root=PathBuf::from(workspace).canonicalize().map_err(|e|e.to_string())?;
     let id=repo_id(&root); let mut files=Vec::new(); collect_rs(&root,&root,&mut files);
