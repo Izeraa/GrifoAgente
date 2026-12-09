@@ -87,24 +87,25 @@ O usuário continua sendo a autoridade sobre o projeto.
                 
                 
 ## CAMADA 3 : Ferramentas :
-a 
-    - [§1.0] GrigoAgente : Guarda informações dos arquivos Em Banco De Dados Funções e entrega de Forma Inteligente Instruções a uma I.A ou varias
-    - [§1.1.0] : Resumo : 
-    - [§1.1.1] : Gerencia As Etapas de uma tarefa e Entrega a I.A ou a varias I.A.S 
-    - [§1.1.1] : Orquestra varias I.A.S a uma Pasta e seus arquivos
-    - [§1.2] Orquestração de IAs: seleção, distribuição e acompanhamento do trabalho.
-    - [§1.1.0] : Resumo : 
-    - [§1.1.1] : Gerencia As Etapas de uma tarefa e Entrega a I.A ou a varias I.A.S 
-    - [§1.1.1] : Orquestra varias I.A.S a uma Pasta e seus arquivos
-    - [§1.2.0] : Ferramentas Usadas do Grifo Agente : 
-    - [§1.2.2] GIT : ### Integração com Git
+- [§1.0] GrigoAgente : Guarda informações dos arquivos Em Banco De Dados Funções e entrega de Forma Inteligente Instruções a uma I.A ou varias
+
+- [§1.1.0] : Resumo : 
+- [§1.1.1] : Gerencia As Etapas de uma tarefa e Entrega a I.A ou a varias I.A.S 
+- [§1.1.1] : Orquestra varias I.A.S a uma Pasta e seus arquivos
+- [§1.2] Orquestração de IAs: seleção, distribuição e acompanhamento do trabalho.
+- [§1.1.0] : Resumo : 
+- [§1.1.1] : Gerencia As Etapas de uma tarefa e Entrega a I.A ou a varias I.A.S 
+- [§1.1.1] : Orquestra varias I.A.S a uma Pasta e seus arquivos
+- [§1.2.0] : Ferramentas Usadas do Grifo Agente : 
+- [§1.2.2] GIT : ### Integração com Git
 O backend e o runner oferecem `git_inspect` e as rotas `/api/git/{status,diff,diff_full,diff_staged,log,branches}`, `POST /api/git/sync`, `GET /api/git/history`. A integração usa o executável Git instalado no sistema, sem dependência Rust adicional, e é estritamente somente leitura. Por segurança, a raiz do repositório precisa ser exatamente a pasta autorizada; repositórios pais ou externos são recusados. Nenhum comando arbitrário é aceito, e não há `add`, `commit`, `reset`, `clean`, `pull` ou `push` automático. Checkpoints/commits controlados com aprovação explícita ficam para uma etapa posterior.
 
-    - [§1.3] GrigoAgente : Guarda informações dos arquivos Em Banco De Dados Funções e entrega de Forma Inteligente Instruções a uma I.A ou varias
+- [§1.3] GrigoAgente : Guarda informações dos arquivos Em Banco De Dados Funções e entrega de Forma Inteligente Instruções a uma I.A ou varias
     
-    - [§1.3] 🐜🎩 AntHAT : Gerenciamento de tarefas:  Task Intelligence :
+- [§1.3] 🐜🎩 AntHAT : Gerenciamento de tarefas:  Task Intelligence :
     Estados persistidos nesta etapa: `prepared`, `running`, `partial`, `blocked`, `completed`, `failed`, `cancelled` e `needs_user`.
-    - [§1.4] Handoff — Módulo de transferência e continuidade de contexto : Handoff significa transferência de responsabilidade e contexto de uma tarefa para outra IA (ou outro executor).
+
+- [§1.4] Handoff — Módulo de transferência e continuidade de contexto : Handoff significa transferência de responsabilidade e contexto de uma tarefa para outra IA (ou outro executor).
 Responsável por:
 - Criar snapshots versionados das missões.
 - Converter o estado da tarefa em um formato independente de modelo.
@@ -115,28 +116,29 @@ Responsável por:
 - Evitar perda de contexto e repetição de trabalho.  
 
 
-    - [§2.0] : 🐙🎩 : OctopusHAT — Gerenciador de Memória e Conhecimento 
+- [§2.0] : 🐙🎩 : OctopusHAT — Gerenciador de Memória e Conhecimento 
 Responsável por organizar, preservar, relacionar e disponibilizar o conhecimento utilizado pelo Grifo Agent.
 administra a organização do conhecimento, enquanto os bancos são estruturas de armazenamento.
 
-    - [§2.1] Memória e conhecimento:
+- [§2.1] Memória e conhecimento:
         Preserva informações em bancos SQLite, árvores, índices e registros de histórico.
         Organiza o conhecimento do programa e dos projetos, permitindo sua recuperação e utilização pelas IAs.
 
-    - [§2.2] SQLite — Persistência de dados:
+- [§2.2] SQLite — Persistência de dados:
         - **Dados do programa:** armazenados na raiz do Grifo Agent, dentro de `/Database`.
         - **Dados dos projetos:** armazenados em `projeto/GrifoAgente`.
         - **Histórico:** armazenado em `~/Documentos/GrifoAgente/nome-do-projeto`.
-    - [§2.3.0] construir e recontruir os bancos: Informações do banco dentro de `/docs/verdade/Database`:a pasta verdade é pra explicar o real funcionamento principalmente do banco de dados. 
-    - [§2.3.1] Nome +sql.txt: estrutura física real do banco.
-    - [§2.3.1] Nome +regras.txt: regras, finalidade e responsabilidades.
-    - [§2.3.1] Nome +FUNCOES.txt: funções do código que interagem com o banco.
+- [§2.3.0] construir e recontruir os bancos: Informações do banco dentro de `/docs/verdade/Database`:a pasta verdade é pra explicar o real funcionamento principalmente do banco de dados.
+   
+- [§2.3.1] Nome +sql.txt: estrutura física real do banco.
+- [§2.3.1] Nome +regras.txt: regras, finalidade e responsabilidades.
+- [§2.3.1] Nome +FUNCOES.txt: funções do código que interagem com o banco.
 
 
 
-    - [§3.0] : 🤖🕹️ : IA EXTERNA(S) — Execução de tarefas 
+- [§3.0] : 🤖🕹️ : IA EXTERNA(S) — Execução de tarefas 
 
- - [§4] GRIFO SENTINELA — 🛡️ Sentinela — O observador e auditor do Grifo Agent
+- [§4] GRIFO SENTINELA — 🛡️ Sentinela — O observador e auditor do Grifo Agent
 A Sentinela não é uma IA executora. Ela é o sistema responsável por observar, registrar, verificar e documentar o trabalho realizado por outras IAs dentro do Grifo Agent.
 
 Imagine que o Grifo seja o líder de uma orquestra. Ele entrega uma missão a uma IA executora, mas não precisa depender exclusivamente da palavra dela para saber o que aconteceu. A Sentinela acompanha o trabalho e coleta evidências.
