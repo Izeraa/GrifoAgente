@@ -1,0 +1,73 @@
+# Fundação dos módulos AntHAT, Handoff e OctopusHAT
+
+**Data:** 09/12/2026  
+**Estado:** módulos criados e registrados no ponto de entrada Rust; integração com os fluxos existentes ainda não realizada.
+
+## Objetivo
+
+Separar responsabilidades centrais do Grifo em módulos independentes antes de conectá-los. Nesta etapa, os módulos definem contratos e regras de domínio, sem abrir bancos, chamar modelos ou alterar o comportamento do runner.
+
+## Módulos criados
+
+### `src/ant_hat.rs` — AntHAT
+
+Responsabilidade: coordenação da missão pertencente ao Grifo.
+
+Contém:
+- `MissionIntent`: objetivo, modo, escopo, não-objetivos, critérios e verificações.
+- `MissionStatus`: estados tipados da missão.
+- `MissionControl`: identidade da tarefa, proprietário e estado.
+- validação do objetivo/limites e regras de transição.
+
+As transições foram alinhadas às regras atualmente existentes em `task_intelligence.rs`. A persistência continua no módulo antigo nesta etapa; não há novo banco ou tabela.
+
+### `src/handoff.rs` — Handoff
+
+Responsabilidade: contrato canônico de transferência de contexto, independente do executor.
+
+Contém:
+- identificador de formato `grifo.handoff`;
+- versão própria de schema;
+- missão com proprietário Grifo;
+- executor anterior como metadado opcional;
+- progresso, concluídos, pendências e bloqueios;
+- evidências com origem e indicação de verificação;
+- referências de artefatos e hashes;
+- referências de contexto;
+- validação estrutural mínima.
+
+O módulo não renderiza prompts nem lê/escreve `work_task_handoffs`. A persistência atual de snapshots permanece em `task_intelligence.rs`; a conversão entre o snapshot legado e o novo contrato será uma integração futura com migração compatível.
+
+### `src/octopus_hat.rs` — OctopusHAT
+
+Responsabilidade: representar e organizar conhecimento com proveniência.
+
+Contém:
+- fontes tipadas: Árvore, índices, símbolos, Git, histórico, tarefas, Sentinela e entrada humana;
+- níveis de confiabilidade;
+- referências de origem/revisão;
+- itens e pacotes de conhecimento;
+- validação de limites.
+
+Não cria outro banco de conhecimento. A futura integração deverá consultar as fontes existentes e preservar suas referências, sem duplicar os dados.
+
+## Limites desta etapa
+
+- Os três módulos são registrados em `src/main.rs`.
+- Os arquivos seguem a convenção Rust em snake_case: `ant_hat.rs`, `handoff.rs`, `octopus_hat.rs`.
+- Não foram adicionadas dependências.
+- Não foram criadas tabelas nem bancos.
+- Não foram alterados endpoints, comandos de chat ou despacho de modelos.
+- Não há conexão automática entre AntHAT, Handoff, OctopusHAT, Sentinela e Task Intelligence.
+- Foram adicionados testes unitários locais aos contratos e regras de domínio. A execução do build/teste ainda precisa ser confirmada em ambiente Rust.
+
+## Próximas conexões recomendadas
+
+1. AntHAT deve passar a coordenar tarefas já persistidas por Task Intelligence, sem criar um segundo ciclo de vida concorrente.
+2. Handoff deve converter o contexto atual para `HandoffSnapshot` e persistir o JSON versionado em `work_task_handoffs`, mantendo leitura dos snapshots antigos.
+3. OctopusHAT deve montar `KnowledgeBundle` a partir de consultas existentes à Árvore, índices, Git, histórico e Sentinela, sem assumir que informação histórica ou inferida é fato confirmado.
+4. Só depois dessas conexões deve ser criado o adaptador que transforma o contrato canônico em pacote específico para cada executor.
+
+## Princípio preservado
+
+**A missão pertence ao Grifo. O executor é substituível. O conhecimento mantém sua proveniência. O Handoff transporta o estado, não a identidade do modelo.**
