@@ -53,9 +53,9 @@ async fn list_background_tasks(
     (StatusCode::OK, Json(json!({"success":true,"tasks":scheduler.list().await}))).into_response()
 }
 
-async fn create_work_task(Json(input): Json<crate::task_intelligence::CreateWorkTask>) -> Response {
-    match crate::task_intelligence::create(input) {
-        Ok(task) => match crate::task_intelligence::packet(task.id) {
+async fn create_work_task(Json(input): Json<crate::ant_hat::CreateWorkTask>) -> Response {
+    match crate::ant_hat::create(input) {
+        Ok(task) => match crate::ant_hat::packet(task.id) {
             Ok(packet) => (StatusCode::CREATED, Json(packet)).into_response(),
             Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error).into_response(),
         },
@@ -64,14 +64,14 @@ async fn create_work_task(Json(input): Json<crate::task_intelligence::CreateWork
 }
 
 async fn list_work_tasks() -> Response {
-    match tokio::task::spawn_blocking(crate::task_intelligence::list).await {
+    match tokio::task::spawn_blocking(crate::ant_hat::list).await {
         Ok(Ok(tasks)) => (StatusCode::OK, Json(json!({"success":true,"tasks":tasks}))).into_response(),
         _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível listar as tarefas.").into_response(),
     }
 }
 
 async fn get_work_task(Path(id): Path<i64>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::task_intelligence::get(id)).await {
+    match tokio::task::spawn_blocking(move || crate::ant_hat::get(id)).await {
         Ok(Ok(Some(task))) => (StatusCode::OK, Json(json!({"success":true,"task":task}))).into_response(),
         Ok(Ok(None)) => error_response(StatusCode::NOT_FOUND, "Tarefa não encontrada.").into_response(),
         _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível consultar a tarefa.").into_response(),
@@ -81,11 +81,11 @@ async fn get_work_task(Path(id): Path<i64>) -> Response {
 
 async fn update_work_task_status(
     Path(id): Path<i64>,
-    Json(input): Json<crate::task_intelligence::UpdateWorkTaskStatus>,
+    Json(input): Json<crate::ant_hat::UpdateWorkTaskStatus>,
 ) -> Response {
     let status = input.status;
     let note = input.note;
-    match tokio::task::spawn_blocking(move || crate::task_intelligence::set_status(id, &status, &note)).await {
+    match tokio::task::spawn_blocking(move || crate::ant_hat::set_status(id, &status, &note)).await {
         Ok(Ok(task)) => (StatusCode::OK, Json(json!({"success":true,"task":task}))).into_response(),
         Ok(Err(error)) if error == "Tarefa não encontrada." => error_response(StatusCode::NOT_FOUND, &error).into_response(),
         Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST, &error).into_response(),
@@ -125,7 +125,7 @@ async fn get_work_task_context(
 ) -> Response {
     let workspace = state.read().await.as_ref().map(|config| config.agent_folder.clone());
     match tokio::task::spawn_blocking(move || {
-        crate::task_intelligence::context_packet_with_workspace(id, workspace.as_deref())
+        crate::ant_hat::context_packet_with_workspace(id, workspace.as_deref())
     }).await {
         Ok(Ok(context)) => (StatusCode::OK, Json(context)).into_response(),
         Ok(Err(error)) if error == "Tarefa não encontrada." => error_response(StatusCode::NOT_FOUND, &error).into_response(),
@@ -140,7 +140,7 @@ async fn create_work_task_handoff(
 ) -> Response {
     let workspace = state.read().await.as_ref().map(|config| config.agent_folder.clone());
     match tokio::task::spawn_blocking(move || {
-        crate::task_intelligence::create_handoff_with_workspace(id, workspace.as_deref())
+        crate::ant_hat::create_handoff_with_workspace(id, workspace.as_deref())
     }).await {
         Ok(Ok(handoff)) => (StatusCode::CREATED, Json(handoff)).into_response(),
         Ok(Err(error)) if error == "Tarefa não encontrada." => error_response(StatusCode::NOT_FOUND, &error).into_response(),
@@ -150,14 +150,14 @@ async fn create_work_task_handoff(
 }
 
 async fn list_work_task_handoffs(Path(id): Path<i64>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::task_intelligence::list_handoffs(id)).await {
+    match tokio::task::spawn_blocking(move || crate::ant_hat::list_handoffs(id)).await {
         Ok(Ok(handoffs)) => (StatusCode::OK, Json(json!({"success":true,"handoffs":handoffs}))).into_response(),
         _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível consultar os handoffs.").into_response(),
     }
 }
 
 async fn get_work_task_status_history(Path(id): Path<i64>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::task_intelligence::status_history(id)).await {
+    match tokio::task::spawn_blocking(move || crate::ant_hat::status_history(id)).await {
         Ok(Ok(history)) => (StatusCode::OK, Json(json!({"success":true,"history":history}))).into_response(),
         _ => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Não foi possível consultar o histórico da tarefa.").into_response(),
     }
@@ -169,7 +169,7 @@ async fn get_work_task_packet(
 ) -> Response {
     let workspace = state.read().await.as_ref().map(|config| config.agent_folder.clone());
     match tokio::task::spawn_blocking(move || {
-        crate::task_intelligence::context_packet_with_workspace(id, workspace.as_deref())
+        crate::ant_hat::context_packet_with_workspace(id, workspace.as_deref())
     }).await {
         Ok(Ok(packet)) => (StatusCode::OK, Json(packet)).into_response(),
         Ok(Err(error)) => error_response(StatusCode::NOT_FOUND, &error).into_response(),
