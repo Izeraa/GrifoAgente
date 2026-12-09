@@ -133,7 +133,7 @@ Se a branch principal avançou, atualize este documento e os mapas relacionados 
 - Comandos `/tarefa <objetivo>`, `/tarefas` e `/status-tarefa <id> | <estado> | [observação]` nos dois chats. `/tarefa` salva e entrega o Task Packet ao modelo na mesma chamada.
 - O Context Builder inicial combina TaskSpec, histórico de estados, missões/eventos/artefatos do Sentinela, estado Git, commits recentes, mapas cadastrados da Árvore, índices lógicos e símbolos já indexados. A recuperação é somente leitura e lexical, não reconstrói índices; edição da tarefa e vínculo dos artefatos a critérios de aceitação continuam pendentes.
 - Com Sentinela ativo e ferramentas habilitadas, o runner associa a missão à tarefa e registra operações/artefatos observados com hashes antes/depois. Antes da retomada, compara hashes conhecidos com o workspace e acrescenta alertas ao contexto; não sobrescreve divergências. Handoffs versionados são salvos em `work_task_handoffs`. As rotas HTTP confirmadas são `POST/GET /api/work-tasks/{id}/handoffs`; o pacote de continuidade é gerado por `context_packet_with_workspace`. Os comandos de chat descritos em versões anteriores devem ser considerados interface de prompt, não API dedicada, até validação funcional específica. Uma sessão concluída deixa a tarefa em `partial` até revisão humana.
-- Especificação: `docs/TASK-INTELLIGENCE.md`.
+- Especificação: `docs/regras_gerais/entrada/TASK-INTELLIGENCE.md`.
 
 ### Tarefas em segundo plano
 - Scheduler com filas limitadas por classe: I/O, CPU e rede.
@@ -263,7 +263,7 @@ Famílias de rotas:
 
 ### Atenção sobre arquivos versionados
 
-No snapshot consultado, a árvore do Git ainda lista `grifo.sqlite3` na raiz e um executável `grifo-git`. Isso merece auditoria: o `.gitignore` atual ignora `/GrifoAgente/`, mas não remove automaticamente arquivos que já estejam rastreados. **Não presumir que o banco versionado está vazio ou seguro.** Verifique o histórico e o conteúdo de forma cuidadosa, sem expor dados pessoais. Se for artefato local/gerado, planeje removê-lo do controle de versão e manter somente os dados em `GrifoAgente/`. Não apagar nada sem backup e sem verificar a origem.
+A organização da raiz foi atualizada em 09/12/2026: os bancos centrais versionados ficam em `Database/`, incluindo `grifo.sqlite3` e `work_tasks.sqlite3`. O arquivo `grifo-git` ainda aparece na raiz e deve ser tratado como artefato a verificar em uma auditoria própria antes de removê-lo. Não presumir que bancos versionados estão vazios ou livres de dados sensíveis; inspecionar com cuidado e nunca publicar conteúdo pessoal ou credenciais.
 
 ## 11. Perfil de hardware e limites
 
