@@ -9,7 +9,6 @@ mod git;
 mod git_history;
 mod history_memory;
 mod indices;
-mod knowledge;
 mod llm;
 mod llama_runtime;
 mod modules;
