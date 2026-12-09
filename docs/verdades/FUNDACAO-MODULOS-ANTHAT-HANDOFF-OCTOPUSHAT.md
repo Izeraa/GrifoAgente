@@ -43,13 +43,15 @@ O módulo não renderiza prompts nem lê/escreve `work_task_handoffs`. A persist
 Responsabilidade: representar e organizar conhecimento com proveniência.
 
 Contém:
-- fontes tipadas: Árvore, índices, símbolos, Git, histórico, tarefas, Sentinela e entrada humana;
-- níveis de confiabilidade;
+- fontes tipadas: Árvore, índices, símbolos, Git, histórico, tarefas, Sentinela, entrada humana, declaração de executor e inferência do Grifo;
+- níveis de confiabilidade que distinguem confirmação, observação, histórico não revalidado, inferência e desconhecido;
 - referências de origem/revisão;
 - itens e pacotes de conhecimento;
-- validação de limites.
+- validação de identidade, referências, tags, conteúdo e limites agregados;
+- inserção sem sobrescrita silenciosa de IDs duplicados;
+- registro explícito de fontes/resultados omitidos.
 
-Não cria outro banco de conhecimento. A futura integração deverá consultar as fontes existentes e preservar suas referências, sem duplicar os dados.
+Limites atuais: 512 itens, 64 KiB por conteúdo, 1 MiB de conteúdo agregado, 32 tags por item e 128 justificativas de omissão. Esses limites protegem o pacote em memória; não são limites do banco. Não cria outro banco de conhecimento. A futura integração deverá consultar as fontes existentes e preservar suas referências, sem duplicar os dados.
 
 ## Limites desta etapa
 
