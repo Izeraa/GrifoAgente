@@ -145,3 +145,14 @@ rg -n 'CREATE TABLE|CREATE INDEX|ALTER TABLE' src
 rg -n 'pub async fn|pub fn|async fn' src
 rg -n 'fetch\(|/api/' web
 ```
+
+
+## Módulos de domínio criados em 09/12/2026
+
+| Arquivo | Responsabilidade | Limite atual |
+|---|---|---|
+| `src/ant_hat.rs` | Contratos de intenção, propriedade e ciclo de vida da missão. | Regras de domínio; persistência ainda em `task_intelligence.rs`. |
+| `src/handoff.rs` | Contrato canônico versionado para transferência independente de executor. | Ainda não conectado ao armazenamento legado `work_task_handoffs`. |
+| `src/octopus_hat.rs` | Tipos de conhecimento, proveniência, confiabilidade e referências. | Ainda não consulta nem duplica os repositórios existentes. |
+
+Os três módulos são declarados em `src/main.rs`. Consulte `docs/verdades/FUNDACAO-MODULOS-ANTHAT-HANDOFF-OCTOPUSHAT.md` para o escopo e a sequência de integração.
