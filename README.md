@@ -1,9 +1,53 @@
 # Grifo Agent 🦅
 
+## O agente que permite que qualquer IA seja um agente.
+
+> Um agente local desenvolvido em Rust, com interface web, memória SQLite, ferramentas controladas e suporte a modelos de IA locais ou externos.
+
+O Grifo conecta uma IA a um ambiente de trabalho autorizado. Ele fornece contexto, memória e ferramentas para que o modelo escolhido consiga trabalhar com arquivos, projetos e código.
+
+O raciocínio continua sendo responsabilidade da IA. O Grifo organiza o ambiente, controla as operações disponíveis e preserva o conhecimento produzido durante o trabalho.
+
+## Filosofia
+
+> **Grifo Agent — não é um agente de IA. É o agente que permite que qualquer IA seja um agente.** 🤣
+
+> **Inteligência não é fazer mais. É fazer melhor.**
+
+> **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**
+
+O Grifo não pretende competir para descobrir qual modelo é o mais inteligente. Seu objetivo é permitir que diferentes modelos aproveitem melhor os recursos disponíveis.
+
+Uma IA local, uma API gratuita ou um modelo pago podem trabalhar no mesmo ambiente, utilizando as ferramentas e o conhecimento que o Grifo disponibiliza.
+
+**O Grifo não precisa ser o melhor. Precisa ser eficiente. E eficiência também é uma forma de poder.**
+
+*Gaste menos tokens, eu prometo — essa mensagem pode ser um clickbait. 🤣🤣🤣*
+
+O objetivo não é construir o agente mais pesado ou depender do modelo mais famoso. É desenvolver uma estrutura eficiente, inclusive para computadores com pouca memória.
+
+## Princípios fundamentais
+
+- **Liberdade de escolha:** o usuário escolhe o modelo e o provedor de IA.
+- **Autoridade do usuário:** permissões, custos e decisões importantes permanecem sob controle humano.
+- **Eficiência:** o Grifo recupera apenas o contexto necessário, evitando trabalho repetido.
+- **Liberdade de raciocínio:** a IA pode escolher como resolver o problema dentro do objetivo e das permissões concedidas.
+- **Memória persistente:** informações, relações, decisões e evidências podem sobreviver ao encerramento de uma conversa.
+- **Rastreabilidade:** alterações e resultados precisam de evidências, não apenas de declarações do modelo.
+
+## Como o Grifo trabalha
+
+O Grifo não precisa pensar no lugar da IA. Ele precisa preparar o ambiente para que ela possa trabalhar melhor.
+
+
+O usuário continua sendo a autoridade sobre o projeto.
+
+
+
+# Grifo Agent 🦅
+## Informações Tecnicas : 
 > Um agente local em Rust: interface web, modelo de IA de sua escolha, ferramentas restritas a uma pasta autorizada e memória em SQLite.
-
-**Versão em evolução de 07/12/2026.** Esta documentação descreve o que o código contém. O que foi *testado* e o que *não* foi está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). O CI do GitHub Actions executa `cargo fmt --all -- --check`, `cargo check --locked` e `cargo test --locked`. Confira o resultado da execução correspondente ao commit que você está usando; CI verde não substitui testes de integração e validação real.
-
+## Filosofia : 
 > **Grifo Agent — não é um agente de IA. É o agente que permite que qualquer IA seja um agente.** 🤣
 >
 > **Inteligência não é fazer mais. É fazer melhor.**
@@ -14,21 +58,131 @@
 
 **O Grifo não precisa ser o melhor. Precisa ser eficiente. E eficiência também é uma forma de poder.**
 
-*Gaste menos tokens, eu prometo — essa mensagem pode ser um clickbait. 🤣🤣🤣* **O objetivo não é ser o agente mais pesado ou o modelo mais famoso: é ser eficiente, inclusive em computadores com pouca memória.**
+*Gaste menos tokens, eu prometo — essa mensagem pode ser um clickbait. 🤣🤣🤣* 
+***O objetivo não é ser o agente mais pesado ou o modelo mais famoso: é ser eficiente, inclusive em computadores com pouca memória.**
 
-## O que existe
+## Critério Permanente : 
+    - [§1.0]  O Grifo fornece contexto e ferramentas; a IA fornece raciocínio. O usuário mantém autoridade sobre permissões, custos e decisões. A eficiência reduz trabalho repetido, não a capacidade intelectual do modelo.
 
-- Backend Rust 2021 (Tokio + Axum), servindo a interface web em `127.0.0.1:3000`.
-- Duas interfaces de chat: **Modo Grifo** e **Modo Yoagent**, ambas com seletor entre **Orientado pelo Grifo** e **Liberdade da IA**. No modo livre, o modelo decide a abordagem e pode usar as ferramentas habilitadas; no Modo Grifo, o modo livre respeita as opções de ferramentas e escrita configuradas. Veja [docs/MODOS-DE-TRABALHO-IA-EXTERNA.md](docs/MODOS-DE-TRABALHO-IA-EXTERNA.md).
-- **Roteamento multi-provedor em runtime**: o chat prioriza conexões locais e conexões remotas explicitamente marcadas como gratuitas; custos desconhecidos e pagos ficam fora da seleção automática. Sem conexão elegível, mantém a configuração legada. Ver [docs/ROTEAMENTO-PROVEDORES.md](docs/ROTEAMENTO-PROVEDORES.md).
-- **Orquestrador leve**: IA principal e alternativas opcionais, com catálogo de modelos consultado manualmente por conexão. A descoberta lê apenas `/models`, não inicia modelos, não envia prompts e mantém capacidades/preços desconhecidos até confirmação. Ver [docs/ORQUESTRADOR-LEVE.md](docs/ORQUESTRADOR-LEVE.md).
-- **Fonte do modelo** configurável: Llamafile, Ollama, ChatGPT/OpenAI, Claude (Anthropic), DeepSeek, NVIDIA NIM e outro endpoint compatível com OpenAI. Ver [docs/PROVIDERS.md](docs/PROVIDERS.md).
-- **Gerenciador de Projetos 🗂️**: cadastra uma pasta dentro da pasta autorizada, lê arquivos textuais com limites, armazena conteúdo e metadados em `projects.sqlite3`, indexa declarações comuns em várias linguagens e oferece navegação por colunas e envio de um arquivo selecionado à IA. Não reorganiza arquivos nem substitui a Árvore. Ver [docs/PROJETOS-E-LEITURA.md](docs/PROJETOS-E-LEITURA.md).
-- **Árvore do projeto** (módulo Tree): editor visual, um `.sqlite` por subprojeto, numeração § (Indice1–5), funções por arquivo, estado e % de conclusão, importação/exportação de estrutura `.txt`, análise de funções pela IA e o `SendSqlite` (prompt de contexto). As setas registram relações direcionais e a relação mútua `coexiste com`, com índices de entrada e saída no SQLite. Ver [docs/SQLITE-ARCHITECTURE.md](docs/SQLITE-ARCHITECTURE.md).
-- Edição de arquivo por IA no Yoagent: `/editar` + `/aplicar` (com confirmação e `.bak`).
-- Ferramentas de workspace no runner: `read_range` recupera somente as linhas necessárias; `patch_file` aplica um trecho literal único com SHA-256 obrigatório, backup e revalidação. A escrita continua condicionada à opção de escrita. Consulte [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) para separar código presente de validação executada.
-- **Grifo Sentinela**: diário SQLite das missões e botão na interface para ligar/desligar o observador e o runtime local. A arquitetura de continuidade entre agentes está em [docs/SENTINELA-CONTINUIDADE.md](docs/SENTINELA-CONTINUIDADE.md). O módulo Rust `llama_runtime` gerencia o executável `llama-server` do llama.cpp, procurando um modelo `.gguf` na pasta `guf/` da raiz do projeto. O modelo não é baixado nem versionado; instale o llama.cpp e deixe `llama-server` no PATH. A primeira versão usa `127.0.0.1:8080`, contexto 2048 e escolhe automaticamente um GGUF da pasta. Se o servidor já estiver ativo externamente, o Grifo pode utilizá-lo, mas não o encerra ao desligar. Propostas continuam pendentes de revisão humana. API: `/api/sentinel/settings`, `/api/sentinel/runtime`, `/api/sentinel/missions`, `/api/sentinel/missions/{id}/events`, `/api/sentinel/missions/{id}/analyze` e `/api/sentinel/proposals`.
-- Histórico de conversa em SQLite (últimas 60 mensagens).
+## CAMADA 1 : Usabilidade :
+    - [§1.0] Conecta uma I.A a uma Pasta e seus arquivos 
+    - [§2,0] Orquestra varias I.A.S a uma Pasta e seus arquivos
+    - [§3.0] Modos no Chat: Orientado pelo Grifo É o modo de execução econômica e direcionada. 
+                O Grifo deve preparar o contexto necessário a partir da memória, da árvore, dos símbolos, do Git e do estado da tarefa.
+                Deve entregar um objetivo claro, instruções e critérios de conclusão.
+                Deve declarar o que não foi solicitado, evitando revisões gerais e refatorações fora do escopo.
+                A IA continua livre para raciocinar e escolher a solução dentro do objetivo e das permissões.
+                Verificações necessárias para provar a correção do trabalho continuam permitidas e esperadas.
+                A montagem automática do pacote de contexto e a persistência completa de tarefas ainda são etapas futuras do Task Intelligence; não devem ser confundidas com a seleção de modo já disponível.
+    - [§4.0] Modos no Chat: Liberdade da IA : É o modo de autonomia de abordagem.
+                A IA pode explorar, analisar, planejar, decidir a sequência de ferramentas e implementar a solução.
+                Não recebe um roteiro obrigatório de indexação ou investigação imposto pelo Grifo.
+                Pode executar verificações pertinentes e escolher abordagens diferentes das sugeridas pelo Grifo.
+                Não recebe autorização para trabalho fora do pedido só porque está no modo livre.
+                Não ganha ferramentas que não estejam habilitadas na interface.
+
+                
+- **Grifo Agent:** coordena o ambiente, disponibiliza ferramentas e prepara o contexto.
+- **IA executora:** raciocina, escolhe abordagens e realiza o trabalho autorizado.
+- **Task Intelligence:** organiza objetivos, escopo, critérios, contexto e continuidade das tarefas.
+- **Sentinela:** observa operações, registra evidências e acompanha alterações.
+- **Memória e conhecimento:** preservam informações em bancos SQLite, árvores, índices e registros de histórico.
+                
+                
+## CAMADA 3 : Ferramentas :
+a 
+    - [§1.0] GrigoAgente : Guarda informações dos arquivos Em Banco De Dados Funções e entrega de Forma Inteligente Instruções a uma I.A ou varias
+    - [§1.1.0] : Resumo : 
+    - [§1.1.1] : Gerencia As Etapas de uma tarefa e Entrega a I.A ou a varias I.A.S 
+    - [§1.1.1] : Orquestra varias I.A.S a uma Pasta e seus arquivos
+    - [§1.2] Orquestração de IAs: seleção, distribuição e acompanhamento do trabalho.
+    - [§1.1.0] : Resumo : 
+    - [§1.1.1] : Gerencia As Etapas de uma tarefa e Entrega a I.A ou a varias I.A.S 
+    - [§1.1.1] : Orquestra varias I.A.S a uma Pasta e seus arquivos
+    - [§1.2.0] : Ferramentas Usadas do Grifo Agente : 
+    - [§1.2.2] GIT : ### Integração com Git
+O backend e o runner oferecem `git_inspect` e as rotas `/api/git/{status,diff,diff_full,diff_staged,log,branches}`, `POST /api/git/sync`, `GET /api/git/history`. A integração usa o executável Git instalado no sistema, sem dependência Rust adicional, e é estritamente somente leitura. Por segurança, a raiz do repositório precisa ser exatamente a pasta autorizada; repositórios pais ou externos são recusados. Nenhum comando arbitrário é aceito, e não há `add`, `commit`, `reset`, `clean`, `pull` ou `push` automático. Checkpoints/commits controlados com aprovação explícita ficam para uma etapa posterior.
+
+    - [§1.3] GrigoAgente : Guarda informações dos arquivos Em Banco De Dados Funções e entrega de Forma Inteligente Instruções a uma I.A ou varias
+    
+    - [§1.3] 🐜🎩 AntHAT : Gerenciamento de tarefas:  Task Intelligence :
+    Estados persistidos nesta etapa: `prepared`, `running`, `partial`, `blocked`, `completed`, `failed`, `cancelled` e `needs_user`.
+    - [§1.4] Handoff — Módulo de transferência e continuidade de contexto : Handoff significa transferência de responsabilidade e contexto de uma tarefa para outra IA (ou outro executor).
+Responsável por:
+- Criar snapshots versionados das missões.
+- Converter o estado da tarefa em um formato independente de modelo.
+- Preparar contexto para diferentes IAs.
+- Recuperar o estado de uma missão interrompida.
+- Transferir tarefas entre modelos, provedores e sessões.
+- Preservar evidências, decisões e pendências.
+- Evitar perda de contexto e repetição de trabalho.  
+
+
+    - [§2.0] : 🐙🎩 : OctopusHAT — Gerenciador de Memória e Conhecimento 
+Responsável por organizar, preservar, relacionar e disponibilizar o conhecimento utilizado pelo Grifo Agent.
+administra a organização do conhecimento, enquanto os bancos são estruturas de armazenamento.
+
+    - [§2.1] Memória e conhecimento:
+        Preserva informações em bancos SQLite, árvores, índices e registros de histórico.
+        Organiza o conhecimento do programa e dos projetos, permitindo sua recuperação e utilização pelas IAs.
+
+    - [§2.2] SQLite — Persistência de dados:
+        - **Dados do programa:** armazenados na raiz do Grifo Agent, dentro de `/Database`.
+        - **Dados dos projetos:** armazenados em `projeto/GrifoAgente`.
+        - **Histórico:** armazenado em `~/Documentos/GrifoAgente/nome-do-projeto`.
+    - [§2.3.0] construir e recontruir os bancos: Informações do banco dentro de `/docs/verdade/Database`:a pasta verdade é pra explicar o real funcionamento principalmente do banco de dados. 
+    - [§2.3.1] Nome +sql.txt: estrutura física real do banco.
+    - [§2.3.1] Nome +regras.txt: regras, finalidade e responsabilidades.
+    - [§2.3.1] Nome +FUNCOES.txt: funções do código que interagem com o banco.
+
+
+
+    - [§3.0] : 🤖🕹️ : IA EXTERNA(S) — Execução de tarefas 
+
+ - [§4] GRIFO SENTINELA — 🛡️ Sentinela — O observador e auditor do Grifo Agent
+A Sentinela não é uma IA executora. Ela é o sistema responsável por observar, registrar, verificar e documentar o trabalho realizado por outras IAs dentro do Grifo Agent.
+
+Imagine que o Grifo seja o líder de uma orquestra. Ele entrega uma missão a uma IA executora, mas não precisa depender exclusivamente da palavra dela para saber o que aconteceu. A Sentinela acompanha o trabalho e coleta evidências.
+- [§4.1.0] SENTINELA — O que a Sentinela faz?
+- [§4.1.1] Observa: acompanha as ferramentas utilizadas pela IA executora e as operações realizadas.
+- [§4.1.2] Registra: armazena eventos, argumentos, resultados e informações das missões.
+- [§4.1.3] Audita arquivos: identifica arquivos criados, modificados ou removidos.
+- [§4.1.4] Verifica alterações: utiliza hashes para comparar o estado anterior e posterior dos arquivos.
+- [§4.1.5] Acompanha o SQL: registra evidências de alterações em bancos de dados.
+- [§4.1.6] Acompanha funções: ajuda a identificar mudanças na estrutura do código.
+- [§4.1.7] Organiza pendências: registra o que foi concluído, o que falta e o que precisa de validação.
+- [§4.1.8] Prepara a retomada: permite que outra IA continue uma missão sabendo onde a anterior parou.
+
+- [§4.2.0] Estrutura/Como funciona uma missão?
+-------------------------------------------------------------------------------------
+| 🦅 Grifo Agent : Define a missão, os objetivos e os critérios de aceitação.         |
+|        ↧
+| 🤖 IA executora : Trabalha no código, nos arquivos e nos bancos de dados.
+|        ↧
+| 🛡️ Sentinela: Observa eventos, registra evidências, compara arquivos e identifica alterações.
+|        ↧
+| 📚 Memória do Grifo: Recebe registros, propostas, resultados e informações para continuidade da missão.
+-------------------------------------------------------------------------------------
+
+
+ 
+## Mascarados 🎭 e Professores 👨‍🏫 (planejado)
+
+Mascarados são personas de prompt sobre a IA do Grifo (Analista de Sistemas, Implementador, Revisor/QA): simples e econômicos, mas não especialistas estruturais. Professores são os mesmos papéis como módulos de software reais, com ferramentas e processos próprios e resultados verificáveis. Nenhum dos dois está implementado. Regra: nenhum módulo declara sucesso só porque o modelo disse que terminou; é preciso evidência (diff, compilação, teste, relatório).
+
+## CAMADA 4 : Infraestrutura
+
+- [§1.0] 
+            Guarda informaçõe do progama na raiz do GrifoAgente, 
+Próximas evoluções
+
+            Guarda os dados via .sqlite 
+[§2,0] 
+            Orquestra varias I.A.S a uma Pasta e seus arquivos
+-    
+
+
+
 
 ## Conhecimento relacional: árvores, genealogia e grafos
 
