@@ -17,6 +17,14 @@ pub enum KnowledgeSource {
     ConversationHistory,
     TaskRecord,
     SentinelEvidence,
+    /// Documentação textual dos bancos e suas regras em docs/verdades/Database/.
+    DatabaseDocumentation,
+    /// Catálogo declarativo dos bancos mantido pelo código.
+    DatabaseCatalog,
+    /// Schema físico observado diretamente no SQLite.
+    DatabaseSchema,
+    /// Resultado de uma inspeção direta, como integrity_check ou foreign_key_check.
+    DatabaseInspection,
     HumanInput,
     /// Declaração feita por um executor/modelo; não equivale a evidência observada.
     ExecutorDeclaration,
@@ -29,6 +37,8 @@ pub enum KnowledgeSource {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum KnowledgeReliability {
+    /// Informação declarada em documentação; pode estar desatualizada e exige conferência.
+    Documented,
     /// A fonte foi verificada e sustenta explicitamente o conteúdo registrado.
     Confirmed,
     /// O Grifo observou o evento diretamente por uma ferramenta ou mecanismo próprio.
@@ -143,7 +153,7 @@ impl KnowledgeBundle {
             return Err(format!("O pacote já contém o ID '{}'.", item.id));
         }
         if self.items.len() >= MAX_BUNDLE_ITEMS {
-            return Err(format!("O pacote já atingiu o limite de {MAX_BUNDLE_ITEMS} itens."));
+            return Err(format!("O pacote já atingiu o limite de {} itens.", MAX_BUNDLE_ITEMS));
         }
         let current_bytes: usize = self.items.iter().map(|existing| existing.content.len()).sum();
         if current_bytes.saturating_add(item.content.len()) > MAX_BUNDLE_CONTENT_BYTES {
@@ -160,7 +170,7 @@ impl KnowledgeBundle {
             return Err("A justificativa de omissão deve ter entre 1 e 1.024 bytes.".into());
         }
         if self.omitted_reasons.len() >= MAX_OMITTED_REASONS {
-            return Err(format!("O pacote já atingiu o limite de {MAX_OMITTED_REASONS} justificativas."));
+            return Err(format!("O pacote já atingiu o limite de {} justificativas.", MAX_OMITTED_REASONS));
         }
         self.omitted_reasons.push(reason);
         Ok(())
@@ -235,5 +245,34 @@ mod tests {
     #[test]
     fn rejects_empty_content() {
         assert!(item("k1", "  ").validate().is_err());
+    }
+
+    #[test]
+    fn documentation_is_not_treated_as_observation() {
+        let documented = KnowledgeItem {
+            id: "db-rule-1".into(),
+            subject: "Regra declarada do banco".into(),
+            content: "A documentação declara que este módulo é o escritor.".into(),
+            reliability: KnowledgeReliability::Documented,
+            reference: KnowledgeReference {
+                source: KnowledgeSource::DatabaseDocumentation,
+                reference_id: "docs/verdades/Database/example+regras.txt".into(),
+                path: Some("docs/verdades/Database/example+regras.txt".into()),
+                revision: Some("commit-sha".into()),
+            },
+            tags: vec!["database".into(), "documentation".into()],
+        };
+
+        assert!(documented.validate().is_ok());
+        assert_eq!(
+            serde_json::to_string(&documented.reliability).unwrap(),
+            "\"documented\""
+        );
+        assert_eq!(
+            serde_json::to_string(&documented.reference.source).unwrap(),
+            "\"database_documentation\""
+        );
+        assert_ne!(documented.reliability, KnowledgeReliability::Observed);
+        assert_ne!(documented.reliability, KnowledgeReliability::Confirmed);
     }
 }
