@@ -202,14 +202,11 @@ pub struct UpdateWorkTaskStatus {
 }
 
 pub fn status_transition_allowed(from: &str, to: &str) -> bool {
-    match from {
-        "prepared" => matches!(to, "running" | "cancelled" | "needs_user"),
-        "running" => matches!(to, "partial" | "blocked" | "completed" | "failed" | "cancelled" | "needs_user"),
-        "partial" => matches!(to, "running" | "blocked" | "completed" | "cancelled" | "needs_user"),
-        "blocked" => matches!(to, "running" | "cancelled" | "needs_user"),
-        "needs_user" => matches!(to, "running" | "cancelled"),
-        "failed" => matches!(to, "running" | "cancelled"),
-        "completed" | "cancelled" => false,
+    match (
+        crate::ant_hat::MissionStatus::parse(from),
+        crate::ant_hat::MissionStatus::parse(to),
+    ) {
+        (Ok(current), Ok(next)) => current.allows(next),
         _ => false,
     }
 }
@@ -220,7 +217,7 @@ pub fn set_status(id: i64, status: &str, note: &str) -> Result<WorkTask, String>
 
 pub fn set_status_with_source(id: i64, status: &str, note: &str, source: &str) -> Result<WorkTask, String> {
     const VALID: &[&str] = &["prepared", "running", "partial", "blocked", "completed", "failed", "cancelled", "needs_user"];
-    if !matches!(source, "user" | "sentinel") { return Err("Origem de transição inválida.".into()); }
+    if !matches!(source, "user" | "sentinel" | "ant_hat") { return Err("Origem de transição inválida.".into()); }
     let next = status.trim().to_ascii_lowercase();
     if !VALID.contains(&next.as_str()) { return Err("Estado inválido.".into()); }
     let note = note.trim();
