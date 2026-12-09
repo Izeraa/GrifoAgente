@@ -711,10 +711,18 @@ pub fn apply_analysis(name: &str, node_id: i64, answer: &str) -> R<Value> {
     if missing > 0 {
         let pct = done * 100 / (done + missing);
         let st = if pct >= 100 { "concluido" } else { "em andamento" };
-        tx.execute("UPDATE tree_nodes SET percent=?1, status=?2 WHERE id=?3", params![pct, st, node_id]).map_err(s)?;
+        tx.execute(
+            "UPDATE tree_nodes SET percent=?1, status=?2 WHERE id=?3",
+            params![pct, st, node_id],
+        )
+        .map_err(s)?;
     }
     let (percent, status): (i64, String) = tx
-        .query_row("SELECT percent,status FROM tree_nodes WHERE id=?1", [node_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_row(
+            "SELECT percent,status FROM tree_nodes WHERE id=?1",
+            [node_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
         .map_err(s)?;
     let funcs = funcs_text(&tx, node_id)?;
     tx.commit().map_err(s)?;
@@ -726,7 +734,13 @@ fn emoji(name: &str, is_dir: bool) -> &'static str {
     if is_dir {
         return "📁";
     }
-    match name.rsplit('.').next().unwrap_or("").to_lowercase().as_str() {
+    match name
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_lowercase()
+        .as_str()
+    {
         "rs" => "🦀",
         "txt" | "md" => "📝",
         "png" | "jpg" | "jpeg" | "gif" => "🖼️",
@@ -1319,7 +1333,10 @@ mod schema_tests {
 
         let cleared = apply_analysis("Projeto", 1, "(nenhuma função)").unwrap();
         assert_eq!(cleared["count"], 0);
-        assert_eq!(cleared["funcs"].as_str().unwrap(), "✗ fn planned() — pendente");
+        assert_eq!(
+            cleared["funcs"].as_str().unwrap(),
+            "✗ fn planned() — pendente"
+        );
     }
 
     #[test]
