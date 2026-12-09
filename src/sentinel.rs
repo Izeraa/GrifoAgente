@@ -107,9 +107,9 @@ pub fn initialize()->rusqlite::Result<()> {
     let linked=rows.collect::<rusqlite::Result<Vec<_>>>()?;
     drop(q);
     for task_id in linked {
-        if let Ok(Some(task))=crate::task_intelligence::get(task_id) {
+        if let Ok(Some(task))=crate::ant_hat::get(task_id) {
             if task.status=="running" {
-                let _=crate::task_intelligence::set_status_with_source(
+                let _=crate::ant_hat::set_status_with_source(
                     task_id,"partial",
                     "O processo foi encerrado antes de finalizar a missão; revisar o estado e continuar.",
                     "sentinel"
@@ -135,10 +135,10 @@ pub fn save_settings(s:&Settings)->Result<(),String>{
 fn redact(v:&mut Value){match v{Value::Object(m)=>for(k,x)in m.iter_mut(){let k=k.to_ascii_lowercase();if ["api_key","apikey","token","password","secret","authorization","credential","expected","replacement","content","private_key"].iter().any(|p|k.contains(p)){*x=json!("[OMITIDO]")}else{redact(x)}},Value::Array(a)=>for x in a{redact(x)},_=>()}}
 fn safe_goal(s:&str)->String{s.split_whitespace().map(|w|{let l=w.to_ascii_lowercase();if l.starts_with("sk-")||l.starts_with("ghp_")||l.starts_with("github_pat_"){"[SEGREDO OMITIDO]"}else{w}}).collect::<Vec<_>>().join(" ").chars().take(2000).collect()}
 pub fn start_mission(goal:&str,task_id:Option<i64>,executor_provider:&str,executor_model:&str)->rusqlite::Result<i64>{
- let task=task_id.and_then(|id|crate::task_intelligence::get(id).ok().flatten());
+ let task=task_id.and_then(|id|crate::ant_hat::get(id).ok().flatten());
  let linked_task_id=if let Some(task)=task.as_ref(){
   if task.status=="running"{Some(task.id)}
-  else if crate::task_intelligence::status_transition_allowed(&task.status,"running") && crate::task_intelligence::set_status_with_source(task.id,"running","Sentinela iniciou a execução desta tarefa.","sentinel").is_ok(){Some(task.id)}
+  else if crate::ant_hat::status_transition_allowed(&task.status,"running") && crate::ant_hat::set_status_with_source(task.id,"running","Sentinela iniciou a execução desta tarefa.","sentinel").is_ok(){Some(task.id)}
   else{None}
  }else{None};
  let stored_goal=task.as_ref().map(|t|t.goal.as_str()).unwrap_or(goal);
@@ -176,9 +176,9 @@ pub fn finish_mission(id:i64,status:&str)->rusqlite::Result<()>{
  tx.commit()?;
  if changed>0 {
   if let Some(task_id)=task_id {
-   if let Ok(Some(task))=crate::task_intelligence::get(task_id) {
-    if crate::task_intelligence::status_transition_allowed(&task.status,task_status) {
-     crate::task_intelligence::set_status_with_source(task_id,task_status,note,"sentinel")
+   if let Ok(Some(task))=crate::ant_hat::get(task_id) {
+    if crate::ant_hat::status_transition_allowed(&task.status,task_status) {
+     crate::ant_hat::set_status_with_source(task_id,task_status,note,"sentinel")
       .map_err(|error|rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(error))))?;
     }
    }
@@ -272,7 +272,7 @@ mod database_tests {
     #[test]
     fn creates_versioned_sentinel_database_and_default_settings() {
         let _dir = crate::storage::paths::TestDataDir::new("sentinel-schema");
-        crate::task_intelligence::initialize().unwrap();
+        crate::ant_hat::initialize().unwrap();
         initialize().unwrap();
         let conn = db().unwrap();
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
