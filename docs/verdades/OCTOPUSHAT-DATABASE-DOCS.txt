@@ -271,3 +271,55 @@ VALIDAÇÃO
 Os testes foram escritos, mas cargo fmt --check, cargo check e cargo test ainda
 precisam ser executados no ambiente do projeto. Não considerar a etapa validada
 até essas verificações serem executadas.
+
+
+ADAPTADOR DO ÍNDICE TÉCNICO DE SÍMBOLOS E CHAMADAS
+===================================================
+
+Implementado:
+- src/octopus_hat/code_symbols.rs
+- módulo público octopus_hat::code_symbols
+- API load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, String>
+
+Propriedade:
+- src/symbols.rs continua proprietário do parser lexical, do schema, da indexação
+  e das operações de análise de impacto.
+- O adaptador não percorre arquivos Rust, não executa parser e não indexa novamente.
+- Foi adicionada em symbols.rs a API knowledge_snapshot(workspace, symbol_offset,
+  call_offset, limit), que abre symbols.sqlite3 com SQLITE_OPEN_READ_ONLY.
+- A API read-only exige workspace existente, calcula a mesma identidade canônica
+  usada pela indexação, valida user_version e as tabelas e pagina símbolos/chamadas.
+- Banco ausente ou schema/versão desconhecidos geram erro; nenhuma inicialização,
+  migração, criação ou gravação é tentada.
+
+Conteúdo:
+- símbolos: caminho relativo, nome, tipo e linhas inicial/final;
+- chamadas: arquivo chamador, função chamadora, nome do alvo e linha;
+- identidade do workspace/repositório e offsets de paginação.
+Cada página vira um KnowledgeItem independente.
+
+Proveniência e limites:
+- source = code_symbol_index
+- reliability = observed: representa o conteúdo observado no banco, não garante
+  que o índice esteja atualizado em relação ao código-fonte atual.
+- A indexação é derivada e pode estar desatualizada; reindexação continua sendo
+  operação explícita de symbols.rs, fora deste adaptador.
+- Páginas de até 16 símbolos e 16 chamadas são consultadas por vez.
+- Página acima de 64 KiB é omitida integralmente com justificativa.
+- O pacote respeita os limites globais de 512 itens e 1 MiB.
+- Não há resolução semântica de chamadas: o parser existente é lexical e pode
+  registrar referências ambíguas por nome. O adaptador preserva essa limitação,
+  não transforma chamadas em dependências confirmadas.
+- O adaptador não infere relações entre símbolos e índices lógicos § ou árvores;
+  apenas preserva dados para composição futura.
+
+TESTES ESCRITOS
+- cria workspace Rust de teste, indexa explicitamente pelo módulo proprietário,
+  consulta pelo adaptador e compara os bytes do SQLite antes/depois;
+- verifica símbolos, chamadas e proveniência Observed;
+- confirma que consulta de workspace não cria symbols.sqlite3 ausente.
+
+VALIDAÇÃO
+Os testes foram escritos. cargo fmt --check, cargo check e cargo test ainda precisam
+ser executados no ambiente do projeto. Não considerar esta etapa compilada ou validada
+até a execução dessas verificações.
