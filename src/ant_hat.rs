@@ -3,7 +3,7 @@
 //! Diferente de tasks.sqlite3, que guarda jobs internos do scheduler.
 use rusqlite::{params, Connection, OptionalExtension};
 
-/// AntHAT coordinates missions; Task Intelligence remains the owner of task data.
+/// AntHAT owns the mission intent, lifecycle rules, persistence and continuity.
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -294,9 +294,6 @@ pub fn create(input: CreateWorkTask) -> Result<WorkTask, String> {
         required_checks: input.required_checks.clone(),
     };
     intent.validate()?;
-    if !matches!(mode.as_str(), "guided" | "free") {
-        return Err("Modo inválido: use guided ou free.".into());
-    }
     let scope = clean_list(&input.scope, "scope")?;
     let non_goals = clean_list(&input.non_goals, "non_goals")?;
     let acceptance = clean_list(&input.acceptance_criteria, "acceptance_criteria")?;
