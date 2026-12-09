@@ -28,6 +28,9 @@ O Grifo organiza o ambiente, controla as operações disponíveis e preserva o c
 
 > **O objetivo não é construir o agente mais pesado ou depender do modelo mais famoso. É desenvolver uma estrutura eficiente, inclusive para computadores com pouca memória.**
 
+> **O Grifo trabalha para que qualquer IA consiga produzir mais com os recursos que possui**.
+
+
 ## Princípios fundamentais
 
 - **Liberdade de escolha:** o usuário escolhe o modelo e o provedor de IA.
@@ -44,14 +47,6 @@ O Grifo não precisa pensar no lugar da IA. Ele precisa preparar o ambiente para
 
 O usuário continua sendo a autoridade sobre o projeto.
 
-## Filosofia : 
-> **Grifo Agent — não é um agente de IA. É o agente que permite que qualquer IA seja um agente.** 🤣
->
-> **Inteligência não é fazer mais. É fazer melhor.**
->
-> **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**
->
-> O Grifo trabalha para que qualquer IA consiga produzir mais com os recursos que possui.
 
 **O Grifo não precisa ser o melhor. Precisa ser eficiente. E eficiência também é uma forma de poder.**
 
