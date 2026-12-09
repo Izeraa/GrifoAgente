@@ -20,6 +20,20 @@ pub fn load_workspace_tree_knowledge(name: &str) -> Result<KnowledgeBundle, Stri
         return Err("Nome de workspace inválido para consulta da árvore.".into());
     }
 
+    // A API proprietária continua responsável pelo schema e pela consulta. Antes de
+    // chamá-la, este adaptador garante que o arquivo não é um symlink para fora de trees/.
+    let root = crate::storage::paths::trees_dir();
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|error| format!("Diretório de árvores indisponível: {error}"))?;
+    let candidate = root.join(format!("{name}.sqlite"));
+    let canonical_file = candidate
+        .canonicalize()
+        .map_err(|error| format!("Árvore '{name}' indisponível: {error}"))?;
+    if !canonical_file.starts_with(&canonical_root) || !canonical_file.is_file() {
+        return Err("O caminho da árvore está fora do diretório autorizado.".into());
+    }
+
     let graph = crate::tree::load(name)?;
     let content = serde_json::to_string_pretty(&graph)
         .map_err(|error| format!("Não foi possível serializar a árvore '{name}': {error}"))?;
