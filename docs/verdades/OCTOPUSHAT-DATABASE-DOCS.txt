@@ -175,3 +175,46 @@ TESTES ESCRITOS
 - exige seleção explícita para bancos por workspace.
 
 A compilação e a execução dos testes ainda precisam ser confirmadas no ambiente do projeto.
+
+
+ADAPTADOR DAS ÁRVORES POR WORKSPACE
+===================================
+
+Implementado:
+- src/octopus_hat/workspace_trees.rs
+- módulo público octopus_hat::workspace_trees
+
+APIs:
+- load_workspace_tree_knowledge(name: &str) -> Result<KnowledgeBundle, String>
+- load_all_workspace_tree_knowledge() -> Result<KnowledgeBundle, String>
+
+Propriedade e fluxo:
+- src/tree.rs continua proprietário do schema, das consultas e da validação das árvores.
+- O adaptador consulta tree::load (leitura) e tree::list (inventário).
+- Não abre SQLite diretamente, não grava, não migra e não altera árvores.
+- Antes de consultar uma árvore, valida o nome e confirma que o caminho canônico
+  permanece dentro de Database/trees; symlinks que escapem dessa pasta são recusados.
+- Cada árvore é representada por um KnowledgeItem com source=project_tree e
+  reliability=observed. O conteúdo inclui o grafo retornado pela API: nós, setas,
+  funções e metadados.
+- A referência identifica Database/trees/<workspace>.sqlite.
+- Cada item respeita o limite de 64 KiB; árvore maior é omitida com justificativa,
+  nunca truncada como se estivesse completa.
+- A consulta em lote respeita o limite de 512 itens e registra falhas individuais.
+
+Limitações:
+- A API tree::list atualmente retorna lista vazia quando read_dir falha; assim,
+  uma pasta inacessível pode parecer uma lista sem árvores. A API ainda não distingue
+  ausência de diretório de falha de leitura.
+- O adaptador não carrega simultaneamente todas as árvores acima do limite do pacote.
+- Não cruza ainda nós das árvores com índices lógicos §, símbolos do código ou Git.
+- O adaptador não interpreta semanticamente as relações; preserva os dados para
+  consumidores posteriores do OctopusHAT.
+
+TESTES ESCRITOS
+- rejeita nome inválido;
+- cria árvore temporária e consulta via módulo proprietário, classificando o resultado
+  como Observed e verificando nós/setas;
+- registra árvore ausente sem inventar conhecimento.
+
+A compilação e a execução dos testes ainda precisam ser confirmadas no ambiente do projeto.
