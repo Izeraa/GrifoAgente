@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod code_symbols;
 pub mod database_docs;
 pub mod database_inspection;
 pub mod git_impact;
