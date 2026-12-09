@@ -90,7 +90,7 @@ Se a branch principal avançou, atualize este documento e os mapas relacionados 
 - A seleção é persistida no navegador; o backend mantém compatibilidade com clientes antigos, que caem no modo orientado.
 - Ver `docs/MODOS-DE-TRABALHO-IA-EXTERNA.md`.
 
-**Task Intelligence ainda está em implementação:** ver `docs/TASK-INTELLIGENCE.md`. Não afirmar que TaskSpec, Context Builder, prévia de Task Packet ou handoff versionado já existem só porque a especificação foi criada.
+**Task Intelligence está parcialmente implementada:** a especificação está em `docs/regras_gerais/entrada/TASK-INTELLIGENCE.md`. Já existem persistência de tarefas, Task Packet, Context Builder inicial, snapshots versionados e retomada de contexto. Ainda não existe um contrato canônico de Handoff com versão de schema própria, separado do texto renderizado para o executor.
 
 ### Workspace e edição
 - Leitura/listagem de arquivos dentro da pasta autorizada.
@@ -126,13 +126,13 @@ Se a branch principal avançou, atualize este documento e os mapas relacionados 
 - Não move nem reorganiza arquivos físicos e não substitui a Árvore.
 
 ### Task Intelligence inicial
-- `src/task_intelligence.rs` persiste tarefas de trabalho do usuário na tabela `work_tasks` do banco principal `grifo.sqlite3`; isso é separado da fila interna do scheduler em `tasks.sqlite3`.
+- `src/task_intelligence.rs` persiste tarefas de trabalho do usuário e snapshots em `Database/work_tasks.sqlite3` (via catálogo/caminhos de armazenamento); isso é separado da fila interna do scheduler em `tasks.sqlite3`.
 - Campos iniciais: objetivo, modo guided/free, escopo, não-objetivos, critérios de aceitação, verificações e estado inicial.
 - APIs: `POST/GET /api/work-tasks`, `GET /api/work-tasks/{id}`, `GET /api/work-tasks/{id}/packet`, `PUT /api/work-tasks/{id}/status` e `GET /api/work-tasks/{id}/status-history`.
 - Estados aceitos: `prepared`, `running`, `partial`, `blocked`, `completed`, `failed`, `cancelled`, `needs_user`; transições são validadas e cada mudança manual gera histórico. Isso não comprova conclusão da execução.
 - Comandos `/tarefa <objetivo>`, `/tarefas` e `/status-tarefa <id> | <estado> | [observação]` nos dois chats. `/tarefa` salva e entrega o Task Packet ao modelo na mesma chamada.
-- O Context Builder inicial combina TaskSpec, histórico, missões e artefatos do Sentinela. Ainda não consulta dinamicamente Árvore, índice de símbolos, Git ou decisões; edição da tarefa e vínculo dos artefatos a critérios de aceitação continuam pendentes.
-- Com Sentinela ativo e ferramentas habilitadas, o runner associa a missão à tarefa e registra arquivos alterados com hashes antes/depois. Antes da retomada, compara os hashes conhecidos com o workspace e acrescenta alertas ao prompt; não sobrescreve divergências. Handoffs versionados são salvos em `work_task_handoffs`; use `/handoff <id>` para criar uma versão, `/handoffs <id>` para listar versões e `/continuar <id>` para entregar o contexto à IA selecionada. Uma sessão concluída deixa a tarefa em `partial` até revisão humana.
+- O Context Builder inicial combina TaskSpec, histórico de estados, missões/eventos/artefatos do Sentinela, estado Git, commits recentes, mapas cadastrados da Árvore, índices lógicos e símbolos já indexados. A recuperação é somente leitura e lexical, não reconstrói índices; edição da tarefa e vínculo dos artefatos a critérios de aceitação continuam pendentes.
+- Com Sentinela ativo e ferramentas habilitadas, o runner associa a missão à tarefa e registra operações/artefatos observados com hashes antes/depois. Antes da retomada, compara hashes conhecidos com o workspace e acrescenta alertas ao contexto; não sobrescreve divergências. Handoffs versionados são salvos em `work_task_handoffs`. As rotas HTTP confirmadas são `POST/GET /api/work-tasks/{id}/handoffs`; o pacote de continuidade é gerado por `context_packet_with_workspace`. Os comandos de chat descritos em versões anteriores devem ser considerados interface de prompt, não API dedicada, até validação funcional específica. Uma sessão concluída deixa a tarefa em `partial` até revisão humana.
 - Especificação: `docs/TASK-INTELLIGENCE.md`.
 
 ### Tarefas em segundo plano
@@ -398,7 +398,7 @@ Commit / PR:
 
 ## Context Builder — atualização
 
-O contexto de tarefas e handoffs agora pode incluir estado Git atual e trechos de até três mapas da Árvore selecionados por correspondência lexical com o objetivo. A consulta é somente leitura e declara limites e ausência de resultados; não reconstrói índices nem altera o workspace. Consulte `docs/TASK-INTELLIGENCE.md` para o comportamento e as limitações exatas.
+O contexto de tarefas e handoffs inclui estado Git atual, commits recentes, trechos de até três mapas da Árvore selecionados lexicalmente, índices lógicos e símbolos já indexados. A consulta é somente leitura; não reconstrói índices nem altera o workspace. Consulte `docs/regras_gerais/entrada/TASK-INTELLIGENCE.md` para o comportamento e as limitações exatas.
 
 
 A recuperação do Context Builder também pesquisa símbolos do índice de Projetos existente, restrita a raízes canônicas dentro da pasta autorizada e com timestamp da última indexação. A busca não atualiza índices automaticamente; resultados podem estar desatualizados.
