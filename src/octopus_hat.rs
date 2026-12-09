@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod database_docs;
+
 /// Fontes de onde uma afirmação pode ter sido obtida.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
