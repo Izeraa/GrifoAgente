@@ -65,7 +65,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
         lifecycle: Lifecycle::PerWorkspace,
         rebuildable: false,
         writer: "tree.rs e editor web/grifo",
-        reader: "tree.rs, knowledge.rs e task_intelligence.rs",
+        reader: "tree.rs, octopus_hat::git_impact e task_intelligence.rs",
     },
     DatabaseSpec {
         id: "conversation-memory",
@@ -85,7 +85,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
         lifecycle: Lifecycle::Active,
         rebuildable: true,
         writer: "git_history.rs — sincronização explícita do histórico.",
-        reader: "git.rs e knowledge.rs por API proprietária.",
+        reader: "git.rs e octopus_hat::git_impact por API proprietária.",
     },
     DatabaseSpec {
         id: "providers",
@@ -105,7 +105,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
         lifecycle: Lifecycle::Active,
         rebuildable: false,
         writer: "indices.rs — catálogo, associações e relações §.",
-        reader: "indices.rs, knowledge.rs e task_intelligence.rs por API proprietária.",
+        reader: "indices.rs, octopus_hat::git_impact e task_intelligence.rs por API proprietária.",
     },
     DatabaseSpec {
         id: "code-symbols",
