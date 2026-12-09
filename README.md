@@ -1,7 +1,8 @@
 # Grifo Agent 🦅
-
 ## O agente que permite que qualquer IA seja um agente.
 
+## Informações Tecnicas : 
+> Um agente local em Rust: interface web, modelo de IA de sua escolha, ferramentas restritas a uma pasta autorizada e memória em SQLite.
 > Um agente local desenvolvido em Rust, com interface web, memória SQLite, ferramentas controladas e suporte a modelos de IA locais ou externos.
 
 O Grifo conecta uma IA a um ambiente de trabalho autorizado. Ele fornece contexto, memória e ferramentas para que o modelo escolhido consiga trabalhar com arquivos, projetos e código.
@@ -43,11 +44,6 @@ O Grifo não precisa pensar no lugar da IA. Ele precisa preparar o ambiente para
 
 O usuário continua sendo a autoridade sobre o projeto.
 
-
-
-# Grifo Agent 🦅
-## Informações Tecnicas : 
-> Um agente local em Rust: interface web, modelo de IA de sua escolha, ferramentas restritas a uma pasta autorizada e memória em SQLite.
 ## Filosofia : 
 > **Grifo Agent — não é um agente de IA. É o agente que permite que qualquer IA seja um agente.** 🤣
 >
