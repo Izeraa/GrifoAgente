@@ -21,6 +21,7 @@ Há documentos históricos e técnicos diretamente em `docs/`. Eles não foram m
 | Arquitetura, filosofia e identidade | `verdades/`, `futuroproximo/` ou `futurolongo/` | Distinguir decisões confirmadas de visão e propostas. |
 | Documentação de bancos (SQL, regras e funções) | `verdades/Database/` | Comparar com schemas e bancos atuais; preservar contratos ainda válidos. |
 | Planos, roadmap e evolução | `futuroproximo/` ou `futurolongo/` | Verificar prioridade, estado e se a proposta continua válida. |
+| `PLANO-GERENCIAMENTO-BANCOS.md` | `futuroproximo/PLANO-GERENCIAMENTO-BANCOS.md` | [CONCLUÍDO] Realocado; preservado o conteúdo e marcado como planejado. |
 | Diagnósticos, revisões e relatórios | `regras_gerais/` ou arquivo histórico | Conferir data, evidências, atualidade e conclusões. |
 | Documentos de continuidade e handoff para IAs | `regras_gerais/` ou referência específica | Separar instruções operacionais atuais de registros históricos. |
 
@@ -34,7 +35,8 @@ Há documentos históricos e técnicos diretamente em `docs/`. Eles não foram m
 
 ## Próximas etapas
 
-- [ ] Inventariar individualmente os documentos legados da raiz de `docs/`.
+- [x] Identificar e realocar `PLANO-GERENCIAMENTO-BANCOS.md` para `docs/futuroproximo/`.
+- [ ] Inventariar individualmente os demais documentos legados da raiz de `docs/`.
 - [ ] Conferir os documentos de banco com os schemas e bancos realmente usados pelo código.
 - [ ] Identificar cópias divergentes e links internos que precisam de atualização.
 - [ ] Realocar documentos revisados para suas áreas definitivas.
