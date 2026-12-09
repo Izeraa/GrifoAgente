@@ -11,7 +11,7 @@
 O snapshot consultado antes desta atualização tinha como HEAD `245bb267f5f067676f68a24d3f8cf1e82800a0a6`. Esse SHA é apenas a base desta revisão; confira sempre o HEAD atual da `main` antes de editar.
 
 ### Memória histórica e Context Builder
-- Implementação inicial em `src/history_memory.rs`; documentação funcional em [docs/MEMORIA-HISTORICA-E-CONTEXTO.md](docs/MEMORIA-HISTORICA-E-CONTEXTO.md).
+- Implementação inicial em `src/history_memory.rs`; documentação funcional em [docs/MEMORIA-HISTORICA-E-CONTEXTO.md](regras_gerais/entrada/MEMORIA-HISTORICA-E-CONTEXTO.md).
 - Arquivos históricos são armazenados fora do workspace do projeto, em `XDG_DOCUMENTS_DIR` ou `~/Documentos/GrifoAgente/<projeto>/`, com permissões privadas no Linux.
 - O histórico é evidência do que foi dito/registrado, não conhecimento confirmado. A recuperação atual é lexical e limitada; não confundir diretórios criados para futuras categorias com um workflow de classificação já implementado.
 - O Context Builder seleciona contexto inicial e registra auditoria do que foi selecionado/omitido. A expansão interativa solicitada pela IA ainda está pendente.
@@ -19,11 +19,11 @@ O snapshot consultado antes desta atualização tinha como HEAD `245bb267f5f0676
 
 ### Identidade visual oficial do Grifo Client
 - Mascote aprovado: Grifo cientista com óculos de cientista, jaleco branco e camisa preta por baixo; aparência modesta, sem shorts visíveis.
-- Especificação: [docs/IDENTIDADE-VISUAL-GRIFO.md](docs/IDENTIDADE-VISUAL-GRIFO.md).
+- Especificação: [docs/IDENTIDADE-VISUAL-GRIFO.md](regras_gerais/entrada/IDENTIDADE-VISUAL-GRIFO.md).
 - A tela Modo Grifo já referencia `web/grifo/grifo-avatar.jpg`. Não afirmar que o arquivo raster foi substituído pelo novo desenho sem conferir o conteúdo real do asset. A especificação e os textos alternativos podem ser atualizados separadamente; a troca do bitmap exige o arquivo final aprovado.
 
 ### Como outra IA deve revisar
-- Leia [docs/REVISAO-POR-OUTRA-IA.md](docs/REVISAO-POR-OUTRA-IA.md) antes de propor alterações.
+- Leia [docs/REVISAO-POR-OUTRA-IA.md](regras_gerais/entrada/REVISAO-POR-OUTRA-IA.md) antes de propor alterações.
 - Trate o mantenedor como autoridade final sobre produto, prioridades e decisões. Outra IA é colaboradora/revisora; não assume propriedade nem altera objetivos silenciosamente.
 - Primeiro reproduza/inspecione o problema, depois apresente evidências, impacto, correção mínima e testes. Não marque comportamento como validado apenas porque compila.
 - Preserve mudanças existentes na `main`; nunca faça reset/force-push nem remova dados/arquivos sem autorização explícita.
@@ -179,7 +179,7 @@ server.rs (Axum: rotas, validação, estado)
 
 ## 6. Estrutura do repositório
 
-Consulte [docs/AI-CODE-MAP.md](docs/AI-CODE-MAP.md) para o inventário de arquivos e a responsabilidade de cada módulo.
+Consulte [docs/AI-CODE-MAP.md](regras_gerais/entrada/AI-CODE-MAP.md) para o inventário de arquivos e a responsabilidade de cada módulo.
 
 Visão resumida:
 - `src/`: backend Rust.
@@ -196,7 +196,7 @@ Visão resumida:
 
 ## 7. Persistência e bibliotecas de dados
 
-Consulte [docs/AI-DATA-MODEL.md](docs/AI-DATA-MODEL.md) para os bancos, tabelas e relações.
+Consulte [docs/AI-DATA-MODEL.md](regras_gerais/entrada/AI-DATA-MODEL.md) para os bancos, tabelas e relações.
 
 Diretório local esperado:
 ```text
@@ -235,7 +235,7 @@ Não existe framework JavaScript listado em `Cargo.toml`; o frontend é HTML/CSS
 
 ## 9. API HTTP
 
-A lista observada no `server.rs` está em [docs/AI-API-REFERENCE.md](docs/AI-API-REFERENCE.md). Antes de usar uma rota, confirme o handler e o formato exato no código. Não invente DTOs, campos ou respostas.
+A lista observada no `server.rs` está em [docs/AI-API-REFERENCE.md](regras_gerais/entrada/AI-API-REFERENCE.md). Antes de usar uma rota, confirme o handler e o formato exato no código. Não invente DTOs, campos ou respostas.
 
 Famílias de rotas:
 - Configuração e teste de provedor.
@@ -278,7 +278,7 @@ Não aumentar limites sem medir memória e tempo. Alguns limites relevantes est�
 - `provider_catalog.rs`: timeout de descoberta de 20 s.
 - `llm.rs`: timeout de 300 s.
 
-Os limites completos e suas ressalvas devem ser conferidos no código e em [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md). Não assumir que constantes documentadas não mudaram.
+Os limites completos e suas ressalvas devem ser conferidos no código e em [docs/GRIFO-LIMITES.md](regras_gerais/entrada/GRIFO-LIMITES.md). Não assumir que constantes documentadas não mudaram.
 
 ## 12. Instalação, execução e verificação
 
@@ -378,18 +378,18 @@ Commit / PR:
 
 ## 16. Documentos complementares
 
-- [Mapa do código](docs/AI-CODE-MAP.md)
-- [Modelo de dados e SQLite](docs/AI-DATA-MODEL.md)
-- [Referência de API](docs/AI-API-REFERENCE.md)
-- [Arquitetura modular](docs/ARQUITETURA-MODULAR.md)
-- [Executor de tarefas](docs/EXECUTOR-TAREFAS.md)
-- [Projetos e leitura](docs/PROJETOS-E-LEITURA.md)
-- [Dados locais](docs/DADOS-LOCAIS.md)
-- [Orquestração de provedores](docs/PROVIDER-ORCHESTRATION.md)
-- [Roteamento atual](docs/ROTEAMENTO-PROVEDORES.md)
+- [Mapa do código](regras_gerais/entrada/AI-CODE-MAP.md)
+- [Modelo de dados e SQLite](regras_gerais/entrada/AI-DATA-MODEL.md)
+- [Referência de API](regras_gerais/entrada/AI-API-REFERENCE.md)
+- [Arquitetura modular](regras_gerais/entrada/ARQUITETURA-MODULAR.md)
+- [Executor de tarefas](regras_gerais/entrada/EXECUTOR-TAREFAS.md)
+- [Projetos e leitura](regras_gerais/entrada/PROJETOS-E-LEITURA.md)
+- [Dados locais](regras_gerais/entrada/DADOS-LOCAIS.md)
+- [Orquestração de provedores](regras_gerais/entrada/PROVIDER-ORCHESTRATION.md)
+- [Roteamento atual](regras_gerais/entrada/ROTEAMENTO-PROVEDORES.md)
 - [Status de implementação](IMPLEMENTATION_STATUS.md)
 - [Roadmap](ROADMAP.md)
-- [Filosofia](docs/FILOSOFIA.md)
+- [Filosofia](regras_gerais/entrada/FILOSOFIA.md)
 
 ---
 

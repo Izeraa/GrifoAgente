@@ -48,7 +48,7 @@ Navegador ──HTTP──► server.rs ──► runner.rs ──► yoagent �
 
 ## Segurança (resumo)
 
-Bind somente em `127.0.0.1`; sem CORS configurado (mesma origem); sem autenticação nas rotas. Detalhes e limites: README e [docs/GRIFO-LIMITES.md](docs/GRIFO-LIMITES.md).
+Bind somente em `127.0.0.1`; sem CORS configurado (mesma origem); sem autenticação nas rotas. Detalhes e limites: README e [docs/GRIFO-LIMITES.md](../regras_gerais/entrada/GRIFO-LIMITES.md).
 
 
 ## Workspace: operações localizadas de arquivo
