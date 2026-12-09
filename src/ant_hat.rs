@@ -40,7 +40,7 @@ impl MissionStatus {
     }
 
     pub fn allows(self, next: Self) -> bool {
-        use MissionStatus::*;
+        use self::MissionStatus::*;
         match self {
             Prepared => matches!(next, Running | Cancelled | NeedsUser),
             Running => matches!(next, Partial | Blocked | Completed | Failed | Cancelled | NeedsUser),
