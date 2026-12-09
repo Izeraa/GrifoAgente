@@ -1,7 +1,7 @@
 //! Contrato canônico de transferência de missão, independente do executor.
 //!
 //! Este módulo define o formato de domínio. Não acessa SQLite, não chama provedores
-//! e não renderiza prompts. A persistência atual continua em task_intelligence.rs;
+//! e não renderiza prompts. A persistência atual continua em ant_hat.rs;
 //! a integração será feita em uma etapa posterior.
 
 use serde::{Deserialize, Serialize};
