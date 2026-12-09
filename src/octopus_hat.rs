@@ -214,11 +214,11 @@ mod tests {
 
     #[test]
     fn rejects_bundle_over_memory_budget() {
+        let items = (0..17)
+            .map(|index| item(&format!("k{index}"), &"x".repeat(MAX_ITEM_CONTENT_BYTES)))
+            .collect();
         let bundle = KnowledgeBundle {
-            items: vec![
-                item("k1", &"a".repeat(MAX_BUNDLE_CONTENT_BYTES / 2)),
-                item("k2", &"b".repeat(MAX_BUNDLE_CONTENT_BYTES / 2 + 1)),
-            ],
+            items,
             omitted_reasons: vec![],
         };
         assert!(bundle.validate().is_err());
