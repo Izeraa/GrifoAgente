@@ -121,3 +121,57 @@ src/knowledge.rs foi removido somente após:
   crate::knowledge.
 
 A compilação e os testes ainda precisam ser executados para validar a migração.
+
+
+ADAPTADOR DE CATÁLOGO E INSPEÇÃO FÍSICA
+=======================================
+
+Implementado:
+- src/octopus_hat/database_inspection.rs
+- módulo público octopus_hat::database_inspection
+
+API:
+load_database_knowledge(database_id: &str) -> Result<KnowledgeBundle, String>
+
+O adaptador combina duas fontes sem confundi-las:
+
+1. Catálogo (src/storage/catalog.rs)
+   - Gera um KnowledgeItem com source=database_catalog e reliability=documented.
+   - Registra ID, arquivo, responsabilidade, dados proprietários, ciclo de vida,
+     possibilidade declarada de reconstrução, escritores e leitores.
+   - O catálogo é uma declaração arquitetural; não prova que o runtime está em
+     conformidade com ela.
+
+2. Database Intelligence (src/database_intelligence.rs)
+   - Para bancos centrais com Lifecycle::Active, chama inspect_database(path).
+   - O relatório físico vira KnowledgeItem com source=database_inspection e
+     reliability=observed.
+   - A inspeção é somente leitura e usa o caminho do banco declarado no catálogo.
+   - O caminho canônico precisa permanecer dentro do diretório de dados autorizado.
+
+Política de ciclo de vida:
+- Active: pode tentar inspeção somente leitura.
+- Planned: não abre arquivo.
+- Quarantine: não abre arquivo.
+- PerWorkspace: não abre sem seleção explícita de workspace; registra omissão.
+
+Falhas, arquivos ausentes e inspeções que excedem o limite de conteúdo são registradas
+em omitted_reasons. O adaptador não inventa schema nem transforma falha em resultado
+positivo. A ausência de um arquivo não invalida o contrato documental do catálogo.
+
+Limites desta etapa:
+- Não chama database_intelligence::initialize nem refresh_project_databases, pois essas
+  funções regeneram relatórios e escrevem em disco.
+- Não atualiza o catálogo.
+- Não inspeciona bancos por workspace nesta etapa.
+- Não lê registros de domínio; recebe apenas o relatório físico gerado por inspect_database.
+- Não cria banco próprio nem duplica os dados originais.
+
+TESTES ESCRITOS
+- rejeita ID inexistente no catálogo;
+- nunca abre banco em quarentena;
+- registra banco ativo ausente;
+- confirma que inspeção bem-sucedida é classificada como Observed e não altera bytes;
+- exige seleção explícita para bancos por workspace.
+
+A compilação e a execução dos testes ainda precisam ser confirmadas no ambiente do projeto.
