@@ -6,7 +6,7 @@ Guardar tarefas/ missões solicitadas pelo usuário. Não confundir com tasks.sq
 ao scheduler e guarda jobs internos de execução.
 
 PROPRIETÁRIO
-src/task_intelligence.rs é o proprietário do schema e das operações. A Sentinela deve atualizar
+src/ant_hat.rs é o proprietário do schema e das operações. A Sentinela deve atualizar
 tarefas através de set_status_with_source(), nunca escrever diretamente nas tabelas.
 
 CICLO DE VIDA
@@ -23,4 +23,4 @@ permanecem no banco antigo, sem serem lidas nem alteradas.
 RELAÇÃO COM SENTINELA
 sentinel_missions.work_task_id e sentinel_artifacts.task_id são referências lógicas para IDs
 deste banco. Como os arquivos SQLite são separados, não existe FK física interbancos. A Sentinela
-valida a existência da tarefa pela API task_intelligence.
+valida a existência da tarefa pela API AntHAT.
