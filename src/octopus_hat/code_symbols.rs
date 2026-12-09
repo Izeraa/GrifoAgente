@@ -77,7 +77,7 @@ pub fn load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
                 id: format!(
                     "code-symbol-index:{repo_id}:s{symbol_offset}:c{call_offset}"
                 ),
-                subject: format!("Índice técnico de código — {workspace_path}"),
+                subject: format!("Índice técnico de código — workspace {repo_id}"),
                 content: page,
                 reliability: KnowledgeReliability::Observed,
                 reference: KnowledgeReference {
