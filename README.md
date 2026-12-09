@@ -12,20 +12,14 @@ O Grifo organiza o ambiente, controla as operações disponíveis e preserva o c
 ## Filosofia
 
 > **Grifo Agent — não é um agente de IA. É o agente que permite que qualquer IA seja um agente.** 🤣
-
+> **O Grifo não precisa ser o melhor. Precisa ser eficiente. E eficiência também é uma forma de poder.**
 > **Inteligência não é fazer mais. É fazer melhor.**
-
 > **Não precisa ser a IA mais inteligente. Precisa ser eficaz.**
+> **O Grifo não pretende competir para descobrir qual modelo é o mais inteligente. Seu objetivo é permitir que diferentes modelos aproveitem melhor os recursos disponíveis.**
+> **Uma IA local, uma API gratuita ou um modelo pago podem trabalhar no mesmo ambiente, utilizando as ferramentas e o conhecimento que o Grifo disponibiliza.**
+> **Gaste menos tokens, eu prometo — essa mensagem pode ser um clickbait. 🤣🤣🤣**
 
-O Grifo não pretende competir para descobrir qual modelo é o mais inteligente. Seu objetivo é permitir que diferentes modelos aproveitem melhor os recursos disponíveis.
-
-Uma IA local, uma API gratuita ou um modelo pago podem trabalhar no mesmo ambiente, utilizando as ferramentas e o conhecimento que o Grifo disponibiliza.
-
-**O Grifo não precisa ser o melhor. Precisa ser eficiente. E eficiência também é uma forma de poder.**
-
-*Gaste menos tokens, eu prometo — essa mensagem pode ser um clickbait. 🤣🤣🤣*
-
-O objetivo não é construir o agente mais pesado ou depender do modelo mais famoso. É desenvolver uma estrutura eficiente, inclusive para computadores com pouca memória.
+> **O objetivo não é construir o agente mais pesado ou depender do modelo mais famoso. É desenvolver uma estrutura eficiente, inclusive para computadores com pouca memória.**
 
 ## Princípios fundamentais
 
