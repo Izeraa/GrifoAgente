@@ -230,6 +230,118 @@ pub fn search_changed_files(
     rows.collect()
 }
 
+/// Snapshot paginado do histórico já persistido, sem inicializar nem modificar o SQLite.
+///
+/// O workspace deve existir e é resolvido para caminho canônico, igual ao usado
+/// por git.rs durante a sincronização. O banco precisa existir e ter schema conhecido.
+pub fn knowledge_snapshot(
+    workspace: &str,
+    offset: usize,
+    limit: usize,
+) -> Result<serde_json::Value, String> {
+    use rusqlite::OpenFlags;
+    use serde_json::json;
+
+    let root = std::path::Path::new(workspace)
+        .canonicalize()
+        .map_err(|error| format!("Workspace Git indisponível: {error}"))?;
+    if !root.is_dir() {
+        return Err("O workspace do histórico Git não é um diretório.".into());
+    }
+    let root_text = root.to_string_lossy().into_owned();
+    let repo_id = repository_id(&root_text);
+
+    let data_dir = crate::storage::paths::data_dir()
+        .canonicalize()
+        .map_err(|error| format!("Diretório de dados indisponível: {error}"))?;
+    let expected_path = data_dir.join(crate::storage::paths::DB_GIT);
+    let canonical_db = expected_path
+        .canonicalize()
+        .map_err(|error| format!("Banco git.sqlite3 indisponível: {error}"))?;
+    if !canonical_db.starts_with(&data_dir) || !canonical_db.is_file() {
+        return Err("O banco Git não é um arquivo regular dentro do diretório de dados autorizado.".into());
+    }
+
+    let conn = Connection::open_with_flags(
+        canonical_db,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ).map_err(|error| format!("Não foi possível abrir git.sqlite3 somente para leitura: {error}"))?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|error| error.to_string())?;
+
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|error| format!("Não foi possível verificar a versão do histórico Git: {error}"))?;
+    if version != SCHEMA_VERSION {
+        return Err(format!(
+            "git.sqlite3 possui user_version={version}; esperado {SCHEMA_VERSION}. O OctopusHAT não tentará inicializar ou migrar o banco."
+        ));
+    }
+    validate_schema(&conn)?;
+
+    let repository_exists: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM git_repositories WHERE id=?1 AND root_path=?2",
+        params![repo_id, root_text],
+        |row| row.get(0),
+    ).map_err(|error| format!("Não foi possível validar o repositório no histórico Git: {error}"))?;
+    if repository_exists == 0 {
+        return Err("O workspace ainda não possui histórico Git sincronizado.".into());
+    }
+
+    let page_limit = limit.clamp(1, 32);
+    let query_limit = page_limit.saturating_add(1);
+    let mut stmt = conn.prepare(
+        "SELECT hash, short_hash, author, authored_at, subject
+         FROM git_commits WHERE repo_id=?1
+         ORDER BY authored_at DESC, hash DESC LIMIT ?2 OFFSET ?3"
+    ).map_err(|error| error.to_string())?;
+    let rows = stmt.query_map(
+        params![repo_id, query_limit as i64, offset.min(i64::MAX as usize) as i64],
+        |row| Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?,
+        )),
+    ).map_err(|error| error.to_string())?;
+    let mut records = rows.collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|error| error.to_string())?;
+    drop(stmt);
+
+    let has_more = records.len() > page_limit;
+    if has_more {
+        records.truncate(page_limit);
+    }
+
+    let mut commits = Vec::with_capacity(records.len());
+    for (hash, short_hash, author, authored_at, subject) in records {
+        let mut file_stmt = conn.prepare(
+            "SELECT path FROM git_commit_files WHERE repo_id=?1 AND commit_hash=?2 ORDER BY path"
+        ).map_err(|error| error.to_string())?;
+        let file_rows = file_stmt.query_map(params![repo_id, hash], |row| row.get::<_, String>(0))
+            .map_err(|error| error.to_string())?;
+        let files = file_rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|error| error.to_string())?;
+        commits.push(json!({
+            "hash": hash,
+            "short_hash": short_hash,
+            "author": author,
+            "authored_at": authored_at,
+            "subject": subject,
+            "files": files
+        }));
+    }
+
+    Ok(json!({
+        "workspace": root_text,
+        "repo_id": repo_id,
+        "offset": offset,
+        "limit": page_limit,
+        "commits": commits,
+        "has_more": has_more
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,4 +386,40 @@ mod tests {
         let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
         assert_eq!(value, "keep");
     }
+
+    #[test]
+    fn knowledge_snapshot_is_read_only_and_does_not_initialize_missing_database() {
+        let guard = crate::storage::paths::TestDataDir::new("git-knowledge-snapshot");
+        let workspace = guard.path().join("workspace");
+        std::fs::create_dir_all(&workspace).unwrap();
+        let workspace_text = workspace.canonicalize().unwrap().to_string_lossy().into_owned();
+        let record = GitCommitRecord {
+            hash: "abc123".into(),
+            short_hash: "abc123".into(),
+            author: "author".into(),
+            authored_at: "2026-01-01T00:00:00Z".into(),
+            subject: "snapshot test".into(),
+            files: vec!["src/lib.rs".into()],
+        };
+        store_git_history(&workspace_text, "main", "abc123", &[record]).unwrap();
+
+        let database = crate::storage::paths::data_file(crate::storage::paths::DB_GIT);
+        let before = std::fs::read(&database).unwrap();
+        let snapshot = knowledge_snapshot(&workspace_text, 0, 16).unwrap();
+        let after = std::fs::read(&database).unwrap();
+        assert_eq!(before, after);
+        assert_eq!(snapshot["commits"][0]["subject"], "snapshot test");
+        assert_eq!(snapshot["commits"][0]["files"][0], "src/lib.rs");
+        assert_eq!(snapshot["has_more"], false);
+
+        let missing_guard = crate::storage::paths::TestDataDir::new("git-knowledge-missing");
+        let missing_workspace = missing_guard.path().join("workspace");
+        std::fs::create_dir_all(&missing_workspace).unwrap();
+        let missing_text = missing_workspace.canonicalize().unwrap().to_string_lossy().into_owned();
+        let missing_db = crate::storage::paths::data_file(crate::storage::paths::DB_GIT);
+        assert!(!missing_db.exists());
+        assert!(knowledge_snapshot(&missing_text, 0, 16).is_err());
+        assert!(!missing_db.exists());
+    }
+
 }
