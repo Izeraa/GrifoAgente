@@ -206,6 +206,124 @@ pub fn sync_map(tree:&str,input:IndexMapSyncInput)->R<Value>{
     let total:i64=tx.query_row("SELECT COUNT(DISTINCT index_id) FROM logical_index_nodes WHERE tree_name=?1",[&tree],|r|r.get(0)).map_err(|e|e.to_string())?;
     tx.commit().map_err(|e|e.to_string())?;Ok(json!({"tree":tree,"project":project,"mapped_nodes":mapped,"distinct_indices":total}))
 }
+
+/// Consulta paginada para consumidores de conhecimento. Esta API nunca inicializa,
+/// migra ou cria o banco: abre um arquivo existente estritamente em modo somente leitura.
+pub fn knowledge_snapshot(offset: usize, limit: usize) -> R<Value> {
+    use rusqlite::OpenFlags;
+
+    let path = crate::storage::paths::data_file(crate::storage::paths::DB_LOGICAL_INDICES);
+    if !path.is_file() {
+        return Err("Banco logical_indices.sqlite3 ausente; a consulta não criou um arquivo.".into());
+    }
+    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("Não foi possível abrir logical_indices.sqlite3 somente para leitura: {e}"))?;
+    conn.busy_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?;
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if version != SCHEMA_VERSION {
+        return Err(format!("Versão do banco lógico não reconhecida: {version}; esperado {SCHEMA_VERSION}."));
+    }
+    validate_schema(&conn)?;
+
+    let limit = limit.clamp(1, 512);
+    let mut statement = conn.prepare(
+        "SELECT id FROM logical_indices ORDER BY project_key, code LIMIT ?1 OFFSET ?2"
+    ).map_err(|e| e.to_string())?;
+    let ids = statement.query_map(params![limit as i64 + 1, offset as i64], |row| row.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string())?;
+    drop(statement);
+
+    let has_more = ids.len() > limit;
+    let mut indices = Vec::with_capacity(ids.len().min(limit));
+    for id in ids.into_iter().take(limit) {
+        let mut value: Value = conn.query_row(
+            "SELECT id,project_key,code,name,classification,description,created_at,updated_at
+             FROM logical_indices WHERE id=?1",
+            [id],
+            |row| Ok(json!({
+                "id": row.get::<_, i64>(0)?,
+                "project": row.get::<_, String>(1)?,
+                "code": row.get::<_, String>(2)?,
+                "name": row.get::<_, String>(3)?,
+                "classification": row.get::<_, String>(4)?,
+                "description": row.get::<_, String>(5)?,
+                "created_at": row.get::<_, String>(6)?,
+                "updated_at": row.get::<_, String>(7)?
+            }))
+        ).map_err(|e| e.to_string())?;
+
+        let mut nodes_stmt = conn.prepare(
+            "SELECT tree_name,tree_node_id,path FROM logical_index_nodes
+             WHERE index_id=?1 ORDER BY tree_name,tree_node_id"
+        ).map_err(|e| e.to_string())?;
+        let nodes = nodes_stmt.query_map([id], |row| Ok(json!({
+            "tree": row.get::<_, String>(0)?,
+            "node_id": row.get::<_, i64>(1)?,
+            "path": row.get::<_, Option<String>>(2)?
+        }))).map_err(|e| e.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?;
+        drop(nodes_stmt);
+
+        let mut files_stmt = conn.prepare(
+            "SELECT id,path,role,source_tree,source_node_id FROM logical_index_files
+             WHERE index_id=?1 ORDER BY path"
+        ).map_err(|e| e.to_string())?;
+        let files = files_stmt.query_map([id], |row| Ok(json!({
+            "id": row.get::<_, i64>(0)?,
+            "path": row.get::<_, String>(1)?,
+            "role": row.get::<_, String>(2)?,
+            "source_tree": row.get::<_, Option<String>>(3)?,
+            "source_node_id": row.get::<_, Option<i64>>(4)?
+        }))).map_err(|e| e.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?;
+        drop(files_stmt);
+
+        let mut relations_stmt = conn.prepare(
+            "SELECT r.id,r.relation,r.label,
+                    CASE WHEN r.from_index_id=?1 THEN 'outgoing' ELSE 'incoming' END,
+                    a.code,a.name,b.code,b.name,a.project_key,b.project_key
+             FROM logical_index_relations r
+             JOIN logical_indices a ON a.id=r.from_index_id
+             JOIN logical_indices b ON b.id=r.to_index_id
+             WHERE r.from_index_id=?1 OR r.to_index_id=?1 ORDER BY r.id"
+        ).map_err(|e| e.to_string())?;
+        let relations = relations_stmt.query_map([id], |row| Ok(json!({
+            "id": row.get::<_, i64>(0)?,
+            "relation": row.get::<_, String>(1)?,
+            "label": row.get::<_, Option<String>>(2)?,
+            "direction": row.get::<_, String>(3)?,
+            "from": {
+                "project": row.get::<_, String>(8)?,
+                "code": row.get::<_, String>(4)?,
+                "name": row.get::<_, String>(5)?
+            },
+            "to": {
+                "project": row.get::<_, String>(9)?,
+                "code": row.get::<_, String>(6)?,
+                "name": row.get::<_, String>(7)?
+            }
+        }))).map_err(|e| e.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?;
+        drop(relations_stmt);
+
+        value["mapped_nodes"] = json!(nodes);
+        value["files"] = json!(files);
+        value["relations"] = json!(relations);
+        indices.push(value);
+    }
+
+    Ok(json!({
+        "offset": offset,
+        "limit": limit,
+        "has_more": has_more,
+        "indices": indices
+    }))
+}
+
+
 pub fn search(project:&str,terms:&[String],limit:usize)->R<Value>{
     let mut scored:Vec<(usize,Value)>=rows(project.trim(),"")?.into_iter().filter_map(|v|{
         let h=format!("{} {} {} {}",v["code"].as_str().unwrap_or(""),v["name"].as_str().unwrap_or(""),v["description"].as_str().unwrap_or(""),v["file_paths"]).to_lowercase();
