@@ -41,16 +41,13 @@ impl MissionStatus {
 
     pub fn allows(self, next: Self) -> bool {
         use MissionStatus::*;
-        if self == next {
-            return true;
-        }
         match self {
-            Prepared => matches!(next, Running | Blocked | Cancelled | NeedsUser),
+            Prepared => matches!(next, Running | Cancelled | NeedsUser),
             Running => matches!(next, Partial | Blocked | Completed | Failed | Cancelled | NeedsUser),
-            Partial => matches!(next, Running | Blocked | Cancelled | NeedsUser),
-            Blocked => matches!(next, Prepared | Running | Cancelled | NeedsUser),
-            Failed => matches!(next, Running | Cancelled | NeedsUser),
-            NeedsUser => matches!(next, Prepared | Running | Blocked | Cancelled),
+            Partial => matches!(next, Running | Blocked | Completed | Cancelled | NeedsUser),
+            Blocked => matches!(next, Running | Cancelled | NeedsUser),
+            Failed => matches!(next, Running | Cancelled),
+            NeedsUser => matches!(next, Running | Cancelled),
             Completed | Cancelled => false,
         }
     }
