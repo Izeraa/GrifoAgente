@@ -323,3 +323,58 @@ VALIDAÇÃO
 Os testes foram escritos. cargo fmt --check, cargo check e cargo test ainda precisam
 ser executados no ambiente do projeto. Não considerar esta etapa compilada ou validada
 até a execução dessas verificações.
+
+ADAPTADOR DO HISTÓRICO GIT
+==========================
+
+Implementado:
+- src/octopus_hat/git_history_source.rs
+- módulo público octopus_hat::git_history_source
+- API load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, String>
+
+Propriedade e leitura:
+- src/git_history.rs continua proprietário do schema, da persistência e das consultas
+  do histórico Git.
+- Foi adicionada em git_history.rs a API knowledge_snapshot(workspace, offset, limit).
+- A API resolve o workspace para caminho canônico, calcula a mesma identidade usada
+  pela sincronização e confirma que o repositório já possui histórico armazenado.
+- Abre Database/git.sqlite3 com SQLITE_OPEN_READ_ONLY, exige user_version reconhecida
+  e valida as tabelas esperadas.
+- Não chama connect() nem initialize(), pois essas rotinas podem criar ou inicializar
+  o banco. Não executa Git, não sincroniza, não migra e não grava.
+- O caminho canônico do banco precisa permanecer dentro do diretório de dados ativo.
+  Banco ausente, workspace ainda não sincronizado ou versão/schema desconhecidos
+  produzem erro explícito.
+
+Conteúdo:
+- hash completo e curto do commit;
+- autor, data de autoria e assunto;
+- arquivos associados ao commit;
+- identidade do repositório, workspace e offsets da paginação.
+Cada página vira um KnowledgeItem independente.
+
+Proveniência e confiabilidade:
+- source = git_history
+- reliability = historical_unverified.
+Os registros refletem uma sincronização anterior. Eles não provam que o commit ou
+os arquivos representam o estado atual do workspace, nem que o histórico foi
+sincronizado até o HEAD atual. A sincronização permanece uma operação explícita
+do módulo Git, separada da recuperação de conhecimento.
+
+Limites:
+- API proprietária retorna páginas de até 32 commits; adaptador consulta páginas de 16.
+- Cada item respeita 64 KiB; página maior é omitida integralmente, sem truncamento.
+- O pacote respeita os limites globais de 512 itens e 1 MiB.
+- Limites atingidos e páginas omitidas são registrados em omitted_reasons.
+- A consulta não tenta completar lacunas nem atualizar dados antigos.
+
+TESTES ESCRITOS
+- grava histórico por meio da API proprietária e consulta pelo adaptador;
+- compara bytes do banco antes/depois da consulta;
+- verifica conteúdo e classificação HistoricalUnverified;
+- confirma que um banco ausente não é criado pela consulta.
+
+VALIDAÇÃO
+Os testes foram escritos, mas cargo fmt --check, cargo check e cargo test ainda
+precisam ser executados no ambiente do projeto. Não declarar o adaptador compilado
+ou validado até executar essas verificações.
