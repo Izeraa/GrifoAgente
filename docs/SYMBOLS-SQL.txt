@@ -1,0 +1,50 @@
+GRIFO AGENT — SYMBOLS.SQLITE3 — CONTRATO SQL
+Versão do schema: 1
+PRAGMA user_version: 1
+Arquivo ativo: Database/symbols.sqlite3
+Responsabilidade única: índice técnico derivado de símbolos Rust e referências lexicais de chamadas.
+
+DDL CANÔNICO
+CREATE TABLE code_symbols(
+    repo_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('function','struct','enum','trait','type','const','static','mod')),
+    line_start INTEGER NOT NULL CHECK(line_start > 0),
+    line_end INTEGER NOT NULL CHECK(line_end >= line_start),
+    PRIMARY KEY(repo_id,path,name,kind)
+);
+CREATE INDEX idx_code_symbols_name ON code_symbols(repo_id,name);
+CREATE INDEX idx_code_symbols_path ON code_symbols(repo_id,path,line_start);
+CREATE TABLE code_calls(
+    repo_id TEXT NOT NULL,
+    caller_path TEXT NOT NULL,
+    caller_name TEXT NOT NULL,
+    target_name TEXT NOT NULL,
+    line INTEGER NOT NULL CHECK(line > 0),
+    PRIMARY KEY(repo_id,caller_path,caller_name,target_name,line)
+);
+CREATE INDEX idx_code_calls_target ON code_calls(repo_id,target_name);
+CREATE INDEX idx_code_calls_caller ON code_calls(repo_id,caller_path,caller_name);
+
+SIGNIFICADO
+- repo_id: SHA-256 do caminho canônico da raiz do workspace.
+- path/caller_path: caminho relativo ao workspace.
+- name/kind: nome e categoria do símbolo declarado.
+- line_start/line_end: intervalo de linhas detectado.
+- caller_name/target_name/line: referência lexical a um nome chamado dentro de uma função.
+Não existe FK para os arquivos do workspace porque o índice é independente do inventário projects.sqlite3.
+
+LIMITAÇÕES DO INDEXADOR
+O parser atual é lexical e conservador. Não resolve tipos, escopos, traits, dispatch dinâmico,
+macros ou sobrecargas semanticamente. code_calls registra nomes de chamadas e pode conter
+ambiguidades. Não tratar esse índice como prova de ligação semântica.
+
+RECRIAÇÃO
+O banco é derivado e reconstruível a partir dos arquivos fonte disponíveis. Reindexar um workspace
+substitui apenas os registros daquele repo_id dentro deste banco. Não altera árvores, funções
+manuais, histórico Git, tarefas, memória, provedores ou Sentinela.
+
+POLÍTICA DE VERSÃO
+A versão 1 só é criada quando symbols.sqlite3 está vazio e sem objetos de domínio. Versões
+desconhecidas ou bancos com objetos preexistentes são recusados sem DDL corretivo automático.

@@ -1,0 +1,25 @@
+GRIFO AGENT — TASKS.SQLITE3 — FUNÇÕES RUST
+Versão: 1
+Módulo proprietário: src/storage/task_repository.rs
+
+initialize() -> rusqlite::Result<()>
+Cria schema v1 somente em banco vazio; recusa versão/objetos desconhecidos.
+
+create_task(kind, class, submitted_at, payload) -> rusqlite::Result<TaskSnapshot>
+Insere job com estado queued e payload JSON.
+
+update_task(snapshot) -> rusqlite::Result<()>
+Atualiza estado, timestamps, resultado e erro dentro de transação. Persiste result/error também
+em task_evidence, usando UPSERT.
+
+load_recent(limit) -> rusqlite::Result<Vec<StoredTask>>
+Carrega jobs recentes e reverte a lista para ordem cronológica crescente.
+
+get_task(id) -> rusqlite::Result<Option<TaskSnapshot>>
+Consulta um job pelo ID.
+
+DEPENDÊNCIAS
+rusqlite: persistência e transações.
+serde_json: payload, resultado e evidências.
+core::task: TaskClass, TaskSnapshot e TaskStatus.
+core::scheduler: produtor/consumidor dos jobs.

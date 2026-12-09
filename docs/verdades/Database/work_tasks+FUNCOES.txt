@@ -1,0 +1,51 @@
+GRIFO AGENT — FUNÇÕES E FLUXOS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/work_tasks.sqlite3
+Método: análise estática do código Rust (SQL em literais de string -> tabela -> função). [CÓDIGO]
+
+LEITURA CORRETA
+- 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+- 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+
+MÓDULO src/task_intelligence.rs
+A. Infraestrutura (conexão, criação de schema, validação)
+- src/task_intelligence.rs:45 privada db() — abre/valida a conexão
+- src/task_intelligence.rs:52 pub initialize() — cria o schema e grava user_version
+- src/task_intelligence.rs:72 privada validate_schema() — valida o schema
+B. Funções que acessam tabelas deste banco
+- src/task_intelligence.rs:141 pub fn create(input: CreateWorkTask) -> Result<WorkTask, String>
+    tabelas: work_tasks: grava
+    chamada por: src/server.rs:57 create_work_task()  [POST /api/work-tasks]
+- src/task_intelligence.rs:221 pub fn set_status_with_source(id: i64, status: &str, note: &str, source: &str) -> Result<WorkTask, String>
+    tabelas: work_tasks: altera/lê; work_task_status_history: grava
+    chamada por: src/sentinel.rs:112 initialize()
+    chamada por: src/sentinel.rs:141 start_mission()
+    chamada por: src/sentinel.rs:181 finish_mission()
+- src/task_intelligence.rs:238 pub fn status_history(id: i64) -> rusqlite::Result<Vec<Value>>
+    tabelas: work_task_status_history: lê
+    chamada por: src/server.rs:160 get_work_task_status_history()  [GET /api/work-tasks/{id}/status-history]
+- src/task_intelligence.rs:444 pub fn create_handoff_with_workspace(id: i64, workspace: Option<&str>) -> Result<Value, String>
+    tabelas: work_task_handoffs: grava/lê
+    chamada por: src/server.rs:143 create_work_task_handoff()  [POST /api/work-tasks/{id}/handoffs]
+- src/task_intelligence.rs:462 pub fn list_handoffs(id: i64) -> rusqlite::Result<Vec<Value>>
+    tabelas: work_task_handoffs: lê
+    chamada por: src/server.rs:153 list_work_task_handoffs()  [GET /api/work-tasks/{id}/handoffs]
+C. API pública sem SQL próprio (delega a outras funções)
+- src/task_intelligence.rs:185 fn get(id: i64) -> rusqlite::Result<Option<WorkTask>> — chamada por src/sentinel.rs:initialize(), src/sentinel.rs:start_mission(), src/sentinel.rs:finish_mission(), src/server.rs:get_work_task()
+- src/task_intelligence.rs:189 fn list() -> rusqlite::Result<Vec<WorkTask>> — chamada por src/server.rs:list_work_tasks()
+- src/task_intelligence.rs:204 fn status_transition_allowed(from: &str, to: &str) -> bool — chamada por src/sentinel.rs:start_mission(), src/sentinel.rs:finish_mission()
+- src/task_intelligence.rs:217 fn set_status(id: i64, status: &str, note: &str) -> Result<WorkTask, String> — chamada por src/server.rs:update_work_task_status()
+- src/task_intelligence.rs:354 fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result<Value, String> — chamada por src/server.rs:get_work_task_context(), src/server.rs:get_work_task_packet()
+- src/task_intelligence.rs:436 fn context_packet(id: i64) -> Result<Value, String>
+- src/task_intelligence.rs:440 fn packet(id: i64) -> Result<Value, String> — chamada por src/server.rs:create_work_task()
+D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+- src/task_intelligence.rs:484 goal_terms_are_bounded_and_ignore_short_words
+- src/task_intelligence.rs:493 task_packet_keeps_goal_and_selected_mode
+- src/task_intelligence.rs:508 status_transitions_follow_a_safe_lifecycle
+- src/task_intelligence.rs:519 rejects_empty_goal_and_unknown_mode
+- src/task_intelligence.rs:531 creates_versioned_work_tasks_database_and_persists_a_task
+- src/task_intelligence.rs:553 refuses_unknown_nonempty_work_tasks_database_without_modifying_it
+
+E. Acessos às tabelas deste banco feitos por OUTROS módulos
+- (nenhum)
+
+Resumo: 5 função(ões) com acesso a tabelas neste banco.

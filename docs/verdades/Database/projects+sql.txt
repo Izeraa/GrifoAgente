@@ -1,0 +1,100 @@
+GRIFO AGENT — CONTRATO FÍSICO SQLITE
+Banco: Database/projects.sqlite3
+Gerado: unix:1796812733
+Inspeção: SOMENTE LEITURA
+user_version: 1
+integrity_check: ok
+foreign_key_check: sem violações
+
+
+## table: project_files
+Objeto associado: project_files
+DDL:
+CREATE TABLE project_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL,
+    relative_path TEXT NOT NULL,
+    extension TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    line_count INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    content TEXT,
+    indexed_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(project_id, relative_path),
+    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- project_id | INTEGER | sim | nenhum | não
+- relative_path | TEXT | sim | nenhum | não
+- extension | TEXT | sim | nenhum | não
+- size_bytes | INTEGER | sim | nenhum | não
+- line_count | INTEGER | sim | nenhum | não
+- sha256 | TEXT | sim | nenhum | não
+- content | TEXT | não | nenhum | não
+- indexed_at | TEXT | sim | datetime('now') | não
+FK: project_id -> projects.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_project_files_path | unique=false | origem=c
+ÍNDICE: sqlite_autoindex_project_files_1 | unique=true | origem=u
+
+## table: project_symbols
+Objeto associado: project_symbols
+DDL:
+CREATE TABLE project_symbols (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL,
+    relative_path TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    line INTEGER NOT NULL,
+    signature TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- project_id | INTEGER | sim | nenhum | não
+- relative_path | TEXT | sim | nenhum | não
+- name | TEXT | sim | nenhum | não
+- kind | TEXT | sim | nenhum | não
+- line | INTEGER | sim | nenhum | não
+- signature | TEXT | sim | '' | não
+FK: project_id -> projects.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_project_symbols_file | unique=false | origem=c
+ÍNDICE: idx_project_symbols_name | unique=false | origem=c
+
+## table: projects
+Objeto associado: projects
+DDL:
+CREATE TABLE projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    root_path TEXT NOT NULL UNIQUE,
+    last_scan TEXT,
+    file_count INTEGER NOT NULL DEFAULT 0,
+    symbol_count INTEGER NOT NULL DEFAULT 0,
+    total_bytes INTEGER NOT NULL DEFAULT 0
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- name | TEXT | sim | nenhum | não
+- root_path | TEXT | sim | nenhum | não
+- last_scan | TEXT | não | nenhum | não
+- file_count | INTEGER | sim | 0 | não
+- symbol_count | INTEGER | sim | 0 | não
+- total_bytes | INTEGER | sim | 0 | não
+ÍNDICE: sqlite_autoindex_projects_1 | unique=true | origem=u
+
+## index: idx_project_files_path
+Objeto associado: project_files
+DDL:
+CREATE INDEX idx_project_files_path ON project_files(project_id, relative_path)
+
+## index: idx_project_symbols_file
+Objeto associado: project_symbols
+DDL:
+CREATE INDEX idx_project_symbols_file ON project_symbols(project_id, relative_path)
+
+## index: idx_project_symbols_name
+Objeto associado: project_symbols
+DDL:
+CREATE INDEX idx_project_symbols_name ON project_symbols(project_id, name)

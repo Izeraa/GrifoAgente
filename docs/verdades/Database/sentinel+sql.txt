@@ -1,0 +1,141 @@
+GRIFO AGENT — CONTRATO FÍSICO SQLITE
+Banco: Database/sentinel.sqlite3
+Gerado: unix:1796812733
+Inspeção: SOMENTE LEITURA
+user_version: 1
+integrity_check: ok
+foreign_key_check: sem violações
+
+
+## table: sentinel_artifacts
+Objeto associado: sentinel_artifacts
+DDL:
+CREATE TABLE sentinel_artifacts(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER NOT NULL,
+    task_id INTEGER,
+    event_id INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    before_sha256 TEXT,
+    after_sha256 TEXT,
+    size_bytes INTEGER,
+    state TEXT NOT NULL,
+    validation_status TEXT NOT NULL DEFAULT 'not_checked',
+    validated_at TEXT,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE,
+    FOREIGN KEY(event_id) REFERENCES sentinel_events(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- mission_id | INTEGER | sim | nenhum | não
+- task_id | INTEGER | não | nenhum | não
+- event_id | INTEGER | sim | nenhum | não
+- path | TEXT | sim | nenhum | não
+- operation | TEXT | sim | nenhum | não
+- before_sha256 | TEXT | não | nenhum | não
+- after_sha256 | TEXT | não | nenhum | não
+- size_bytes | INTEGER | não | nenhum | não
+- state | TEXT | sim | nenhum | não
+- validation_status | TEXT | sim | 'not_checked' | não
+- validated_at | TEXT | não | nenhum | não
+- created_at | TEXT | sim | datetime('now') | não
+FK: event_id -> sentinel_events.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+FK: mission_id -> sentinel_missions.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_sentinel_artifacts_task | unique=false | origem=c
+
+## table: sentinel_events
+Objeto associado: sentinel_events
+DDL:
+CREATE TABLE sentinel_events(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER NOT NULL,
+    tool_name TEXT NOT NULL,
+    arguments_json TEXT NOT NULL,
+    result_summary TEXT NOT NULL,
+    result_chars INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- mission_id | INTEGER | sim | nenhum | não
+- tool_name | TEXT | sim | nenhum | não
+- arguments_json | TEXT | sim | nenhum | não
+- result_summary | TEXT | sim | nenhum | não
+- result_chars | INTEGER | sim | nenhum | não
+- status | TEXT | sim | nenhum | não
+- created_at | TEXT | sim | datetime('now') | não
+FK: mission_id -> sentinel_missions.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_sentinel_events_mission | unique=false | origem=c
+
+## table: sentinel_missions
+Objeto associado: sentinel_missions
+DDL:
+CREATE TABLE sentinel_missions(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    started_at TEXT NOT NULL DEFAULT(datetime('now')),
+    finished_at TEXT,
+    work_task_id INTEGER,
+    executor_provider TEXT NOT NULL DEFAULT 'unknown',
+    executor_model TEXT NOT NULL DEFAULT 'unknown'
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- goal | TEXT | sim | nenhum | não
+- status | TEXT | sim | 'running' | não
+- started_at | TEXT | sim | datetime('now') | não
+- finished_at | TEXT | não | nenhum | não
+- work_task_id | INTEGER | não | nenhum | não
+- executor_provider | TEXT | sim | 'unknown' | não
+- executor_model | TEXT | sim | 'unknown' | não
+
+## table: sentinel_proposals
+Objeto associado: sentinel_proposals
+DDL:
+CREATE TABLE sentinel_proposals(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER NOT NULL,
+    proposal_json TEXT NOT NULL,
+    evidence_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- mission_id | INTEGER | sim | nenhum | não
+- proposal_json | TEXT | sim | nenhum | não
+- evidence_json | TEXT | sim | nenhum | não
+- status | TEXT | sim | 'pending' | não
+- created_at | TEXT | sim | datetime('now') | não
+FK: mission_id -> sentinel_missions.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+
+## table: sentinel_settings
+Objeto associado: sentinel_settings
+DDL:
+CREATE TABLE sentinel_settings(
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    base_url TEXT NOT NULL DEFAULT 'http://127.0.0.1:8081/v1',
+    model TEXT NOT NULL DEFAULT 'Qwen2.5-0.5B-Instruct'
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- enabled | INTEGER | sim | 0 | não
+- base_url | TEXT | sim | 'http://127.0.0.1:8081/v1' | não
+- model | TEXT | sim | 'Qwen2.5-0.5B-Instruct' | não
+
+## index: idx_sentinel_artifacts_task
+Objeto associado: sentinel_artifacts
+DDL:
+CREATE INDEX idx_sentinel_artifacts_task ON sentinel_artifacts(task_id,id)
+
+## index: idx_sentinel_events_mission
+Objeto associado: sentinel_events
+DDL:
+CREATE INDEX idx_sentinel_events_mission ON sentinel_events(mission_id,id)

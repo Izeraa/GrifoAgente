@@ -1,0 +1,51 @@
+GRIFO AGENT — FUNÇÕES E FLUXOS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/grifo.sqlite3 (SOMENTE as tabelas que o código ainda cria; user_version=0)
+Método: análise estática do código Rust (SQL em literais de string -> tabela -> função). [CÓDIGO]
+
+LEITURA CORRETA
+- 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+- 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+
+MÓDULO src/orchestration.rs
+A. Infraestrutura (conexão, criação de schema, validação)
+- src/orchestration.rs:12 privada db() — abre/valida a conexão
+B. Funções que acessam tabelas deste banco
+- src/orchestration.rs:12 privada fn db() -> rusqlite::Result<Connection>
+    tabelas: orchestration_settings: cria (DDL)/grava
+    privada: usada dentro do próprio módulo
+- src/orchestration.rs:27 pub fn load() -> rusqlite::Result<Selection>
+    tabelas: orchestration_settings: lê
+    chamada por: src/provider_runtime.rs:76 select()
+    chamada por: src/server.rs:460 get_orchestration_selection()  [GET /api/orchestration]
+- src/orchestration.rs:37 pub fn save(selection: &Selection) -> rusqlite::Result<()>
+    tabelas: orchestration_settings: grava
+    chamada por: src/server.rs:485 save_orchestration_selection()  [PUT /api/orchestration]
+C. API pública sem SQL próprio (delega a outras funções)
+- (nenhuma)
+D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+- (nenhum)
+
+MÓDULO src/provider_catalog.rs
+A. Infraestrutura (conexão, criação de schema, validação)
+- src/provider_catalog.rs:26 privada db() — abre/valida a conexão
+B. Funções que acessam tabelas deste banco
+- src/provider_catalog.rs:26 privada fn db() -> rusqlite::Result<Connection>
+    tabelas: provider_models: cria (DDL)
+    privada: usada dentro do próprio módulo
+- src/provider_catalog.rs:66 privada fn discover(Path(id): Path<i64>) -> Response
+    tabelas: provider_models: apaga/grava
+    rota HTTP deste handler: POST /api/providers/{id}/discover
+    privada: usada dentro do próprio módulo
+- src/provider_catalog.rs:133 privada fn list(Path(id): Path<i64>) -> Response
+    tabelas: provider_models: lê
+    rota HTTP deste handler: GET /api/providers/{id}/models
+    privada: usada dentro do próprio módulo
+C. API pública sem SQL próprio (delega a outras funções)
+- src/provider_catalog.rs:152 fn routes() -> Router<crate::server::SharedConfig> — chamada por src/server.rs:create_router()
+D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+- (nenhum)
+
+E. Acessos às tabelas deste banco feitos por OUTROS módulos
+- (nenhum)
+
+Resumo: 6 função(ões) com acesso a tabelas neste banco.

@@ -1,0 +1,23 @@
+GRIFO AGENT — MEMORY.SQLITE3 — REGRAS
+Versão: 1
+
+FINALIDADE
+Armazenar o histórico operacional recente de conversa entre usuário e Grifo.
+
+PROPRIETÁRIO
+src/database.rs é o módulo proprietário do schema e das operações de leitura/escrita.
+
+DADOS PERMANENTES
+O histórico é informação conversacional e não deve ser reconstruído por reindexação de arquivos.
+A política atual mantém até 60 mensagens operacionais; arquivos de memória histórica arquivada
+continuam sob responsabilidade de history_memory.rs e não pertencem a este banco.
+
+PRESERVAÇÃO
+memory.sqlite3 começa vazio. Não importar chat_history do grifo.sqlite3 antigo.
+grifo.sqlite3 é legado desativado: não deve ser aberto, inspecionado, migrado ou alterado.
+O usuário pode recuperar decisões antigas por meio dos arquivos históricos, mas isso é uma
+operação separada e não uma migração automática do banco antigo.
+
+VALIDAÇÃO
+role aceita somente user e assistant.
+replace_history é transacional e limita o histórico a 60 mensagens.

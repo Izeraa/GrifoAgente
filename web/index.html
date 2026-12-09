@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grifo Agente — Escolha o modo</title>
+    <link rel="icon" href="grifo/grifo-avatar.jpg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        /* ==========================================================
+           INDEX — Portal de entrada (Grifo vs Yoagent)
+           ========================================================== */
+
+        :root {
+            --bg:        #060d1c;
+            --bg-deep:   #040912;
+            --panel:     #0b1830;
+            --panel-2:   #10213f;
+            --line:      #1c3a66;
+            --line-soft: #14284a;
+
+            --purple:      #a855f7;
+            --purple-dim:  #7e22ce;
+            --purple-glow: rgba(168, 85, 247, 0.30);
+
+            --cyan:      #38c8ff;
+            --cyan-dim:  #1f7fb0;
+            --cyan-glow: rgba(56, 200, 255, 0.30);
+
+            --amber:     #f2a33a;
+            --cream:     #f1e7d4;
+            --text:      #dce8f7;
+            --muted:     #8aa2c4;
+
+            --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+            --font-body:    "Figtree", "Segoe UI", system-ui, sans-serif;
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body { height: 100%; }
+
+        body {
+            margin: 0;
+            background:
+                radial-gradient(900px 500px at 20% -10%, rgba(168, 85, 247, 0.10), transparent 60%),
+                radial-gradient(900px 500px at 80% 110%, rgba(56, 200, 255, 0.10), transparent 60%),
+                var(--bg-deep);
+            color: var(--text);
+            font-family: var(--font-body);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100dvh;
+            padding: 24px;
+        }
+
+        /* ---------- Header ---------- */
+
+        .portal-header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .portal-header h1 {
+            margin: 0 0 8px;
+            font-family: var(--font-display);
+            font-weight: 700;
+            font-size: clamp(1.6rem, 4vw, 2.4rem);
+            color: var(--cream);
+            letter-spacing: 0.01em;
+        }
+
+        .portal-header p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 1rem;
+            max-width: 50ch;
+        }
+
+        /* ---------- Cards ---------- */
+
+        .cards {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            width: 100%;
+            max-width: 720px;
+        }
+
+        .card {
+            --c: 18px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 28px 24px 24px;
+            background: var(--panel);
+            border: 1px solid var(--line-soft);
+            clip-path: polygon(
+                var(--c) 0, 100% 0,
+                100% calc(100% - var(--c)),
+                calc(100% - var(--c)) 100%,
+                0 100%, 0 var(--c)
+            );
+            text-decoration: none;
+            color: var(--text);
+            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+            cursor: pointer;
+        }
+
+        .card:hover {
+            transform: translateY(-4px);
+        }
+
+        /* Card Grifo — roxo */
+        .card.grifo {
+            border-color: var(--purple-dim);
+        }
+        .card.grifo:hover {
+            border-color: var(--purple);
+            box-shadow: 0 0 0 1px var(--purple), 0 8px 32px var(--purple-glow);
+        }
+        .card.grifo .card-avatar {
+            border-color: var(--purple-dim);
+            box-shadow: 0 0 20px var(--purple-glow);
+        }
+        .card.grifo .card-title { color: var(--purple); }
+        .card.grifo .card-tag {
+            background: rgba(168, 85, 247, 0.12);
+            color: var(--purple);
+            border-color: var(--purple-dim);
+        }
+
+        /* Card Yoagent — ciano */
+        .card.yoagent {
+            border-color: var(--cyan-dim);
+        }
+        .card.yoagent:hover {
+            border-color: var(--cyan);
+            box-shadow: 0 0 0 1px var(--cyan), 0 8px 32px var(--cyan-glow);
+        }
+        .card.yoagent .card-avatar {
+            border-color: var(--cyan-dim);
+            box-shadow: 0 0 20px var(--cyan-glow);
+        }
+        .card.yoagent .card-title { color: var(--cyan); }
+        .card.yoagent .card-tag {
+            background: rgba(56, 200, 255, 0.12);
+            color: var(--cyan);
+            border-color: var(--cyan-dim);
+        }
+
+        .card-avatar {
+            width: 80px;
+            height: 80px;
+            object-fit: cover;
+            border-radius: 16px;
+            border: 2px solid var(--line);
+            margin-bottom: 16px;
+            transition: transform 0.2s ease;
+        }
+
+        .card:hover .card-avatar {
+            transform: scale(1.05);
+        }
+
+        .card-title {
+            font-family: var(--font-display);
+            font-weight: 700;
+            font-size: 1.3rem;
+            margin: 0 0 6px;
+            letter-spacing: 0.01em;
+        }
+
+        .card-desc {
+            font-size: 0.92rem;
+            color: var(--muted);
+            text-align: center;
+            margin: 0 0 16px;
+            line-height: 1.4;
+        }
+
+        .card-tag {
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 999px;
+            border: 1px solid;
+            letter-spacing: 0.02em;
+        }
+
+        /* ---------- Footer ---------- */
+
+        .portal-foot {
+            margin-top: 40px;
+            font-size: 0.82rem;
+            color: var(--muted);
+            text-align: center;
+        }
+
+        .portal-foot a {
+            color: var(--amber);
+            text-decoration: none;
+        }
+        .portal-foot a:hover { text-decoration: underline; }
+
+        /* ---------- Mobile ---------- */
+
+        @media (max-width: 560px) {
+            .cards {
+                grid-template-columns: 1fr;
+                gap: 16px;
+            }
+            .card {
+                padding: 24px 20px 20px;
+            }
+            .card-avatar {
+                width: 64px;
+                height: 64px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="portal-header">
+        <h1>Grifo Agente</h1>
+        <p>Escolha o modo de trabalho. Cada modo tem sua própria interface e comandos.</p>
+    </header>
+
+    <main class="cards">
+
+        <!-- ============ MODO GRIFO (Roxo) ============ -->
+        <a href="grifo/grifo.html" class="card grifo" aria-label="Abrir Modo Grifo — conversa pura">
+            <img src="grifo/grifo-avatar.jpg" alt="" class="card-avatar">
+            <h2 class="card-title">Modo Grifo</h2>
+            <p class="card-desc">Conversa pura com o Llamafile. Planejamento, dúvidas e análise do projeto.</p>
+            <span class="card-tag">🟣 Conversa</span>
+        </a>
+
+        <!-- ============ MODO YOAGENT (Ciano) ============ -->
+        <a href="yoagent/yoagent.html" class="card yoagent" aria-label="Abrir Modo Yoagent — ferramentas ativas">
+            <img src="yoagent/yoagent-avatar.jpg" alt="" class="card-avatar">
+            <h2 class="card-title">Modo Yoagent</h2>
+            <p class="card-desc">Ferramentas ativas. Leitura, edição e busca de arquivos na pasta autorizada.</p>
+            <span class="card-tag">🔵 Execução</span>
+        </a>
+
+    </main>
+
+    <footer class="portal-foot">
+        <p>Yoagent + Llamafile · <a href="https://github.com/Izeraa/GrifoAgente" target="_blank" rel="noopener">GitHub</a></p>
+    </footer>
+
+</body>
+</html>

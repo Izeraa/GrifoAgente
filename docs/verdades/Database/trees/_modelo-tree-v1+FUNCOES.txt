@@ -1,0 +1,71 @@
+GRIFO AGENT — FUNÇÕES E FLUXOS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/trees/<nome>.sqlite (MODELO do schema Tree v1; cada árvore real é documentada pelo runtime como trees/<nome>+sql.txt)
+Método: análise estática do código Rust (SQL em literais de string -> tabela -> função). [CÓDIGO]
+
+LEITURA CORRETA
+- 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+- 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+
+MÓDULO src/tree.rs
+A. Infraestrutura (conexão, criação de schema, validação)
+- src/tree.rs:58 privada file() — abre/valida a conexão
+- src/tree.rs:116 privada validate_schema() — valida o schema
+- src/tree.rs:129 privada open() — cria o schema e grava user_version
+B. Funções que acessam tabelas deste banco
+- src/tree.rs:237 pub fn load(name: &str) -> R<Value>
+    tabelas: tree_nodes: lê; tree_functions: lê; tree_arrows: lê; tree_meta: lê
+    chamada por: src/server.rs:1215 trees_get()  [GET /api/trees/{name}]
+    chamada por: src/server.rs:1244 tree_view()  [GET /api/tree/view]
+- src/tree.rs:311 pub fn save(name: &str, g: &Graph) -> R<Value>
+    tabelas: tree_nodes: apaga/grava/lê; tree_meta: apaga/grava; tree_arrows: apaga/grava
+    chamada por: src/server.rs:1217 trees_put()  [PUT /api/trees/{name}]
+- src/tree.rs:480 privada fn load_fn_order(c: &Connection, node_id: i64) -> Vec<String>
+    tabelas: tree_meta: lê
+    privada: usada dentro do próprio módulo
+- src/tree.rs:491 privada fn save_fn_order(tx: &Transaction, node_id: i64, order: &[String]) -> R<()>
+    tabelas: tree_meta: apaga/grava
+    privada: usada dentro do próprio módulo
+- src/tree.rs:567 privada fn funcs_text(c: &Connection, node_id: i64) -> R<String>
+    tabelas: tree_functions: lê
+    privada: usada dentro do próprio módulo
+- src/tree.rs:619 privada fn replace_functions(tx: &Transaction, node_id: i64, text: &str, lang: &str) -> R<()>
+    tabelas: tree_functions: apaga/grava
+    privada: usada dentro do próprio módulo
+- src/tree.rs:642 pub fn apply_analysis(name: &str, node_id: i64, answer: &str) -> R<Value>
+    tabelas: tree_nodes: altera/lê; tree_functions: apaga/grava/lê
+    chamada por: src/server.rs:1382 trees_analyze()  [POST /api/trees/{name}/analyze]
+- src/tree.rs:747 privada fn walk( tx: &Transaction, p: &Path, parent: Option<i64>, depth: usize, _pos: usize, _prefix: &[String], leaf: &mut f64, cnt: &mut usize, ) -> R<(i64…
+    tabelas: tree_nodes: altera/grava/lê; tree_arrows: grava
+    privada: usada dentro do próprio módulo
+- src/tree.rs:848 privada fn build_manifest(name: &str) -> R<Built>
+    tabelas: tree_nodes: lê; tree_functions: lê
+    privada: usada dentro do próprio módulo
+- src/tree.rs:1022 privada fn project_key(name: &str) -> String
+    tabelas: tree_meta: lê
+    privada: usada dentro do próprio módulo
+- src/tree.rs:1104 pub fn functions(name: &str, q: &str) -> R<Value>
+    tabelas: tree_nodes: lê; tree_functions: lê
+    chamada por: src/server.rs:1248 tree_functions()  [GET /api/tree/functions]
+- src/tree.rs:1162 pub fn impact_for_file(root: &Path, changed_abs: &Path) -> Vec<Value>
+    tabelas: tree_nodes: lê; tree_functions: lê; tree_arrows: lê
+    chamada por: src/knowledge.rs:35 impact_map()
+C. API pública sem SQL próprio (delega a outras funções)
+- src/tree.rs:50 fn valid(name: &str) -> bool
+- src/tree.rs:186 fn list() -> R<Value> — chamada por src/server.rs:trees_list(), src/task_intelligence.rs:retrieve_project_context()
+- src/tree.rs:200 fn create(name: &str) -> R<Value> — chamada por src/server.rs:trees_create()
+- src/tree.rs:208 fn delete(name: &str) -> R<Value> — chamada por src/server.rs:trees_delete()
+- src/tree.rs:219 fn rename(from: &str, to: &str) -> R<Value> — chamada por src/server.rs:trees_rename()
+- src/tree.rs:836 fn scan(name: &str, root: &Path) -> R<Value> — chamada por src/server.rs:scan_into()
+- src/tree.rs:948 fn manifest(name: &str) -> R<Value> — chamada por src/server.rs:trees_manifest(), src/server.rs:tree_manifest(), src/task_intelligence.rs:retrieve_project_context()
+- src/tree.rs:1032 fn prompt(name: &str, goal: &str, with_sub: bool) -> R<Value> — chamada por src/server.rs:trees_prompt()
+D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+- src/tree.rs:1260 creates_versioned_tree_with_vector_arrow_fields
+- src/tree.rs:1278 refuses_unknown_tree_database_without_modifying_it
+- src/tree.rs:1292 apply_analysis_preserves_existing_functions_on_invalid_or_empty_response
+- src/tree.rs:1326 funcs_text_preserves_text_layer_order_independently_of_sqlite_ids
+- src/tree.rs:1379 impact_for_file_skips_unknown_tree_files_without_modifying_them
+
+E. Acessos às tabelas deste banco feitos por OUTROS módulos
+- (nenhum)
+
+Resumo: 12 função(ões) com acesso a tabelas neste banco.

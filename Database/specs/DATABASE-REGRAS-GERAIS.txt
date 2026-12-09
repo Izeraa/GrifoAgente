@@ -1,0 +1,42 @@
+GRIFO AGENT — REGRAS GERAIS DE OPERAÇÃO DOS BANCOS
+Versão: 2
+
+1. Um banco SQLite, uma responsabilidade de domínio bem delimitada.
+2. Não existe limite artificial para a quantidade de bancos.
+3. Um módulo proprietário controla o schema e as operações de escrita do seu banco.
+4. Consumidores não devem escrever diretamente nas tabelas de outro domínio; leituras e escritas devem passar pela API pública do módulo proprietário.
+5. Toda escrita importante deve usar transação e validação de entrada.
+6. Toda conexão deve configurar busy_timeout e PRAGMA foreign_keys=ON.
+7. WAL é política operacional explícita e documentada por banco; sidecars (-wal/-shm) pertencem ao SQLite.
+8. Toda inicialização deve ser idempotente, criar o schema em transação (BEGIN IMMEDIATE), gravar PRAGMA user_version=1 e recusar arquivo não vazio com versão 0 ou desconhecida.
+9. Não usar CREATE TABLE IF NOT EXISTS como substituto de validação de versão/schema (exigir validate_schema).
+10. Banco desconhecido: somente leitura; nunca executar DDL automaticamente.
+11. Banco em Database/bkp: quarentena, fora do conjunto ativo e fora da varredura de inicialização.
+12. Não migrar automaticamente banco antigo não validado.
+13. Não excluir dados manuais ao reindexar código.
+14. Não confundir work_tasks (missões do usuário) com tasks (jobs do scheduler).
+15. Não confundir project_symbols (inventário do workspace) com code_symbols (análise técnica).
+16. Não confundir tree_nodes.idx com logical_indices.
+17. Não tratar proposta da Sentinela como fato confirmado.
+18. Não executar análise profunda de arquivos sem solicitação explícita ou política aprovada.
+19. Alteração de arquivo pode marcar análise como desatualizada, mas não inicia nova análise.
+20. Referências interbancos devem ser verificadas por serviço Rust responsável.
+21. TXT explica o contrato, mas não concede autorização para modificar dados.
+22. Antes de operação destrutiva: backup consistente, plano de retorno e confirmação explícita.
+23. Não declarar banco integrado sem SQL, REGRAS, FUNCOES, testes e registry coerentes.
+
+REGRA OBRIGATÓRIA DE ARQUIVOS DB (DATABASE/ + DOCS/VERDADES/DATABASE/)
+24. Localização única dos bancos:
+    - Bancos centrais ativos ficam exclusivamente em Database/<nome>.sqlite3.
+    - Bancos de árvore ficam em Database/trees/<nome>.sqlite.
+    - Todo arquivo .sqlite/.sqlite3 citado no código deve estar registrado em src/storage/paths.rs e no catálogo src/storage/catalog.rs.
+    - É proibido criar novos bancos fora de Database/ ou abrir o legado grifo.sqlite3 para novas funcionalidades.
+25. Trio obrigatório de verdades em docs/verdades/Database/:
+    - Todo banco ativo em Database/ (e o modelo de árvores em trees/_modelo-tree-v1) deve ter exatamente três arquivos TXT verificáveis em docs/verdades/Database/ (espelhando subpastas):
+      a) <nome>+sql.txt: schema físico medido no SQLite real (user_version, PRAGMA integrity_check, PRAGMA foreign_key_check, DDL completo, colunas, índices e FKs).
+      b) <nome>+regras.txt: identidade, módulo proprietário, política de conexão, reconstruibilidade, referências lógicas entre bancos e divergências.
+      c) <nome>+FUNCOES.txt: todas as funções Rust que criam, validam, leem ou gravam no banco, chamadores, rotas HTTP, testes e acessos externos.
+26. Verificação contínua obrigatória:
+    - Alterações em schemas, caminhos ou funções de banco exigem validação por:
+      - cargo test (incluindo o teste que exige o trio +sql.txt, +regras.txt e +FUNCOES.txt para cada banco cadastrado);
+      - python3 scripts/gerar-verdades-database.py --check.

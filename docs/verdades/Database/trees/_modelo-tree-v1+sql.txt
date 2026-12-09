@@ -1,0 +1,137 @@
+GRIFO AGENT — CONTRATO FÍSICO SQLITE
+Banco: Database/trees/<nome>.sqlite (MODELO do schema Tree v1; cada árvore real é documentada pelo runtime como trees/<nome>+sql.txt)
+Gerado: unix:1796812733
+Inspeção: SOMENTE LEITURA
+user_version: 1
+integrity_check: ok
+foreign_key_check: sem violações
+
+
+## table: tree_arrows
+Objeto associado: tree_arrows
+DDL:
+CREATE TABLE tree_arrows (
+    id INTEGER PRIMARY KEY,
+    from_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
+    to_node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
+    arrow_type TEXT NOT NULL DEFAULT 'depends_on'
+        CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists','sibling')),
+    label TEXT,
+    arrow_style TEXT NOT NULL DEFAULT 'directed'
+        CHECK(arrow_style IN ('directed','bidirectional','sibling')),
+    vector_magnitude REAL,
+    vector_direction REAL,
+    vector_sense TEXT,
+    UNIQUE(from_node_id, to_node_id, arrow_type),
+    CHECK(from_node_id <> to_node_id)
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- from_node_id | INTEGER | sim | nenhum | não
+- to_node_id | INTEGER | sim | nenhum | não
+- arrow_type | TEXT | sim | 'depends_on' | não
+- label | TEXT | não | nenhum | não
+- arrow_style | TEXT | sim | 'directed' | não
+- vector_magnitude | REAL | não | nenhum | não
+- vector_direction | REAL | não | nenhum | não
+- vector_sense | TEXT | não | nenhum | não
+FK: to_node_id -> tree_nodes.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+FK: from_node_id -> tree_nodes.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_tree_arrows_to | unique=false | origem=c
+ÍNDICE: idx_tree_arrows_from | unique=false | origem=c
+ÍNDICE: sqlite_autoindex_tree_arrows_1 | unique=true | origem=u
+
+## table: tree_functions
+Objeto associado: tree_functions
+DDL:
+CREATE TABLE tree_functions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id INTEGER NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    signature TEXT,
+    language TEXT,
+    status TEXT NOT NULL DEFAULT 'exists' CHECK(status IN ('exists','missing')),
+    summary TEXT,
+    UNIQUE(node_id, name)
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- node_id | INTEGER | sim | nenhum | não
+- name | TEXT | sim | nenhum | não
+- signature | TEXT | não | nenhum | não
+- language | TEXT | não | nenhum | não
+- status | TEXT | sim | 'exists' | não
+- summary | TEXT | não | nenhum | não
+FK: node_id -> tree_nodes.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_tree_functions_node | unique=false | origem=c
+ÍNDICE: sqlite_autoindex_tree_functions_1 | unique=true | origem=u
+
+## table: tree_meta
+Objeto associado: tree_meta
+DDL:
+CREATE TABLE tree_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- key | TEXT | não | nenhum | sim
+- value | TEXT | sim | nenhum | não
+ÍNDICE: sqlite_autoindex_tree_meta_1 | unique=true | origem=pk
+
+## table: tree_nodes
+Objeto associado: tree_nodes
+DDL:
+CREATE TABLE tree_nodes (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    path TEXT UNIQUE,
+    node_type TEXT NOT NULL DEFAULT 'file' CHECK(node_type IN ('file','directory')),
+    emoji TEXT,
+    parent_id INTEGER,
+    shape TEXT NOT NULL DEFAULT 'Archives',
+    x REAL NOT NULL DEFAULT 0, y REAL NOT NULL DEFAULT 0,
+    w REAL NOT NULL DEFAULT 220, h REAL NOT NULL DEFAULT 105,
+    color TEXT NOT NULL DEFAULT '',
+    idx TEXT NOT NULL DEFAULT '[]',
+    link TEXT,
+    status TEXT NOT NULL DEFAULT 'em andamento',
+    percent INTEGER NOT NULL DEFAULT 0 CHECK(percent BETWEEN 0 AND 100),
+    note TEXT NOT NULL DEFAULT ''
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- name | TEXT | sim | '' | não
+- path | TEXT | não | nenhum | não
+- node_type | TEXT | sim | 'file' | não
+- emoji | TEXT | não | nenhum | não
+- parent_id | INTEGER | não | nenhum | não
+- shape | TEXT | sim | 'Archives' | não
+- x | REAL | sim | 0 | não
+- y | REAL | sim | 0 | não
+- w | REAL | sim | 220 | não
+- h | REAL | sim | 105 | não
+- color | TEXT | sim | '' | não
+- idx | TEXT | sim | '[]' | não
+- link | TEXT | não | nenhum | não
+- status | TEXT | sim | 'em andamento' | não
+- percent | INTEGER | sim | 0 | não
+- note | TEXT | sim | '' | não
+ÍNDICE: idx_tree_nodes_parent | unique=false | origem=c
+ÍNDICE: sqlite_autoindex_tree_nodes_1 | unique=true | origem=u
+
+## index: idx_tree_arrows_from
+Objeto associado: tree_arrows
+DDL:
+CREATE INDEX idx_tree_arrows_from ON tree_arrows(from_node_id)
+
+## index: idx_tree_arrows_to
+Objeto associado: tree_arrows
+DDL:
+CREATE INDEX idx_tree_arrows_to ON tree_arrows(to_node_id)
+
+## index: idx_tree_functions_node
+Objeto associado: tree_functions
+DDL:
+CREATE INDEX idx_tree_functions_node ON tree_functions(node_id)
+
+## index: idx_tree_nodes_parent
+Objeto associado: tree_nodes
+DDL:
+CREATE INDEX idx_tree_nodes_parent ON tree_nodes(parent_id)

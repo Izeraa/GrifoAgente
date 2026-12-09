@@ -1,0 +1,46 @@
+GRIFO AGENT — WORK_TASKS.SQLITE3 — CONTRATO SQL
+Versão do schema: 1
+PRAGMA user_version: 1
+Arquivo ativo: Database/work_tasks.sqlite3
+Responsabilidade: tarefas solicitadas pelo usuário, seus estados e handoffs.
+
+DDL CANÔNICO
+CREATE TABLE work_tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK(mode IN ('guided','free')),
+    scope_json TEXT NOT NULL DEFAULT '[]',
+    non_goals_json TEXT NOT NULL DEFAULT '[]',
+    acceptance_json TEXT NOT NULL DEFAULT '[]',
+    checks_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'prepared',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT(datetime('now'))
+);
+CREATE INDEX idx_work_tasks_status_id ON work_tasks(status,id);
+CREATE TABLE work_task_status_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL,
+    from_status TEXT NOT NULL,
+    to_status TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'user',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_work_task_status_history_task ON work_task_status_history(task_id,id);
+CREATE TABLE work_task_handoffs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    UNIQUE(task_id,version),
+    FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_work_task_handoffs_task ON work_task_handoffs(task_id,version);
+
+CLASSIFICAÇÃO
+work_tasks: objetivo, escopo, não-objetivos, critérios, verificações e estado.
+work_task_status_history: trilha de transições de estado.
+work_task_handoffs: snapshots versionados do contexto compartilhado.

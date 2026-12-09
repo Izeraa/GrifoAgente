@@ -1,0 +1,19 @@
+GRIFO AGENT — MEMORY.SQLITE3 — FUNÇÕES RUST
+Versão: 1
+Módulo proprietário: src/database.rs
+
+initialize() -> rusqlite::Result<()>
+Cria schema v1 somente em banco vazio, define user_version e valida chat_history. Recusa
+versões e objetos desconhecidos sem migração.
+
+load_history() -> rusqlite::Result<Vec<StoredMessage>>
+Retorna até 60 mensagens recentes em ordem cronológica crescente.
+
+replace_history(messages) -> rusqlite::Result<()>
+Substitui o histórico em transação, mantendo as 60 mensagens mais recentes recebidas.
+
+DEPENDÊNCIAS
+rusqlite: armazenamento, transação e WAL.
+serde: serialização de StoredMessage.
+server.rs: carrega e atualiza o histórico da conversa.
+history_memory.rs: memória histórica arquivada em arquivos, separada deste banco.

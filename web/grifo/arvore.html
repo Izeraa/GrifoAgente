@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grifo Agente — Árvore</title>
+<link rel="icon" href="grifo-avatar.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="arvore.css">
+<header id="bar">
+  <a href="grifo.html" title="Voltar ao Modo Grifo">← Grifo</a>
+  <b>🌳 Árvore</b>
+  <label>Forma <select id="shp" disabled></select></label>
+  <label>Cor <input type="color" id="col" value="#f2a718" disabled></label>
+  <button id="del" disabled>Excluir</button>
+  <button id="graphMode" title="Alterna entre a estrutura hierárquica e a visão de conexões">Ver grafo</button>
+  <button id="incoming" disabled title="Destaca as relações que chegam ao item selecionado">Entradas</button>
+  <button id="outgoing" disabled title="Destaca as relações que saem do item selecionado">Saídas</button>
+  <button id="clearRelations" disabled title="Remove o destaque das relações">Limpar</button>
+  <button id="num" title="Registra os índices lógicos § editados nos nós; não numera pela hierarquia da árvore">Registrar §</button>
+  <button id="sub" disabled title="Abre (ou cria) o .sqlite deste item">Subprojeto ⤵</button>
+  <button id="up" disabled title="Voltar para a página de cima">↑ Pai</button>
+  <button id="man" title="Declaração § código : arquivo [funções]">Manifesto</button>
+  <button id="txt" title="Criar a árvore a partir de uma estrutura .txt (ou gerar o .txt da página)">Estrutura .txt</button>
+  <button id="snd" title="SendSqlite: leva esta árvore (e subprojetos) como contexto para a IA do Modo Grifo">📨 Enviar à IA</button>
+  <label>Seta <select id="aty" disabled><option value="depends_on">depende de</option><option value="includes">inclui</option><option value="calls">chama</option><option value="contains">contém</option><option value="coexists">coexiste com (mútua)</option></select></label>
+  <input id="alb" placeholder="rótulo (ex: hw_init())" disabled>
+  <label>Traçado <select id="sty"><option value="u">Ortogonal</option><option value="r">Reta</option></select></label>
+  <span id="msg"></span>
+  <span class="sp"></span>
+  <button id="zo" title="Diminuir zoom">−</button><button id="zl" title="Voltar para 100%" style="min-width:56px">100%</button><button id="zi" title="Aumentar zoom">+</button>
+  <button id="fit">Centralizar</button><button id="scan" title="Importar a estrutura de pastas">Varrer pasta</button><button id="exp">Exportar</button><button id="imp">Importar</button>
+  <input type="file" id="file" accept=".json" hidden>
+</header>
+<aside id="pal"></aside>
+<aside id="info">
+  <h3>Item <span id="icode"></span></h3>
+  <p id="ihint" style="color:var(--muted)">Selecione uma pasta ou arquivo.</p>
+  <div id="iform" hidden>
+    <small>Os cinco campos § no desenho são opcionais e manuais. Eles identificam a divisão lógica; a hierarquia visual e os caminhos são dados separados. Use “Registrar §” para sincronizar o catálogo do projeto.</small>
+    <label>Local (pasta)<input id="iloc" placeholder="Creator/GLTF/src" spellcheck="false"></label>
+    <label>Nome do arquivo<input id="inm" placeholder="lib.rs" spellcheck="false"></label>
+    <label>Descrição<textarea id="inote" rows="3" placeholder="Para que serve este arquivo/pasta"></textarea></label>
+    <label>Estado<select id="ist"><option value="em andamento">Em andamento</option><option value="concluido">Concluído</option></select></label>
+    <label>Concluído (%)<span class="row"><input id="ipc" type="number" min="0" max="100"><button id="ipcb" title="Calcula pelas funções da layer Text (✗ = falta)">Calcular</button></span></label>
+    <button id="ian">🔍 Analisar funções com a IA</button>
+    <small id="iout"></small>
+    <label>Funções identificadas pela IA<textarea id="ifuncs" rows="7" spellcheck="false" placeholder="As funções analisadas aparecerão aqui, uma por linha."></textarea></label>
+    <small>A layer <b>Text</b> do item guarda as funções, uma por linha (<code>assinatura — resumo</code>). Comece a linha com <b>✗</b> para marcar o que ainda falta. Isso vai para o .sqlite e vira o prompt da IA.</small>
+  </div>
+</aside>
+<main id="cv"><div id="world">
+  <svg id="E"><defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse" viewBox="0 0 8 8"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs><g id="G"></g><path id="tmp" class="ed" stroke-dasharray="6 4"/></svg>
+  <div id="N"></div>
+</div></main>
+<footer id="tabs"></footer>
+<dialog id="tdlg">
+  <h3>Estrutura em .txt</h3>
+  <p>Cole uma árvore em texto (<code>├── └── │</code>, com 📁 📄 e <code>← descrição</code>) ou carregue um arquivo .txt. Linhas sem <code>├──</code>/<code>└──</code> viram continuação da descrição do item anterior.</p>
+  <textarea id="ttxt" spellcheck="false" placeholder="📁 Projeto/&#10;├── 📄 build.rs      ← build system&#10;└── 📂 src/          ← código&#10;    └── 📄 lib.rs"></textarea>
+  <label class="chk"><input type="checkbox" id="troot" checked> A primeira pasta é a pasta autorizada (não entra no caminho dos arquivos)</label>
+  <small id="tinfo"></small>
+  <div class="trow">
+    <button id="tfile">Carregar .txt…</button><button id="tgen">Gerar .txt desta página</button><button id="tdl">Baixar .txt</button>
+    <span class="sp"></span><button id="tclose">Fechar</button><button id="tmake" class="pri">Criar na árvore</button>
+  </div>
+  <input type="file" id="tpick" accept=".txt,text/plain" hidden>
+</dialog>
+<dialog id="mdlg"><textarea id="mtxt" readonly></textarea><div><button id="mcopy">Copiar</button><button id="mclose">Fechar</button></div></dialog>
+
+<script src="shapes.js"></script>
+<script src="arvore.js"></script>

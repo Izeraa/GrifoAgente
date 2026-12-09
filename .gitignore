@@ -1,0 +1,33 @@
+# Build
+/target
+
+# Dados e segredos locais do usuário (nunca publicar)
+/GrifoAgente/
+
+# Diretório de dados padrão (Database/): bancos, segredos, backups e quarentena NÃO são versionados.
+# Database/specs/ e os TXT de instruções continuam versionados.
+/Database/*.sqlite*
+/Database/grifo-config.json
+/Database/grifo-secrets.json
+/Database/grifo-secrets.json.tmp
+/Database/trees/
+/Database/bkp/
+/Database/backups/
+/grifo.sqlite3*
+/grifo-config.json
+/grifo-secrets.json
+/grifo-secrets.json.tmp
+/grifo.log
+/.grifo.pid
+.env
+.env.*
+
+# Bancos gerados pela Árvore e (futuro) Handoff — mantém só os bancos fora do Git
+/trees/*.sqlite*
+/handoff/*.sqlite*
+
+# Cópias de segurança criadas pelo /aplicar
+*.bak
+
+# Modelos GGUF podem ocupar vários GB; nunca versionar pesos locais
+/guf/*.gguf

@@ -1,0 +1,38 @@
+GRIFO AGENT — SYMBOLS.SQLITE3 — REGRAS
+Versão: 1
+
+FINALIDADE
+Manter um índice técnico reconstruível de declarações e referências lexicais encontradas no
+código Rust dos workspaces autorizados.
+
+PROPRIEDADE
+Somente o módulo src/symbols.rs é proprietário das escritas neste banco. Outros módulos devem
+consumir as operações públicas do módulo, não emitir SQL diretamente.
+
+DADOS E CICLO DE VIDA
+code_symbols e code_calls são dados derivados do código-fonte. Podem ser recriados quando a
+origem está disponível. O banco não guarda conhecimento manual do usuário.
+A reindexação de um repo_id apaga e substitui somente as linhas daquele workspace, dentro de
+uma transação. Se a indexação falhar antes do commit, a transação não deve deixar metade do
+índice novo gravada.
+
+LIMITES
+- Até 3.000 arquivos Rust por workspace.
+- Arquivos acima de 1.000.000 bytes são ignorados.
+- Somente arquivos .rs.
+- Caminhos relativos à raiz canônica do workspace.
+- Chamadas são referências lexicais por nome, não resolução semântica.
+- A indexação é acionada explicitamente pela operação de indexação; não é varredura profunda
+  automática em toda inicialização.
+
+PRESERVAÇÃO
+Não importar automaticamente code_symbols/code_calls do antigo grifo.sqlite3.
+Não apagar tabelas antigas do grifo.sqlite3.
+Não reconstruir ou alterar trees/*.sqlite.
+Não usar symbols.sqlite3 como substituto de tree_functions: funções esperadas/manualizadas
+pertencem à árvore e não podem ser apagadas por reindexação.
+
+INTEGRIDADE
+O módulo valida user_version=1 e a existência das tabelas proprietárias. Banco com versão
+desconhecida ou objetos sem versão é recusado sem alteração. PRAGMA integrity_check e
+foreign_key_check devem ser executados nos testes e na validação de instalação.

@@ -1,0 +1,254 @@
+# GRIFO AGENT — TREE SQLITE — REGRAS
+Versão: 2
+
+## 1. FINALIDADE
+
+Cada subprojeto possui um banco SQLite próprio em `Database/trees/`.
+
+O banco armazena nós, funções, setas, posições e metadados.
+
+Árvores e grafos são duas visualizações da mesma estrutura. A árvore representa a organização hierárquica, enquanto o grafo permite visualizar as relações entre os elementos.
+
+O SQLite, o JavaScript e os SVGs editáveis trabalham em conjunto. Nenhum deles deve ser tratado como um sistema completamente independente.
+
+## 2. RELAÇÃO ENTRE JAVASCRIPT, SVG E SQLITE
+
+O JavaScript implementa o editor, interpreta as estruturas SVG e exporta os dados para o banco SQLite.
+
+Os SVGs editáveis definem formas, layers e elementos visuais utilizados pelo editor.
+
+O SQLite mantém os dados estruturais e as informações necessárias para reconstruir e apresentar a visualização.
+
+O fluxo de trabalho envolve:
+
+- Leitura das estruturas SVG pelo JavaScript.
+- Interpretação dos nomes das layers.
+- Edição dos elementos visuais e estruturais.
+- Exportação dos dados para o SQLite.
+- Consulta dos dados armazenados.
+- Atualização da visualização a partir do banco.
+
+A visualização trabalha em conjunto com o SQLite. O banco não substitui o editor SVG, e o SVG não substitui a persistência do banco.
+
+## 3. SVG EDITÁVEL E NOMES DE LAYERS
+
+As formas SVG são definidas em `web/grifo/shapes.js` a partir dos SVGs editáveis.
+
+O editor lê os nomes das layers (`data-l`) como contrato:
+
+- `Text`: funções declaradas, uma por linha. O símbolo `✗` no início indica função ainda ausente.
+- `Indice1`, `Indice2`, `Indice3`, `Indice4`, `Indice5`: cinco campos de classificação do nó.
+- `entrada` e `saida`: zonas visuais de entrada e saída usadas pelo editor para iniciar e terminar ligações.
+
+Renomear uma layer altera o contrato e exige atualizar o parser do editor.
+
+O banco guarda o nome da forma e os dados extraídos, mas não substitui o SVG editável.
+
+## 4. NÓS E ÍNDICES
+
+`tree_nodes` guarda nome, caminho, tipo, forma, posição, tamanho, cor, estado, progresso, nota, link de subprojeto e os cinco índices JSON.
+
+`parent_id` representa hierarquia visual.
+
+Índices manuais não são calculados a partir de `parent_id`.
+
+- Índice 1: abrangente/global.
+- Índices 2–5: classificações lógicas independentes.
+
+Os índices podem representar classificações que atravessam diferentes partes da hierarquia.
+
+## 5. FUNÇÕES
+
+A layer `Text` é a fonte de verdade para a lista de funções editadas no nó.
+
+Cada linha representa uma declaração de função. O símbolo `✗` no início indica que a função ainda não existe no código.
+
+`tree_functions` mantém informações complementares:
+
+- Nome.
+- Assinatura.
+- Linguagem.
+- Resumo.
+- Estado `exists` ou `missing`.
+
+A ordem das funções é determinada pela ordem das linhas na layer `Text`, e não pelo ID SQLite.
+
+### 5.1 Análise de arquivos
+
+A análise profunda das funções de um arquivo é solicitada manualmente pelo humano.
+
+O sistema não deve analisar automaticamente todos os arquivos de um projeto.
+
+O fluxo de análise é:
+
+1. O humano seleciona um arquivo.
+2. Solicita a análise das funções.
+3. Uma IA apropriada examina o arquivo.
+4. As funções identificadas são organizadas.
+5. Os dados são atualizados na Tree.
+6. A visualização é atualizada.
+
+Alterar um arquivo não dispara análise profunda automática.
+
+Editar a layer `Text` também não significa executar uma análise profunda do código. São operações distintas.
+
+## 6. SETAS E VETORES
+
+`arrow_type` descreve a semântica:
+
+- `contains`
+- `includes`
+- `calls`
+- `depends_on`
+- `coexists`
+- `sibling`
+
+A direção armazenada é sempre `from_node_id → to_node_id`.
+
+`coexists` e `sibling` são relações simétricas. O backend canonicaliza o menor ID como origem.
+
+`arrow_style` descreve a terminação visual:
+
+- `directed`
+- `bidirectional`
+- `sibling`
+
+`vector_magnitude`, `vector_direction` e `vector_sense` são campos reservados para o futuro módulo vetorial.
+
+Ainda não definem unidade, ângulo, orientação ou cálculo matemático.
+
+Não calcular nem reinterpretar esses valores sem uma convenção vetorial confirmada pelo usuário.
+
+## 7. MODO DIF — PRINCÍPIO DE FUNCIONAMENTO
+
+O Modo DIF é uma arquitetura planejada para aplicação controlada de patches preparados por IAs externas.
+
+Seu objetivo é separar o trabalho intelectual da execução mecânica.
+
+### 7.1 IA externa
+
+A IA externa é responsável pela compreensão do código e pela preparação das alterações.
+
+Suas responsabilidades incluem:
+
+- Analisar o contexto necessário.
+- Compreender as funções envolvidas.
+- Decidir quais funções criar, modificar ou remover.
+- Preparar um ou mais patches.
+- Identificar referências estruturais e pontos de inserção.
+- Fornecer instruções suficientemente precisas para a aplicação.
+
+A IA externa não deve precisar repetir análises já concluídas sem necessidade.
+
+### 7.2 Tree
+
+A Tree fornece informações estruturais para auxiliar a aplicação:
+
+- Identificação dos arquivos.
+- Identificação dos nós.
+- Lista de funções.
+- Ordem numérica das funções.
+- Referências de organização.
+- Relações estruturais disponíveis.
+
+A numeração das funções é uma referência de localização, não uma identidade permanente.
+
+### 7.3 IA interna executora
+
+Uma IA interna, como a Sentinela, pode executar os patches preparados.
+
+Sua responsabilidade é limitada à execução das instruções estruturadas.
+
+Ela deve:
+
+- Ler o patch recebido.
+- Consultar as referências na Tree.
+- Localizar os pontos indicados.
+- Aplicar o conteúdo autorizado.
+- Verificar o resultado da operação.
+- Registrar sucesso, falha ou interrupção.
+
+A IA interna não precisa compreender profundamente o arquivo inteiro nem reconstruir a análise arquitetural realizada pela IA externa.
+
+O Modo DIF não deve depender exclusivamente da Sentinela. Outras IAs internas compatíveis poderão executar essa função.
+
+## 8. SEGURANÇA E VALIDAÇÃO DO MODO DIF
+
+A aplicação de patches deve ser controlada.
+
+Antes de aplicar uma alteração, o executor deve verificar se:
+
+- O arquivo esperado existe.
+- As referências utilizadas continuam válidas.
+- O conteúdo original corresponde ao contexto esperado.
+- O ponto de inserção não ficou ambíguo.
+- A alteração não contradiz as instruções do patch.
+
+Se o arquivo tiver mudado de maneira incompatível, o executor deve interromper a aplicação.
+
+Não deve adivinhar a posição correta nem tentar reconstruir sozinho uma decisão que exige compreensão profunda.
+
+Quando necessário, o Grifo solicita nova análise à IA externa.
+
+## 9. ECONOMIA DE TOKENS E CONTINUIDADE
+
+O Modo DIF deve preservar o trabalho intelectual já realizado.
+
+A IA externa prepara os patches e não precisa reanalisar repetidamente o que já foi concluído.
+
+A IA interna registra:
+
+- Patches recebidos.
+- Patches aplicados.
+- Arquivos modificados.
+- Operações concluídas.
+- Operações com falha.
+- Operações interrompidas.
+- Motivos que exigem nova análise.
+
+Quando a missão for retomada, o Grifo deve fornecer o estado registrado para evitar trabalho repetido.
+
+A economia de tokens não pode comprometer a integridade do código.
+
+## 10. PRESERVAÇÃO E RECONSTRUÇÃO
+
+O schema SQL documentado é a referência para criar e reconstruir a estrutura do banco.
+
+Antes de reconstruir ou substituir um banco:
+
+1. Preservar uma cópia do banco original.
+2. Preservar os SVGs editáveis.
+3. Registrar a versão estrutural.
+4. Identificar dados que existem somente no SQLite.
+5. Identificar dados que podem ser recuperados dos SVGs.
+6. Validar a estrutura reconstruída.
+7. Comparar os resultados antes de substituir o banco original.
+
+Bancos antigos não devem ser alterados silenciosamente.
+
+Migrações precisam ser explícitas, documentadas e acompanhadas de backup.
+
+Dados manuais não devem ser descartados simplesmente porque não podem ser extraídos automaticamente do SVG.
+
+## 11. INTEGRIDADE GERAL
+
+- Não criar setas apontando para nós inexistentes.
+- Não permitir relações de um nó consigo mesmo.
+- Não duplicar relações com a mesma origem, destino e tipo.
+- Não confundir hierarquia visual com dependência lógica.
+- Não tratar IDs SQLite como ordem das funções.
+- Não analisar todos os arquivos automaticamente.
+- Não permitir que a IA interna invente decisões arquiteturais durante a aplicação de patches.
+- Não inventar convenções vetoriais.
+
+## 12. EVOLUÇÃO
+
+Toda alteração estrutural deve atualizar:
+
+- `Tree+sql.txt`
+- `Tree+regras.txt`
+- `Tree+FUNCOES.txt`
+
+A documentação deve distinguir recursos implementados, regras confirmadas e funcionalidades planejadas.
+
+A preservação dos dados e a possibilidade de reconstrução são requisitos permanentes da Tree.

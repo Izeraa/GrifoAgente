@@ -1,0 +1,66 @@
+GRIFO AGENT — SENTINEL.SQLITE3 — CONTRATO SQL
+Versão do schema: 1
+PRAGMA user_version: 1
+Arquivo ativo: Database/sentinel.sqlite3
+Responsabilidade: diário de missões observadas, eventos, artefatos, configurações e propostas.
+
+DDL CANÔNICO
+CREATE TABLE sentinel_missions(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    started_at TEXT NOT NULL DEFAULT(datetime('now')),
+    finished_at TEXT,
+    work_task_id INTEGER,
+    executor_provider TEXT NOT NULL DEFAULT 'unknown',
+    executor_model TEXT NOT NULL DEFAULT 'unknown'
+);
+CREATE TABLE sentinel_events(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER NOT NULL,
+    tool_name TEXT NOT NULL,
+    arguments_json TEXT NOT NULL,
+    result_summary TEXT NOT NULL,
+    result_chars INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_sentinel_events_mission ON sentinel_events(mission_id,id);
+CREATE TABLE sentinel_artifacts(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER NOT NULL,
+    task_id INTEGER,
+    event_id INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    before_sha256 TEXT,
+    after_sha256 TEXT,
+    size_bytes INTEGER,
+    state TEXT NOT NULL,
+    validation_status TEXT NOT NULL DEFAULT 'not_checked',
+    validated_at TEXT,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE,
+    FOREIGN KEY(event_id) REFERENCES sentinel_events(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_sentinel_artifacts_task ON sentinel_artifacts(task_id,id);
+CREATE TABLE sentinel_settings(
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    base_url TEXT NOT NULL DEFAULT 'http://127.0.0.1:8081/v1',
+    model TEXT NOT NULL DEFAULT 'Qwen2.5-0.5B-Instruct'
+);
+CREATE TABLE sentinel_proposals(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER NOT NULL,
+    proposal_json TEXT NOT NULL,
+    evidence_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(mission_id) REFERENCES sentinel_missions(id) ON DELETE CASCADE
+);
+
+REFERÊNCIAS
+sentinel_missions.work_task_id e sentinel_artifacts.task_id são referências lógicas para
+work_tasks.sqlite3. Não há FK entre arquivos SQLite.
