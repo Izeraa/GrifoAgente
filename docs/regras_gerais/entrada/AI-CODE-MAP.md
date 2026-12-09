@@ -153,6 +153,6 @@ rg -n 'fetch\(|/api/' web
 |---|---|---|
 | `src/ant_hat.rs` | Contratos de intenção, propriedade e ciclo de vida da missão. | Regras de domínio; persistência ainda em `task_intelligence.rs`. |
 | `src/handoff.rs` | Contrato canônico versionado para transferência independente de executor. | Ainda não conectado ao armazenamento legado `work_task_handoffs`. |
-| `src/octopus_hat.rs` | Tipos de conhecimento, proveniência, confiabilidade e referências. | Ainda não consulta nem duplica os repositórios existentes. |
+| `src/octopus_hat.rs` | Contratos de conhecimento com proveniência, confiabilidade, validação, limites de memória e inserção sem sobrescrita de IDs. | Ainda não consulta as fontes existentes; pacote em memória limitado a 1 MiB de conteúdo. |
 
 Os três módulos são declarados em `src/main.rs`. Consulte `docs/verdades/FUNDACAO-MODULOS-ANTHAT-HANDOFF-OCTOPUSHAT.md` para o escopo e a sequência de integração.
