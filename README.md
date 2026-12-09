@@ -74,7 +74,7 @@ O usuário continua sendo a autoridade sobre o projeto.
                 Deve declarar o que não foi solicitado, evitando revisões gerais e refatorações fora do escopo.
                 A IA continua livre para raciocinar e escolher a solução dentro do objetivo e das permissões.
                 Verificações necessárias para provar a correção do trabalho continuam permitidas e esperadas.
-                A montagem automática do pacote de contexto e a persistência completa de tarefas ainda são etapas futuras do Task Intelligence; não devem ser confundidas com a seleção de modo já disponível.
+                A persistência de tarefas, o Context Builder inicial e os snapshots versionados de handoff já existem. O formato canônico independente de modelo e a separação entre estado estruturado e pacote textual do executor ainda precisam ser consolidados.
     - [§4.0] Modos no Chat: Liberdade da IA : É o modo de autonomia de abordagem.
                 A IA pode explorar, analisar, planejar, decidir a sequência de ferramentas e implementar a solução.
                 Não recebe um roteiro obrigatório de indexação ou investigação imposto pelo Grifo.
@@ -205,7 +205,7 @@ O Grifo fornece ferramentas, permissões, contexto e memória para que modelos l
 
 ## O que ainda NÃO existe
 
-O orquestrador adaptativo completo, a memória com proveniência detalhada e resolução persistente de divergências, Handoff, Mascarados e Professores como módulos especializados, integração MCP e o scheduler completo continuam em evolução. A persistência inicial de tarefas já está implementada; dependências, cancelamento e deduplicação ainda estão pendentes. A visão de longo prazo inclui uma API local segura acessível pelo celular, integração com VS Code/VSCodium, tradução assistida de Rust para Kotlin e um editor próprio mais poderoso. Essas ideias ficam registradas para o futuro distante: não desviam as etapas atuais de fazer os modelos funcionarem e consolidar o núcleo.
+O orquestrador adaptativo completo, a memória com proveniência detalhada e resolução persistente de divergências, Handoff como módulo independente de modelo, Mascarados e Professores como módulos especializados, integração MCP e o scheduler completo continuam em evolução. A persistência inicial de tarefas, o Context Builder e snapshots versionados já estão implementados; dependências, cancelamento e deduplicação ainda estão pendentes. A visão de longo prazo inclui uma API local segura acessível pelo celular, integração com VS Code/VSCodium, tradução assistida de Rust para Kotlin e um editor próprio mais poderoso. Essas ideias ficam registradas para o futuro distante: não desviam as etapas atuais de fazer os modelos funcionarem e consolidar o núcleo.
 
 ## Requisitos e execução (Linux / Kubuntu)
 
@@ -243,7 +243,7 @@ O avatar oficial do Grifo Client é o Grifo cientista: óculos de cientista, jal
 
 ## Documentação
 
-**Para continuidade por outras IAs:** comece por [AI-HANDOFF.md](docs/AI-HANDOFF.md), que aponta para o [mapa do código](docs/AI-CODE-MAP.md), o [modelo de dados SQLite](docs/AI-DATA-MODEL.md) e a [referência da API](docs/AI-API-REFERENCE.md).
+**Para continuidade por outras IAs:** comece por [AI-HANDOFF.md](docs/AI-HANDOFF.md), que aponta para o [mapa do código](docs/regras_gerais/entrada/AI-CODE-MAP.md), o [modelo de dados SQLite](docs/regras_gerais/entrada/AI-DATA-MODEL.md) e a [referência da API](docs/regras_gerais/entrada/AI-API-REFERENCE.md).
 
 - [Filosofia do Grifo](docs/FILOSOFIA.md)
 - [Orquestrador leve — IA principal e alternativas](docs/ORQUESTRADOR-LEVE.md) — uma IA basta; alternativas não iniciam nem consomem recursos só por estarem cadastradas.
