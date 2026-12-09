@@ -75,7 +75,7 @@ fn load_from_root(root: &Path, database_key: &str) -> Result<KnowledgeBundle, St
             ))?;
             continue;
         }
-        if metadata.len() as usize > MAX_ITEM_CONTENT_BYTES {
+        if metadata.len() > MAX_ITEM_CONTENT_BYTES as u64 {
             bundle.record_omission(format!(
                 "Documento excede 64 KiB e não foi carregado: docs/verdades/Database/{file_name}"
             ))?;
