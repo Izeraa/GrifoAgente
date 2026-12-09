@@ -62,16 +62,16 @@ O usuário continua sendo a autoridade sobre o projeto.
     - [§1.0]  O Grifo fornece contexto e ferramentas; a IA fornece raciocínio. O usuário mantém autoridade sobre permissões, custos e decisões. A eficiência reduz trabalho repetido, não a capacidade intelectual do modelo.
 
 ## CAMADA 1 : Usabilidade :
-    - [§1.0] Conecta uma I.A a uma Pasta e seus arquivos 
-    - [§2,0] Orquestra varias I.A.S a uma Pasta e seus arquivos
-    - [§3.0] Modos no Chat: Orientado pelo Grifo É o modo de execução econômica e direcionada. 
+- [§1.0] Conecta uma I.A a uma Pasta e seus arquivos 
+- [§2,0] Orquestra varias I.A.S a uma Pasta e seus arquivos
+- [§3.0] Modos no Chat: Orientado pelo Grifo É o modo de execução econômica e direcionada. 
                 O Grifo deve preparar o contexto necessário a partir da memória, da árvore, dos símbolos, do Git e do estado da tarefa.
                 Deve entregar um objetivo claro, instruções e critérios de conclusão.
                 Deve declarar o que não foi solicitado, evitando revisões gerais e refatorações fora do escopo.
                 A IA continua livre para raciocinar e escolher a solução dentro do objetivo e das permissões.
                 Verificações necessárias para provar a correção do trabalho continuam permitidas e esperadas.
                 A persistência de tarefas, o Context Builder inicial e os snapshots versionados de handoff já existem. O formato canônico independente de modelo e a separação entre estado estruturado e pacote textual do executor ainda precisam ser consolidados.
-    - [§4.0] Modos no Chat: Liberdade da IA : É o modo de autonomia de abordagem.
+  - [§4.0] Modos no Chat: Liberdade da IA : É o modo de autonomia de abordagem.
                 A IA pode explorar, analisar, planejar, decidir a sequência de ferramentas e implementar a solução.
                 Não recebe um roteiro obrigatório de indexação ou investigação imposto pelo Grifo.
                 Pode executar verificações pertinentes e escolher abordagens diferentes das sugeridas pelo Grifo.
@@ -151,14 +151,14 @@ Imagine que o Grifo seja o líder de uma orquestra. Ele entrega uma missão a um
 - [§4.1.8] Prepara a retomada: permite que outra IA continue uma missão sabendo onde a anterior parou.
 
 - [§4.2.0] Estrutura/Como funciona uma missão?
--------------------------------------------------------------------------------------
-| 🦅 Grifo Agent : Define a missão, os objetivos e os critérios de aceitação.         |
-|        ↧
-| 🤖 IA executora : Trabalha no código, nos arquivos e nos bancos de dados.
-|        ↧
-| 🛡️ Sentinela: Observa eventos, registra evidências, compara arquivos e identifica alterações.
-|        ↧
-| 📚 Memória do Grifo: Recebe registros, propostas, resultados e informações para continuidade da missão.
+- [§4.2.1] -------------------------------------------------------------------------------------
+- [§4.2.2] | 🦅 Grifo Agent : Define a missão, os objetivos e os critérios de aceitação.         |
+- [§4.2.3] |        ↧
+- [§4.2.4] | 🤖 IA executora : Trabalha no código, nos arquivos e nos bancos de dados.
+- [§4.2.5] |        ↧
+- [§4.2.6] | 🛡️ Sentinela: Observa eventos, registra evidências, compara arquivos e identifica alterações.
+- [§4.2.7] |        ↧
+- [§4.2.8] | 📚 Memória do Grifo: Recebe registros, propostas, resultados e informações para continuidade da missão.
 -------------------------------------------------------------------------------------
 
 
