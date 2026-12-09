@@ -6,7 +6,8 @@
 
 O Grifo conecta uma IA a um ambiente de trabalho autorizado. Ele fornece contexto, memória e ferramentas para que o modelo escolhido consiga trabalhar com arquivos, projetos e código.
 
-O raciocínio continua sendo responsabilidade da IA. O Grifo organiza o ambiente, controla as operações disponíveis e preserva o conhecimento produzido durante o trabalho.
+O raciocínio continua sendo responsabilidade da IA. 
+O Grifo organiza o ambiente, controla as operações disponíveis e preserva o conhecimento produzido durante o trabalho.
 
 ## Filosofia
 
