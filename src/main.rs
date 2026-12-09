@@ -1,3 +1,6 @@
+mod octopus_hat;
+mod handoff;
+mod ant_hat;
 mod config;
 mod core;
 mod database;
