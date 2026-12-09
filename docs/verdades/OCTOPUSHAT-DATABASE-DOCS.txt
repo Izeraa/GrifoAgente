@@ -71,3 +71,53 @@ PRÓXIMAS ETAPAS
    para o inventário/inspeção física atual, sem misturar suas proveniências.
 3. Suportar o modelo de árvore e documentação por workspace.
 4. Só então compor essas fontes no Context Builder, com recuperação sob demanda.
+
+
+ADAPTADOR DE IMPACTO GIT/ÁRVORE
+===============================
+
+O antigo src/knowledge.rs foi absorvido por:
+- src/octopus_hat/git_impact.rs
+- módulo público: octopus_hat::git_impact
+
+A API HTTP existente foi mantida em src/server.rs e agora chama o adaptador do
+OctopusHAT. O cálculo continua somente de leitura e consulta:
+- git_history.rs para localizar arquivos alterados em commits;
+- tree.rs para relacionar arquivos a nós/funções já cadastrados nas árvores.
+
+Nenhuma relação é inventada. Arquivos sem nó correspondente continuam aparecendo como
+não vinculados. O armazenamento Git e as árvores continuam sob responsabilidade de
+seus módulos proprietários.
+
+FRONTEIRAS DOS MÓDULOS
+======================
+
+O OctopusHAT coordena/adapta conhecimento; não substitui os sistemas que são donos
+dos dados:
+
+- database_intelligence.rs: inspeção física SQLite e geração de documentação.
+- storage/catalog.rs: catálogo declarativo de responsabilidades e ciclo de vida.
+- git_history.rs: persistência e busca do histórico Git.
+- tree.rs: armazenamento e operações das árvores por workspace.
+- indices.rs: índices lógicos §.
+- symbols.rs: índice técnico de símbolos e chamadas.
+- history_memory.rs: arquivo e busca de conversas.
+- task_intelligence.rs: missões, tarefas, estados e handoffs.
+- sentinel.rs: auditoria e evidências de execução.
+
+Esses módulos permanecem independentes porque cada um possui dados, regras ou APIs
+especializadas. O OctopusHAT deve consultá-los por adaptadores, sem duplicar schemas,
+mover a propriedade dos dados ou fundir responsabilidades.
+
+REMOÇÃO
+=======
+
+src/knowledge.rs foi removido somente após:
+- copiar sua implementação para src/octopus_hat/git_impact.rs;
+- registrar o novo submódulo em src/octopus_hat.rs;
+- atualizar a rota correspondente em src/server.rs;
+- atualizar as referências declarativas em src/storage/catalog.rs;
+- confirmar que main.rs não registra mais mod knowledge e que a rota não chama
+  crate::knowledge.
+
+A compilação e os testes ainda precisam ser executados para validar a migração.
