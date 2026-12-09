@@ -1,5 +1,5 @@
 # Grifo Agent 🦅
-## O agente que permite que qualquer IA seja um agente.
+## não é um agente de IA. É o agente que permite que qualquer IA seja um agente.🤣.
 
 ## Informações Tecnicas : 
 > Um agente local em Rust: interface web, modelo de IA de sua escolha, ferramentas restritas a uma pasta autorizada e memória em SQLite.
