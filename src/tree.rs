@@ -1,11 +1,11 @@
 //! Árvore do projeto: cada subprojeto é um arquivo .sqlite próprio em `<diretório de dados>/trees/`
 //! (ver `storage::paths::trees_dir`).
 //! Tabelas: tree_nodes, tree_arrows, tree_functions, tree_meta.
-use rusqlite::{params, Connection, Transaction};
+use rusqlite::{params, Connection, OpenFlags, Transaction};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -159,6 +159,29 @@ fn open(name: &str, create: bool) -> R<Connection> {
     Ok(c)
 }
 
+fn open_read_only(name: &str) -> R<Connection> {
+    let f = file(name)?;
+    if !f.exists() {
+        return Err(format!("O subprojeto \"{}\" não existe.", name.trim()));
+    }
+    let c = Connection::open_with_flags(
+        &f,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(s)?;
+    c.busy_timeout(Duration::from_secs(5)).map_err(s)?;
+    c.execute_batch("PRAGMA foreign_keys=ON;").map_err(s)?;
+    let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(s)?;
+    if version != SCHEMA_VERSION {
+        return Err(format!(
+            "A árvore \"{}\" não usa o schema Tree v{SCHEMA_VERSION}; foi preservada sem migração.",
+            name.trim()
+        ));
+    }
+    validate_schema(&c)?;
+    Ok(c)
+}
+
 // ---------- Subprojetos ----------
 pub fn list() -> R<Value> {
     let mut v: Vec<String> = match std::fs::read_dir(crate::storage::paths::trees_dir()) {
@@ -212,7 +235,7 @@ pub fn rename(from: &str, to: &str) -> R<Value> {
 
 // ---------- Ler / gravar o grafo ----------
 pub fn load(name: &str) -> R<Value> {
-    let c = open(name, false)?;
+    let c = open_read_only(name)?;
     let mut st = c
         .prepare(
             "SELECT id,name,path,node_type,emoji,parent_id,shape,x,y,w,h,color,idx,
@@ -302,6 +325,8 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
     for id in old {
         if !keep.contains(&id) {
             tx.execute("DELETE FROM tree_nodes WHERE id=?1", [id]).map_err(s)?;
+            tx.execute("DELETE FROM tree_meta WHERE key=?1", [fn_order_key(id)])
+                .map_err(s)?;
         }
     }
     tx.execute("DELETE FROM tree_arrows", []).map_err(s)?;
@@ -435,23 +460,146 @@ fn parse_decl(line: &str) -> Option<Decl> {
         .next()
         .unwrap_or("")
         .to_string();
-    if name.is_empty() || name.chars().count() > 80 || !name.chars().any(|c| c.is_alphanumeric()) {
+    if name.is_empty()
+        || name.chars().count() > 80
+        || !name.chars().any(|c| c.is_alphanumeric())
+        || name.ends_with(|c: char| matches!(c, '.' | ':' | ',' | '!' | '?' | ';'))
+        || !name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | ':' | '.' | '~' | '$'))
+    {
         return None;
     }
     Some(Decl { name, signature: left.to_string(), summary: right.to_string(), missing })
 }
 
-/// Monta o texto da layer Text a partir da tabela tree_functions.
+fn fn_order_key(node_id: i64) -> String {
+    format!("fn_order:{node_id}")
+}
+
+fn load_fn_order(c: &Connection, node_id: i64) -> Vec<String> {
+    c.query_row(
+        "SELECT value FROM tree_meta WHERE key=?1",
+        [fn_order_key(node_id)],
+        |r| r.get::<_, String>(0),
+    )
+    .ok()
+    .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+    .unwrap_or_default()
+}
+
+fn save_fn_order(tx: &Transaction, node_id: i64, order: &[String]) -> R<()> {
+    let key = fn_order_key(node_id);
+    if order.is_empty() {
+        tx.execute("DELETE FROM tree_meta WHERE key=?1", [key])
+            .map_err(s)?;
+    } else {
+        let json = serde_json::to_string(order).unwrap_or_else(|_| "[]".into());
+        tx.execute(
+            "INSERT OR REPLACE INTO tree_meta(key,value) VALUES(?1,?2)",
+            params![key, json],
+        )
+        .map_err(s)?;
+    }
+    Ok(())
+}
+
+fn is_explicit_no_functions_marker(line: &str) -> bool {
+    let cleaned = line
+        .trim()
+        .trim_matches('`')
+        .trim()
+        .to_lowercase();
+    matches!(
+        cleaned.as_str(),
+        "(nenhuma função)"
+            | "(nenhuma funcao)"
+            | "nenhuma função"
+            | "nenhuma funcao"
+            | "(nenhuma função)."
+            | "(nenhuma funcao)."
+    )
+}
+
+/// Separa parsing e validação da resposta da IA antes de alterar o banco.
+/// Só retorna lista vazia quando há confirmação explícita de "(nenhuma função)".
+fn parse_analysis_response(answer: &str) -> R<Vec<Decl>> {
+    let trimmed = answer.trim();
+    if trimmed.is_empty() {
+        return Err("A IA retornou uma resposta vazia; funções anteriores preservadas.".into());
+    }
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    let mut saw_no_functions = false;
+    for line in trimmed.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        if is_explicit_no_functions_marker(t) {
+            saw_no_functions = true;
+            continue;
+        }
+        if let Some(decl) = parse_decl(t) {
+            let looks_like_signature = decl.signature.contains('(')
+                || (!decl.summary.is_empty() && decl.signature.split_whitespace().count() <= 6);
+            if !looks_like_signature {
+                continue;
+            }
+            if seen.insert(decl.name.clone()) {
+                found.push(decl);
+                if found.len() >= 200 {
+                    break;
+                }
+            }
+        }
+    }
+    if found.is_empty() && !saw_no_functions {
+        return Err(
+            "Resposta da IA sem declarações reconhecíveis nem '(nenhuma função)'; funções anteriores preservadas."
+                .into(),
+        );
+    }
+    Ok(found)
+}
+
+/// Monta o texto da layer Text a partir da tabela tree_functions respeitando a ordem da layer Text.
 fn funcs_text(c: &Connection, node_id: i64) -> R<String> {
     let mut st = c
         .prepare("SELECT name,signature,summary,status FROM tree_functions WHERE node_id=?1 ORDER BY id")
         .map_err(s)?;
-    let lines = st
+    let rows = st
         .query_map([node_id], |r| {
-            let name: String = r.get(0)?;
-            let sig: Option<String> = r.get(1)?;
-            let sum: Option<String> = r.get(2)?;
-            let status: String = r.get(3)?;
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        })
+        .map_err(s)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(s)?;
+
+    let order = load_fn_order(c, node_id);
+    let rank: HashMap<&str, usize> = order
+        .iter()
+        .enumerate()
+        .map(|(i, name)| (name.as_str(), i))
+        .collect();
+    let mut indexed: Vec<(usize, usize, (String, Option<String>, Option<String>, String))> = rows
+        .into_iter()
+        .enumerate()
+        .map(|(seq, row)| {
+            let pos = rank.get(row.0.as_str()).copied().unwrap_or(usize::MAX);
+            (pos, seq, row)
+        })
+        .collect();
+    indexed.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+
+    let lines: Vec<String> = indexed
+        .into_iter()
+        .map(|(_, _, (name, sig, sum, status))| {
             let mut line = String::new();
             if status == "missing" {
                 line.push_str("✗ ");
@@ -461,18 +609,22 @@ fn funcs_text(c: &Connection, node_id: i64) -> R<String> {
                 line.push_str(" — ");
                 line.push_str(&sm);
             }
-            Ok(line)
+            line
         })
-        .map_err(s)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(s)?;
+        .collect();
     Ok(lines.join("\n"))
 }
 
 /// A layer Text vira linhas em tree_functions (o texto é a fonte da verdade).
 fn replace_functions(tx: &Transaction, node_id: i64, text: &str, lang: &str) -> R<()> {
     tx.execute("DELETE FROM tree_functions WHERE node_id=?1", [node_id]).map_err(s)?;
+    let mut order = Vec::new();
+    let mut seen = HashSet::new();
     for d in text.lines().filter_map(parse_decl).take(300) {
+        if !seen.insert(d.name.clone()) {
+            continue;
+        }
+        order.push(d.name.clone());
         tx.execute(
             "INSERT OR IGNORE INTO tree_functions(node_id,name,signature,language,status,summary)
              VALUES(?1,?2,?3,?4,?5,?6)",
@@ -480,19 +632,45 @@ fn replace_functions(tx: &Transaction, node_id: i64, text: &str, lang: &str) -> 
         )
         .map_err(s)?;
     }
+    save_fn_order(tx, node_id, &order)?;
     Ok(())
 }
 
 /// Resposta da IA (lista de declarações) -> banco. As funções "✗ falta" planejadas
-/// continuam; as que existem são trocadas pelo que a IA declarou agora.
+/// continuam; as que existem são trocadas somente após validar a resposta da IA,
+/// preservando a ordem da layer Text sem depender do ID SQLite.
 pub fn apply_analysis(name: &str, node_id: i64, answer: &str) -> R<Value> {
+    let found = parse_analysis_response(answer)?;
     let mut c = open(name, false)?;
     let tx = c.transaction().map_err(s)?;
     let file: String = tx
         .query_row("SELECT name FROM tree_nodes WHERE id=?1", [node_id], |r| r.get(0))
         .map_err(|_| "Item não encontrado no banco (a árvore foi salva?).".to_string())?;
     let lang = lang_of(&file);
-    let found: Vec<Decl> = answer.lines().filter_map(parse_decl).take(200).collect();
+
+    let mut previous_order = load_fn_order(&tx, node_id);
+    if previous_order.is_empty() {
+        let mut st = tx
+            .prepare("SELECT name FROM tree_functions WHERE node_id=?1 ORDER BY id")
+            .map_err(s)?;
+        previous_order = st
+            .query_map([node_id], |r| r.get::<_, String>(0))
+            .map_err(s)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(s)?;
+    }
+    let missing_names: HashSet<String> = {
+        let mut st = tx
+            .prepare("SELECT name FROM tree_functions WHERE node_id=?1 AND status='missing'")
+            .map_err(s)?;
+        let collected = st
+            .query_map([node_id], |r| r.get::<_, String>(0))
+            .map_err(s)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(s)?;
+        collected.into_iter().collect()
+    };
+
     tx.execute("DELETE FROM tree_functions WHERE node_id=?1 AND status='exists'", [node_id]).map_err(s)?;
     for d in &found {
         tx.execute(
@@ -504,6 +682,24 @@ pub fn apply_analysis(name: &str, node_id: i64, answer: &str) -> R<Value> {
         )
         .map_err(s)?;
     }
+
+    let found_names: HashSet<&str> = found.iter().map(|d| d.name.as_str()).collect();
+    let mut next_order = Vec::new();
+    let mut placed = HashSet::new();
+    for old_name in previous_order {
+        if (found_names.contains(old_name.as_str()) || missing_names.contains(&old_name))
+            && placed.insert(old_name.clone())
+        {
+            next_order.push(old_name);
+        }
+    }
+    for d in &found {
+        if placed.insert(d.name.clone()) {
+            next_order.push(d.name.clone());
+        }
+    }
+    save_fn_order(&tx, node_id, &next_order)?;
+
     let (done, missing): (i64, i64) = tx
         .query_row(
             "SELECT COALESCE(SUM(status='exists'),0), COALESCE(SUM(status='missing'),0)
@@ -650,7 +846,7 @@ pub fn scan(name: &str, root: &Path) -> R<Value> {
 ///   [local]  [ suas funções ]
 ///   § 002.1.1 : 📄 Creator/GLTF/Cargo.toml  [função_a, função_b(falta)]
 fn build_manifest(name: &str) -> R<Built> {
-    let c = open(name, false)?;
+    let c = open_read_only(name)?;
     type Row = (i64, String, Option<String>, String, Option<String>, String, Option<String>, String, i64, String);
     let rows: Vec<Row> = {
         let mut st = c
@@ -824,7 +1020,9 @@ fn clip(text: &str, budget: &mut usize) -> String {
 
 /// Identidade do workspace compartilhada pelos mapas visuais do mesmo projeto.
 fn project_key(name: &str) -> String {
-    let Ok(c)=open(name,false) else { return name.trim().to_string(); };
+    let Ok(c) = open_read_only(name) else {
+        return name.trim().to_string();
+    };
     let raw=c.query_row("SELECT value FROM tree_meta WHERE key='meta'",[],|r|r.get::<_,String>(0)).ok();
     let meta=raw.and_then(|v|serde_json::from_str::<Value>(&v).ok()).unwrap_or_else(||json!({}));
     meta["project"].as_str().or(meta["parent"].as_str()).unwrap_or(name).to_string()
@@ -904,28 +1102,153 @@ pub fn prompt(name: &str, goal: &str, with_sub: bool) -> R<Value> {
 
 // ---------- Funções registradas de um arquivo ----------
 pub fn functions(name: &str, q: &str) -> R<Value> {
-    let c = open(name, false)?;
+    let c = open_read_only(name)?;
     let mut st = c
         .prepare(
-            "SELECT f.name,f.signature,f.language,f.status
+            "SELECT f.node_id,f.name,f.signature,f.language,f.status
              FROM tree_functions f JOIN tree_nodes n ON n.id=f.node_id
              WHERE n.path=?1 OR n.name=?1 OR n.path LIKE '%/' || ?1
              ORDER BY f.name",
         )
         .map_err(s)?;
-    let list = st
+    let rows = st
         .query_map([q], |r| {
-            Ok(json!({
-                "name": r.get::<_, String>(0)?,
-                "signature": r.get::<_, Option<String>>(1)?,
-                "language": r.get::<_, Option<String>>(2)?,
-                "status": r.get::<_, String>(3)?
-            }))
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, Option<String>>(3)?,
+                r.get::<_, String>(4)?,
+            ))
         })
         .map_err(s)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(s)?;
+    let mut order_cache: HashMap<i64, HashMap<String, usize>> = HashMap::new();
+    let mut list = Vec::with_capacity(rows.len());
+    for (node_id, fn_name, signature, language, status) in rows {
+        let ranks = order_cache.entry(node_id).or_insert_with(|| {
+            load_fn_order(&c, node_id)
+                .into_iter()
+                .enumerate()
+                .map(|(i, k)| (k, i + 1))
+                .collect()
+        });
+        let position = ranks.get(&fn_name).copied();
+        list.push(json!({
+            "node_id": node_id,
+            "position": position,
+            "name": fn_name,
+            "signature": signature,
+            "language": language,
+            "status": status
+        }));
+    }
     Ok(json!({ "functions": list }))
+}
+
+fn canonical_tree_file(root: &Path, stored: &str) -> Option<PathBuf> {
+    let p = Path::new(stored);
+    let joined = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        root.join(p)
+    };
+    joined.canonicalize().ok().filter(|p| p.starts_with(root))
+}
+
+/// Consulta somente leitura de nós, funções e setas nas árvores v1 válidas para um arquivo do workspace.
+/// Árvores com versão desconhecida ou ilegíveis são ignoradas sem modificação.
+pub fn impact_for_file(root: &Path, changed_abs: &Path) -> Vec<Value> {
+    let Ok(entries) = std::fs::read_dir(crate::storage::paths::trees_dir()) else {
+        return Vec::new();
+    };
+    let mut tree_names = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|x| x.to_str()) == Some(crate::storage::paths::TREE_EXTENSION)
+        {
+            if let Some(name) = path.file_stem().and_then(|x| x.to_str()) {
+                tree_names.push(name.to_string());
+            }
+        }
+    }
+    tree_names.sort();
+
+    let mut linked = Vec::new();
+    for tree_name in tree_names {
+        let Ok(tree) = open_read_only(&tree_name) else {
+            continue;
+        };
+        let Ok(mut nodes) = tree.prepare(
+            "SELECT id,name,path,node_type FROM tree_nodes WHERE path IS NOT NULL AND path<>''",
+        ) else {
+            continue;
+        };
+        let Ok(node_rows) = nodes.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        }) else {
+            continue;
+        };
+        for node in node_rows.flatten() {
+            if canonical_tree_file(root, &node.2).as_deref() != Some(changed_abs) {
+                continue;
+            }
+            let mut fns = Vec::new();
+            if let Ok(mut fs) = tree.prepare(
+                "SELECT name,signature,summary,status FROM tree_functions WHERE node_id=?1 ORDER BY name",
+            ) {
+                if let Ok(rows) = fs.query_map([node.0], |r| {
+                    Ok(json!({
+                        "name": r.get::<_, String>(0)?,
+                        "signature": r.get::<_, Option<String>>(1)?,
+                        "summary": r.get::<_, Option<String>>(2)?,
+                        "status": r.get::<_, String>(3)?
+                    }))
+                }) {
+                    fns = rows.flatten().collect();
+                }
+            }
+            let mut incoming = Vec::new();
+            let mut outgoing = Vec::new();
+            if let Ok(mut rel) = tree.prepare(
+                "SELECT from_node_id,to_node_id,arrow_type,label FROM tree_arrows WHERE from_node_id=?1 OR to_node_id=?1",
+            ) {
+                if let Ok(rows) = rel.query_map([node.0], |r| {
+                    Ok(json!({
+                        "from": r.get::<_, i64>(0)?,
+                        "to": r.get::<_, i64>(1)?,
+                        "type": r.get::<_, String>(2)?,
+                        "label": r.get::<_, Option<String>>(3)?
+                    }))
+                }) {
+                    for relation in rows.flatten() {
+                        if relation["from"].as_i64() == Some(node.0) {
+                            outgoing.push(relation);
+                        } else {
+                            incoming.push(relation);
+                        }
+                    }
+                }
+            }
+            linked.push(json!({
+                "tree": tree_name,
+                "node_id": node.0,
+                "name": node.1,
+                "path": node.2,
+                "node_type": node.3,
+                "functions": fns,
+                "incoming": incoming,
+                "outgoing": outgoing
+            }));
+        }
+    }
+    linked
 }
 
 
@@ -963,5 +1286,134 @@ mod schema_tests {
         let conn = Connection::open(path).unwrap();
         let value: String = conn.query_row("SELECT value FROM preserve_me", [], |r| r.get(0)).unwrap();
         assert_eq!(value, "keep");
+    }
+
+    #[test]
+    fn apply_analysis_preserves_existing_functions_on_invalid_or_empty_response() {
+        let _dir = crate::storage::paths::TestDataDir::new("tree-analysis-guard");
+        create("Projeto").unwrap();
+        let g = Graph {
+            nodes: vec![NodeIn {
+                id: 1,
+                name: "lib.rs".into(),
+                path: Some("src/lib.rs".into()),
+                node_type: "file".into(),
+                shape: "Archives".into(),
+                funcs: Some("fn alpha() — primeira\n✗ fn planned() — pendente".into()),
+                ..Default::default()
+            }],
+            arrows: vec![],
+            meta: json!({}),
+        };
+        save("Projeto", &g).unwrap();
+
+        assert!(apply_analysis("Projeto", 1, "").is_err());
+        assert!(apply_analysis("Projeto", 1, "Desculpe, ocorreu um erro no servidor.").is_err());
+        assert!(apply_analysis("Projeto", 1, "Erro ao processar arquivo").is_err());
+
+        let loaded = load("Projeto").unwrap();
+        assert_eq!(
+            loaded["nodes"][0]["funcs"].as_str().unwrap(),
+            "fn alpha() — primeira\n✗ fn planned() — pendente"
+        );
+
+        let cleared = apply_analysis("Projeto", 1, "(nenhuma função)").unwrap();
+        assert_eq!(cleared["count"], 0);
+        assert_eq!(cleared["funcs"].as_str().unwrap(), "✗ fn planned() — pendente");
+    }
+
+    #[test]
+    fn funcs_text_preserves_text_layer_order_independently_of_sqlite_ids() {
+        let _dir = crate::storage::paths::TestDataDir::new("tree-text-order");
+        create("Projeto").unwrap();
+        let g = Graph {
+            nodes: vec![NodeIn {
+                id: 1,
+                name: "lib.rs".into(),
+                path: Some("src/lib.rs".into()),
+                node_type: "file".into(),
+                shape: "Archives".into(),
+                funcs: Some(
+                    "fn zeta() — primeira na layer\n✗ fn beta() — segunda na layer\nfn alpha() — terceira na layer"
+                        .into(),
+                ),
+                ..Default::default()
+            }],
+            arrows: vec![],
+            meta: json!({}),
+        };
+        save("Projeto", &g).unwrap();
+
+        // Mesmo após apply_analysis apagar/reinserir rows 'exists' (gerando novos IDs maiores que 'beta'),
+        // a ordem da layer Text é preservada.
+        let updated = apply_analysis(
+            "Projeto",
+            1,
+            "fn zeta() — atualizada\nfn alpha() — atualizada\nfn nova() — adicionada",
+        )
+        .unwrap();
+        assert_eq!(
+            updated["funcs"].as_str().unwrap(),
+            "fn zeta() — atualizada\n✗ fn beta() — segunda na layer\nfn alpha() — atualizada\nfn nova() — adicionada"
+        );
+
+        // Consulta nominal (ORDER BY name) retorna em ordem alfabética, mas com `position` da layer Text.
+        let listed = functions("Projeto", "src/lib.rs").unwrap();
+        let names: Vec<&str> = listed["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, vec!["alpha", "beta", "nova", "zeta"]);
+        let positions: Vec<i64> = listed["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["position"].as_i64().unwrap())
+            .collect();
+        assert_eq!(positions, vec![3, 2, 4, 1]);
+    }
+
+    #[test]
+    fn impact_for_file_skips_unknown_tree_files_without_modifying_them() {
+        let _dir = crate::storage::paths::TestDataDir::new("tree-impact-ro");
+        let root = crate::storage::paths::data_dir().join("workspace");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let target = root.join("src/lib.rs");
+        std::fs::write(&target, "pub fn alpha() {}\n").unwrap();
+        let canon_root = root.canonicalize().unwrap();
+        let canon_target = target.canonicalize().unwrap();
+
+        create("Valida").unwrap();
+        save(
+            "Valida",
+            &Graph {
+                nodes: vec![NodeIn {
+                    id: 1,
+                    name: "lib.rs".into(),
+                    path: Some("src/lib.rs".into()),
+                    node_type: "file".into(),
+                    shape: "Archives".into(),
+                    ..Default::default()
+                }],
+                arrows: vec![],
+                meta: json!({}),
+            },
+        )
+        .unwrap();
+
+        let bad_path = file("Legada").unwrap();
+        let bad_conn = Connection::open(&bad_path).unwrap();
+        bad_conn
+            .execute_batch("CREATE TABLE legacy(v TEXT); INSERT INTO legacy VALUES ('ok');")
+            .unwrap();
+        drop(bad_conn);
+        let before = std::fs::read(&bad_path).unwrap();
+
+        let matches = impact_for_file(&canon_root, &canon_target);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0]["tree"], "Valida");
+        assert_eq!(std::fs::read(&bad_path).unwrap(), before);
     }
 }

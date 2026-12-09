@@ -1,0 +1,65 @@
+GRIFO AGENT — REGRAS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/trees/<nome>.sqlite (MODELO do schema Tree v1; cada árvore real é documentada pelo runtime como trees/<nome>+sql.txt)
+Método: derivado do código-fonte e de um banco SQLite criado a partir do DDL do código.
+Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdades/Database/ACHADOS-E-METODO.txt)
+
+1. IDENTIDADE E RESPONSABILIDADE
+- Arquivo: Database/trees/<nome>.sqlite (MODELO do schema Tree v1; cada árvore real é documentada pelo runtime como trees/<nome>+sql.txt)  [CÓDIGO storage/paths.rs]
+- Id no catálogo: trees  [CÓDIGO storage/catalog.rs]
+- Estado no catálogo: UM BANCO POR WORKSPACE
+- Responsabilidade: Conhecimento visual e semântico de um subprojeto.
+- Dados proprietários: tree_nodes, tree_arrows, tree_functions e tree_meta.
+- Escritor declarado: tree.rs e editor web/grifo
+- Leitores declarados: tree.rs, knowledge.rs e task_intelligence.rs
+- Reconstruível: NÃO, preservar como dado permanente
+- Módulo que define o schema: src/tree.rs  [CÓDIGO]
+
+2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
+- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/tree.rs]
+- foreign_keys=ON: SIM (src/tree.rs:140).  [VERIFICADO por padrão no código]
+- busy_timeout=5s: SIM (src/tree.rs:139).  [VERIFICADO por padrão no código]
+- journal_mode=WAL: SIM (src/tree.rs:158).  [VERIFICADO por padrão no código]
+- recusa user_version diferente de 0/1: SIM (src/tree.rs:147).  [VERIFICADO por padrão no código]
+- recusa banco não vazio sem versão: SIM (src/tree.rs:147).  [VERIFICADO por padrão no código]
+- cria schema em transação (BEGIN IMMEDIATE): SIM (src/tree.rs:150).  [VERIFICADO por padrão no código]
+- valida tabelas esperadas (validate_schema): SIM (src/tree.rs:116).  [VERIFICADO por padrão no código]
+
+3. INTEGRIDADE MEDIDA NO BANCO CRIADO
+- PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
+- Tabela tree_arrows: 9 coluna(s); PK(id).  [BANCO]
+    UNIQUE(from_node_id, to_node_id, arrow_type)
+    FK (to_node_id) -> tree_nodes(id) ON DELETE CASCADE
+    FK (from_node_id) -> tree_nodes(id) ON DELETE CASCADE
+    CHECK(arrow_type IN ('contains','includes','calls','depends_on','coexists','sibling'))
+    CHECK(arrow_style IN ('directed','bidirectional','sibling'))
+    CHECK(from_node_id <> to_node_id)
+- Tabela tree_functions: 7 coluna(s); PK(id) AUTOINCREMENT.  [BANCO]
+    UNIQUE(node_id, name)
+    FK (node_id) -> tree_nodes(id) ON DELETE CASCADE
+    CHECK(status IN ('exists','missing'))
+- Tabela tree_meta: 2 coluna(s); PK(key).  [BANCO]
+- Tabela tree_nodes: 17 coluna(s); PK(id).  [BANCO]
+    UNIQUE(path)
+    CHECK(node_type IN ('file','directory'))
+    CHECK(percent BETWEEN 0 AND 100)
+
+4. REFERÊNCIAS ENTRE BANCOS E COLUNAS SEM FK
+   SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
+- tree_nodes: colunas que parecem referências e NÃO têm FK declarada: path, parent_id.  [BANCO; semântica só vale onde há evidência acima]
+- tree::save grava tree_nodes.parent_id exatamente como recebido (sem checar se o pai existe ou se há ciclo); já as setas são descartadas quando origem ou destino não está no conjunto de nós enviado: CONFIRMADO.  [VERIFICADO: parent_id gravado em src/tree.rs:351; validação só de setas em src/tree.rs:364; nenhuma checagem de parent_id contra o conjunto de nós]
+- tree::save é substituição completa: apaga os nós que não vieram no payload e apaga TODAS as setas antes de recriar só as do payload: CONFIRMADO.  [VERIFICADO: src/tree.rs:327; src/tree.rs:332]
+- a única leitura de parent_id é o carregamento completo da árvore (tree::load: SELECT sem WHERE na consulta externa); não há rotina de validação de hierarquia: CONFIRMADO.  [VERIFICADO: src/tree.rs:241]
+
+5. ACESSO À TABELA FORA DO MÓDULO PROPRIETÁRIO  [VERIFICADO por análise estática de SQL]
+- Nenhum acesso encontrado.
+
+6. DIVERGÊNCIAS ENTRE DOCUMENTAÇÃO E CÓDIGO QUE AFETAM ESTE BANCO
+- Nenhuma encontrada.
+
+7. REGRAS GERAIS (declaradas em docs; NÃO são comportamento verificado)  [DOCUMENTO]
+- docs/DATABASE-REGRAS-GERAIS.txt e docs/DATABASE-ARQUITETURA-NOVA.txt: um módulo proprietário por banco; nunca apagar banco existente; não migrar schema desconhecido; reindexar código nunca apaga dados manuais; backup consistente antes de operação destrutiva.
+- Onde uma regra acima contradiz o código, vale o código e a divergência está na seção 6.
+
+8. LIMITES DESTA ANÁLISE
+- Nada foi executado em Rust (sem cargo neste ambiente): o schema foi criado a partir do DDL extraído do código, não pelo binário.
+- Políticas de conexão vêm de padrões no texto do arquivo, não de execução.

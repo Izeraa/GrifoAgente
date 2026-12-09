@@ -1,0 +1,31 @@
+GRIFO AGENT — FUNÇÕES E FLUXOS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/memory.sqlite3
+Método: análise estática do código Rust (SQL em literais de string -> tabela -> função). [CÓDIGO]
+
+LEITURA CORRETA
+- 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+- 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+
+MÓDULO src/database.rs
+A. Infraestrutura (conexão, criação de schema, validação)
+- src/database.rs:19 privada open_connection() — abre/valida a conexão
+- src/database.rs:26 privada validate_schema() — valida o schema
+- src/database.rs:35 pub initialize() — cria o schema e grava user_version
+- src/database.rs:56 privada connect() — abre/valida a conexão
+B. Funções que acessam tabelas deste banco
+- src/database.rs:61 pub fn load_history() -> rusqlite::Result<Vec<StoredMessage>>
+    tabelas: chat_history: lê
+    chamada por: src/server.rs:1145 get_history()  [GET /api/history]
+- src/database.rs:71 pub fn replace_history(messages: &[(String, String)]) -> rusqlite::Result<()>
+    tabelas: chat_history: apaga/grava
+    chamada por: src/server.rs:1161 save_history()  [POST /api/history]
+C. API pública sem SQL próprio (delega a outras funções)
+- (nenhuma)
+D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+- src/database.rs:89 creates_versioned_memory_database_and_roundtrips_chat_history
+- src/database.rs:109 refuses_unknown_nonempty_memory_database_without_modifying_it
+
+E. Acessos às tabelas deste banco feitos por OUTROS módulos
+- (nenhum)
+
+Resumo: 2 função(ões) com acesso a tabelas neste banco.

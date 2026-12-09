@@ -5,9 +5,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// Variável de ambiente que redefine o diretório de dados (testes e instalações personalizadas).
-/// Vazia ou ausente: vale `GrifoAgente/Database`, relativo ao diretório atual.
+/// Vazia ou ausente: vale `Database`, relativo ao diretório atual (a raiz do repositório quando o
+/// Grifo é iniciado por `run.sh`). `GRIFO_DATA_DIR=GrifoAgente/Database` restaura o padrão anterior.
 pub const DATA_DIR_ENV: &str = "GRIFO_DATA_DIR";
-const DEFAULT_DATA_DIR: &str = "GrifoAgente/Database";
+const DEFAULT_DATA_DIR: &str = "Database";
 
 /// Banco central legado: ainda contém domínios que serão separados incrementalmente.
 pub const DB_MAIN: &str = "grifo.sqlite3";
@@ -56,7 +57,7 @@ fn test_override() -> Option<PathBuf> {
 }
 
 /// Diretório privado dos bancos ativos. Ordem: redirecionamento de teste (somente `cfg(test)`),
-/// `GRIFO_DATA_DIR`, e por fim `GrifoAgente/Database`.
+/// `GRIFO_DATA_DIR`, e por fim `Database`.
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = test_override() {
         return dir;
@@ -304,10 +305,10 @@ mod tests {
 
     #[test]
     fn default_data_dir_is_preserved() {
-        assert_eq!(resolve_data_dir(None), PathBuf::from("GrifoAgente/Database"));
+        assert_eq!(resolve_data_dir(None), PathBuf::from("Database"));
         assert_eq!(
             resolve_data_dir(Some(OsString::new())),
-            PathBuf::from("GrifoAgente/Database")
+            PathBuf::from("Database")
         );
     }
 

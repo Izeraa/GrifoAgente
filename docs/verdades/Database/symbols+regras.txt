@@ -1,0 +1,54 @@
+GRIFO AGENT — REGRAS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/symbols.sqlite3
+Método: derivado do código-fonte e de um banco SQLite criado a partir do DDL do código.
+Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdades/Database/ACHADOS-E-METODO.txt)
+
+1. IDENTIDADE E RESPONSABILIDADE
+- Arquivo: Database/symbols.sqlite3  [CÓDIGO storage/paths.rs]
+- Id no catálogo: code-symbols  [CÓDIGO storage/catalog.rs]
+- Estado no catálogo: ATIVO
+- Responsabilidade: Índice técnico derivado de símbolos e chamadas encontradas no código.
+- Dados proprietários: code_symbols e code_calls.
+- Escritor declarado: symbols.rs — indexação lexical sob demanda.
+- Leitores declarados: symbols.rs — análise de impacto e símbolos alterados; consumidores adicionais devem usar a API do módulo.
+- Reconstruível: SIM, somente dados derivados
+- Módulo que define o schema: src/symbols.rs  [CÓDIGO]
+
+2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
+- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/symbols.rs]
+- foreign_keys=ON: SIM (src/symbols.rs:142).  [VERIFICADO por padrão no código]
+- busy_timeout=5s: SIM (src/symbols.rs:141).  [VERIFICADO por padrão no código]
+- journal_mode=WAL: NÃO detectado.  [VERIFICADO por padrão no código]
+- recusa user_version diferente de 0/1: SIM (src/symbols.rs:147).  [VERIFICADO por padrão no código]
+- recusa banco não vazio sem versão: SIM (src/symbols.rs:154).  [VERIFICADO por padrão no código]
+- cria schema em transação (BEGIN IMMEDIATE): SIM (src/symbols.rs:157).  [VERIFICADO por padrão no código]
+- valida tabelas esperadas (validate_schema): SIM (src/symbols.rs:162).  [VERIFICADO por padrão no código]
+
+3. INTEGRIDADE MEDIDA NO BANCO CRIADO
+- PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
+- Tabela code_calls: 5 coluna(s); PK(repo_id, caller_path, caller_name, target_name, line).  [BANCO]
+    CHECK(line > 0)
+- Tabela code_symbols: 6 coluna(s); PK(repo_id, path, name, kind).  [BANCO]
+    CHECK(kind IN ('function','struct','enum','trait','type','const','static','mod'))
+    CHECK(line_start > 0)
+    CHECK(line_end >= line_start)
+
+4. REFERÊNCIAS ENTRE BANCOS E COLUNAS SEM FK
+   SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
+- code_symbols.repo_id / code_calls.repo_id -> SHA-256 do caminho canônico do workspace (texto)
+    como funciona: calculado por symbols::repo_id; mesma derivação de git_history::repository_id, mas código duplicado em dois módulos
+    evidência: src/symbols.rs:182; src/symbols.rs:182  [VERIFICADO]
+
+5. ACESSO À TABELA FORA DO MÓDULO PROPRIETÁRIO  [VERIFICADO por análise estática de SQL]
+- Nenhum acesso encontrado.
+
+6. DIVERGÊNCIAS ENTRE DOCUMENTAÇÃO E CÓDIGO QUE AFETAM ESTE BANCO
+- Nenhuma encontrada.
+
+7. REGRAS GERAIS (declaradas em docs; NÃO são comportamento verificado)  [DOCUMENTO]
+- docs/DATABASE-REGRAS-GERAIS.txt e docs/DATABASE-ARQUITETURA-NOVA.txt: um módulo proprietário por banco; nunca apagar banco existente; não migrar schema desconhecido; reindexar código nunca apaga dados manuais; backup consistente antes de operação destrutiva.
+- Onde uma regra acima contradiz o código, vale o código e a divergência está na seção 6.
+
+8. LIMITES DESTA ANÁLISE
+- Nada foi executado em Rust (sem cargo neste ambiente): o schema foi criado a partir do DDL extraído do código, não pelo binário.
+- Políticas de conexão vêm de padrões no texto do arquivo, não de execução.

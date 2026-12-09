@@ -1,0 +1,59 @@
+GRIFO AGENT — CONTRATO FÍSICO SQLITE
+Banco: Database/grifo.sqlite3 (SOMENTE as tabelas que o código ainda cria; user_version=0)
+Gerado: unix:1796812733
+Inspeção: SOMENTE LEITURA
+user_version: 0
+integrity_check: ok
+foreign_key_check: sem violações
+
+
+## table: orchestration_settings
+Objeto associado: orchestration_settings
+DDL:
+CREATE TABLE orchestration_settings (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            primary_connection_id INTEGER,
+            alternative_connection_ids TEXT NOT NULL DEFAULT '[]',
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- primary_connection_id | INTEGER | não | nenhum | não
+- alternative_connection_ids | TEXT | sim | '[]' | não
+- updated_at | TEXT | sim | datetime('now') | não
+
+## table: provider_models
+Objeto associado: provider_models
+DDL:
+CREATE TABLE provider_models (
+            provider_id INTEGER NOT NULL,
+            model_id TEXT NOT NULL,
+            display_name TEXT NOT NULL,
+            access_tier TEXT NOT NULL DEFAULT 'unknown'
+                CHECK(access_tier IN ('free','paid','unknown')),
+            streaming INTEGER,
+            tool_calling INTEGER,
+            vision INTEGER,
+            structured_json INTEGER,
+            context_window INTEGER,
+            discovered_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY(provider_id, model_id)
+        )
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- provider_id | INTEGER | sim | nenhum | sim
+- model_id | TEXT | sim | nenhum | sim
+- display_name | TEXT | sim | nenhum | não
+- access_tier | TEXT | sim | 'unknown' | não
+- streaming | INTEGER | não | nenhum | não
+- tool_calling | INTEGER | não | nenhum | não
+- vision | INTEGER | não | nenhum | não
+- structured_json | INTEGER | não | nenhum | não
+- context_window | INTEGER | não | nenhum | não
+- discovered_at | TEXT | sim | datetime('now') | não
+ÍNDICE: idx_provider_models_provider | unique=false | origem=c
+ÍNDICE: sqlite_autoindex_provider_models_1 | unique=true | origem=pk
+
+## index: idx_provider_models_provider
+Objeto associado: provider_models
+DDL:
+CREATE INDEX idx_provider_models_provider ON provider_models(provider_id)

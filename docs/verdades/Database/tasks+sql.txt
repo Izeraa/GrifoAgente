@@ -1,0 +1,68 @@
+GRIFO AGENT — CONTRATO FÍSICO SQLITE
+Banco: Database/tasks.sqlite3
+Gerado: unix:1796812733
+Inspeção: SOMENTE LEITURA
+user_version: 1
+integrity_check: ok
+foreign_key_check: sem violações
+
+
+## table: task_evidence
+Objeto associado: task_evidence
+DDL:
+CREATE TABLE task_evidence (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL,
+    evidence_type TEXT NOT NULL,
+    content_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(task_id, evidence_type),
+    FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- task_id | INTEGER | sim | nenhum | não
+- evidence_type | TEXT | sim | nenhum | não
+- content_json | TEXT | sim | nenhum | não
+- created_at | TEXT | sim | datetime('now') | não
+FK: task_id -> tasks.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_task_evidence_task | unique=false | origem=c
+ÍNDICE: sqlite_autoindex_task_evidence_1 | unique=true | origem=u
+
+## table: tasks
+Objeto associado: tasks
+DDL:
+CREATE TABLE tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    class TEXT NOT NULL CHECK(class IN ('io','cpu','network')),
+    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed')),
+    submitted_at INTEGER NOT NULL,
+    started_at INTEGER,
+    finished_at INTEGER,
+    payload_json TEXT NOT NULL,
+    result_json TEXT,
+    error TEXT
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- kind | TEXT | sim | nenhum | não
+- class | TEXT | sim | nenhum | não
+- status | TEXT | sim | nenhum | não
+- submitted_at | INTEGER | sim | nenhum | não
+- started_at | INTEGER | não | nenhum | não
+- finished_at | INTEGER | não | nenhum | não
+- payload_json | TEXT | sim | nenhum | não
+- result_json | TEXT | não | nenhum | não
+- error | TEXT | não | nenhum | não
+ÍNDICE: idx_tasks_status_id | unique=false | origem=c
+
+## index: idx_task_evidence_task
+Objeto associado: task_evidence
+DDL:
+CREATE INDEX idx_task_evidence_task ON task_evidence(task_id)
+
+## index: idx_tasks_status_id
+Objeto associado: tasks
+DDL:
+CREATE INDEX idx_tasks_status_id ON tasks(status, id)

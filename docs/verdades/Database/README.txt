@@ -28,6 +28,15 @@ Gera os arquivos Projeto+sql.txt, Projeto+regras.txt e Projeto+FUNCOES.txt em do
 
 Bancos de workspaces externos são separados em docs/verdades/Database/workspaces/<workspace>/.
 
+REGRA OBRIGATÓRIA PARA TODOS OS BANCOS (.sqlite / .sqlite3)
+1. Todo banco ativo criado pelo Grifo fica em Database/ (centrais: Database/<nome>.sqlite3; árvores: Database/trees/<nome>.sqlite) e deve estar registrado em src/storage/paths.rs e src/storage/catalog.rs.
+2. Todo banco ativo (e o modelo trees/_modelo-tree-v1 para árvores por workspace) DEVE possuir seus três arquivos em docs/verdades/Database/:
+   - <nome>+sql.txt
+   - <nome>+regras.txt
+   - <nome>+FUNCOES.txt
+3. O trio não é opcional: testes automatizados em Rust (cargo test) e o verificador scripts/gerar-verdades-database.py --check garantem que nenhum banco exista no catálogo sem os três documentos correspondentes.
+4. Todo banco ativo novo deve usar PRAGMA user_version=1, criação transacional, validação de schema, busy_timeout, PRAGMA foreign_keys=ON e política explícita de WAL. Bancos legados (como grifo.sqlite3) ou em Database/bkp/ ficam fora do runtime ativo.
+
 CRITÉRIO DE VERDADE
 O schema vem do SQLite real. A responsabilidade funcional vem do catálogo e deve ser confirmada no código Rust. O nome do banco, sozinho, nunca prova seu conteúdo ou finalidade.
 

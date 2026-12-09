@@ -1,0 +1,34 @@
+GRIFO AGENT — FUNÇÕES E FLUXOS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/git.sqlite3
+Método: análise estática do código Rust (SQL em literais de string -> tabela -> função). [CÓDIGO]
+
+LEITURA CORRETA
+- 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+- 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+
+MÓDULO src/git_history.rs
+A. Infraestrutura (conexão, criação de schema, validação)
+- src/git_history.rs:67 privada db_path() — abre/valida a conexão
+- src/git_history.rs:79 pub initialize() — cria o schema e grava user_version
+- src/git_history.rs:106 privada validate_schema() — valida o schema
+- src/git_history.rs:119 privada connect() — abre/valida a conexão
+B. Funções que acessam tabelas deste banco
+- src/git_history.rs:127 pub fn store_git_history( root_path: &str, branch: &str, head_hash: &str, commits: &[GitCommitRecord], ) -> rusqlite::Result<usize>
+    tabelas: git_repositories: grava; git_commits: grava; git_commit_files: apaga/grava
+    chamada por: src/git.rs:145 sync_history()
+- src/git_history.rs:166 pub fn search_git_history( root_path: &str, query: &str, limit: usize, ) -> rusqlite::Result<Vec<StoredGitCommit>>
+    tabelas: git_commits: lê; git_commit_files: lê
+    chamada por: src/git.rs:167 search_history()
+- src/git_history.rs:205 pub fn search_changed_files( root_path: &str, query: &str, limit: usize, ) -> rusqlite::Result<Vec<GitFileChange>>
+    tabelas: git_commits: lê; git_commit_files: lê
+    chamada por: src/knowledge.rs:17 impact_map()
+C. API pública sem SQL próprio (delega a outras funções)
+- src/git_history.rs:71 fn repository_id(root_path: &str) -> String
+D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+- src/git_history.rs:238 creates_versioned_git_database_and_roundtrips_history
+- src/git_history.rs:267 refuses_unknown_nonempty_database_without_modifying_it
+
+E. Acessos às tabelas deste banco feitos por OUTROS módulos
+- (nenhum)
+
+Resumo: 3 função(ões) com acesso a tabelas neste banco.

@@ -10,7 +10,7 @@ A camada Database Intelligence permite ao Grifo identificar os bancos SQLite exi
 
 A raiz contém código-fonte, configuração de compilação, documentação de desenvolvimento e recursos necessários para construir e executar o Grifo Agent. Bancos operacionais não devem ser criados diretamente nessa raiz.
 
-### 2. Dados ativos — `GrifoAgente/Database/`
+### 2. Dados ativos — `Database/`
 
 Caminho padrão relativo ao diretório de trabalho:
 
@@ -72,7 +72,7 @@ A função pública `database_intelligence::refresh_project_databases(workspace)
 
 ## Migração do caminho antigo
 
-Antes desta alteração, o caminho padrão era `GrifoAgente/`. Agora é `GrifoAgente/Database/`.
+Antes, o caminho padrão era `GrifoAgente/` e, na revisão seguinte, `GrifoAgente/Database/`. Agora é `Database/` (raiz do repositório). Bancos que já estejam em `GrifoAgente/Database/` não são lidos nem movidos automaticamente; `GRIFO_DATA_DIR=GrifoAgente/Database` continua usando-os.
 
 Na inicialização, o Grifo identifica bancos e arquivos legados na pasta antiga. A migração dos bancos principais, catálogo de projetos, fila de tarefas, árvores e arquivos de configuração só é permitida depois de backup completo e verificado, conforme a política existente de `storage::startup`.
 

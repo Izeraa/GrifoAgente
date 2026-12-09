@@ -1,43 +1,308 @@
-GRIFO AGENT — TREE SQLITE — FUNÇÕES RUST
-Versão: 1
-Módulo proprietário: src/tree.rs
+# GRIFO AGENT — TREE SQLITE — FUNÇÕES
+Versão: 2
 
-list() -> Result<Value, String>
-Lista nomes dos subprojetos/arquivos .sqlite.
+## 1. RESPONSABILIDADE GERAL
 
-create(name) -> Result<Value, String>
-Cria novo banco vazio com schema v1.
+O banco Tree SQLite representa a estrutura de um subprojeto.
 
-delete(name) / rename(from, to)
-Remove ou renomeia uma árvore somente depois de validar que usa o schema v1.
+Ele fornece dados para:
 
-load(name) -> Result<Value, String>
-Lê nós, funções, setas, campos vetoriais e metadados para o editor.
+- Visualização genealógica.
+- Visualização lógica em grafo.
+- Representação de arquivos e diretórios.
+- Registro de funções.
+- Ligações entre nós.
+- Posicionamento e aparência dos elementos.
+- Metadados da estrutura.
+- Referências utilizadas pelo Modo DIF.
 
-save(name, graph) -> Result<Value, String>
-Substitui o grafo em transação. Atualiza nós e setas; mantém funções de nós existentes quando o
-payload não envia a layer Text. Nós removidos apagam suas funções por FK CASCADE.
+A Tree trabalha em conjunto com o JavaScript e os SVGs editáveis.
 
-apply_analysis(name, node_id, answer) -> Result<Value, String>
-Aplica resultado de análise sob demanda ao nó e atualiza funções/estado.
+## 2. RESPONSABILIDADES DAS TABELAS
 
-scan(name, root) -> Result<Value, String>
-Varre uma raiz autorizada para registrar arquivos e diretórios, respeitando exclusões e limites.
+### 2.1 tree_nodes
 
-manifest(name) -> Result<Value, String>
-Gera manifesto textual de nós, índices, funções e relações.
+Armazena os nós da estrutura.
 
-prompt(name, goal, with_sub) -> Result<Value, String>
-Monta contexto da árvore e opcionalmente de subprojetos para a IA.
+Responsabilidades:
 
-functions(name, q) -> Result<Value, String>
-Pesquisa funções declaradas na árvore.
+- Identificar arquivos e diretórios.
+- Registrar caminhos.
+- Registrar o nó pai.
+- Armazenar forma e propriedades visuais.
+- Guardar os cinco índices.
+- Registrar estado, progresso, notas e links de subprojetos.
 
-DEPENDÊNCIAS
-rusqlite: persistência, transações e FKs locais.
-serde/serde_json: payloads do editor e metadados.
-web/grifo/shapes.js: formas SVG editáveis e nomes de layers.
+### 2.2 tree_arrows
 
-SEGURANÇA DE ARQUIVOS SQLITE
-delete/rename fecham conexões antes da operação. rename executa wal_checkpoint(TRUNCATE)
-antes de mover o arquivo principal. O backend não apaga manualmente sidecars -wal/-shm.
+Armazena as relações entre nós.
+
+Responsabilidades:
+
+- Criar ligações entre arquivos e diretórios.
+- Registrar a semântica de cada ligação.
+- Registrar o estilo visual da seta.
+- Guardar campos reservados ao módulo vetorial.
+
+O backend é responsável por canonicalizar as relações simétricas.
+
+### 2.3 tree_functions
+
+Armazena informações complementares sobre as funções identificadas em cada arquivo.
+
+Responsabilidades:
+
+- Associar funções a nós.
+- Registrar nome e assinatura.
+- Registrar linguagem.
+- Registrar resumo.
+- Identificar funções existentes ou ausentes.
+
+A ordem das funções é determinada pela layer `Text` do SVG.
+
+O ID da tabela identifica o registro, mas não representa a ordem física da função no arquivo.
+
+### 2.4 tree_meta
+
+Armazena metadados gerais em pares de chave e valor.
+
+Responsabilidades:
+
+- Guardar informações da página ou subprojeto.
+- Preservar configurações e metadados adicionais.
+- Permitir expansão sem criar colunas para cada novo metadado.
+
+## 3. RESPONSABILIDADES DO JAVASCRIPT E SVG
+
+O JavaScript é responsável por interpretar o SVG editável e trabalhar com os dados da Tree.
+
+Operações:
+
+- Carregar formas SVG.
+- Ler nomes de layers.
+- Interpretar a layer `Text`.
+- Ler os cinco índices.
+- Reconhecer as zonas de entrada e saída.
+- Permitir edição visual.
+- Exportar os dados para o SQLite.
+- Consultar dados persistidos.
+- Atualizar a visualização.
+
+O SVG continua editável e deve preservar sua estrutura de layers.
+
+O banco mantém os dados persistentes utilizados pelo editor e pela visualização.
+
+## 4. OPERAÇÕES SOBRE NÓS
+
+O sistema deve permitir:
+
+- Criar nó.
+- Consultar nó.
+- Atualizar propriedades.
+- Excluir nó.
+- Consultar filhos.
+- Consultar caminho e hierarquia.
+- Consultar os índices.
+- Atualizar posição e dimensões.
+- Associar um link de subprojeto.
+
+## 5. OPERAÇÕES SOBRE SETAS
+
+O sistema deve permitir:
+
+- Criar ligação.
+- Consultar ligações de entrada.
+- Consultar ligações de saída.
+- Alterar tipo e estilo.
+- Excluir ligação.
+- Consultar relações de um nó.
+- Atualizar informações visuais da seta.
+
+O sistema deve respeitar a semântica de cada tipo de relação e a canonicalização das relações simétricas.
+
+## 6. OPERAÇÕES SOBRE FUNÇÕES
+
+### 6.1 Leitura da layer Text
+
+O sistema deve:
+
+- Ler as linhas da layer `Text`.
+- Identificar o nome de cada função.
+- Identificar funções marcadas com `✗`.
+- Preservar a ordem das linhas.
+- Relacionar os registros com o nó correspondente.
+
+### 6.2 Organização nominal
+
+Permitir consultar e organizar as funções por nome.
+
+Exemplo:
+
+```sql
+SELECT id, name, signature, status
+FROM tree_functions
+WHERE node_id = ?
+ORDER BY name;
+```
+
+### 6.3 Organização numérica
+
+A organização numérica deve respeitar a ordem das funções na layer `Text`.
+
+A posição não deve ser deduzida do ID SQLite.
+
+Essa organização permite consultar a sequência de funções e fornece referências para operações estruturais.
+
+### 6.4 Análise profunda sob solicitação
+
+A análise profunda de um arquivo é iniciada por solicitação humana.
+
+O sistema deve:
+
+1. Receber a solicitação.
+2. Identificar o arquivo selecionado.
+3. Encaminhar a análise para uma IA apropriada.
+4. Receber as funções identificadas.
+5. Atualizar os registros complementares.
+6. Atualizar a layer `Text`, quando autorizado.
+7. Atualizar a visualização.
+
+Não analisar automaticamente todos os arquivos do projeto.
+
+A edição manual da layer `Text` e a análise profunda do código são operações diferentes.
+
+## 7. OPERAÇÕES SOBRE METADADOS
+
+O sistema deve permitir:
+
+- Criar metadado.
+- Consultar metadado.
+- Atualizar metadado.
+- Excluir metadado.
+
+## 8. MODO DIF — APLICAÇÃO DE PATCHES
+
+O Modo DIF é planejado para permitir que uma IA externa prepare alterações e uma IA interna execute essas alterações de maneira controlada.
+
+### 8.1 Preparação pela IA externa
+
+A IA externa é responsável por:
+
+- Analisar o código necessário.
+- Identificar as funções envolvidas.
+- Preparar o conteúdo do patch.
+- Definir a operação solicitada.
+- Indicar referências de localização.
+- Informar o contexto original esperado.
+- Definir o resultado esperado.
+
+A IA externa deve fornecer instruções estruturadas para que o executor não precise interpretar novamente todo o código.
+
+### 8.2 Referências fornecidas pela Tree
+
+A Tree fornece:
+
+- Identificação do arquivo.
+- Identificação do nó.
+- Relação das funções.
+- Ordem numérica das funções.
+- Referências estruturais disponíveis.
+
+A numeração auxilia a localização, mas não substitui a validação do conteúdo original.
+
+### 8.3 Execução pela IA interna
+
+Uma IA interna compatível, como a Sentinela, pode executar os patches.
+
+Responsabilidades:
+
+- Receber o patch.
+- Interpretar as instruções delimitadas.
+- Consultar as referências da Tree.
+- Localizar o arquivo e o ponto indicado.
+- Conferir as condições de aplicação.
+- Aplicar o patch autorizado.
+- Verificar o resultado.
+- Registrar o resultado da execução.
+
+A IA interna não precisa realizar uma análise profunda do documento inteiro.
+
+Sua função é executar a alteração preparada, não substituir a inteligência da IA externa.
+
+### 8.4 Condições de interrupção
+
+A execução deve ser interrompida quando:
+
+- O arquivo esperado não existir.
+- A referência não for encontrada.
+- O contexto original não corresponder ao esperado.
+- Houver ambiguidade na localização.
+- A alteração não puder ser aplicada com segurança.
+- O resultado não passar pela validação prevista.
+
+Quando necessário, uma nova análise deve ser solicitada à IA externa.
+
+## 9. ECONOMIA DE TOKENS
+
+O Modo DIF deve evitar que a IA externa repita análises já realizadas.
+
+Para isso, o Grifo deve preservar o estado das missões e dos patches.
+
+O registro de execução deve identificar:
+
+- Missão.
+- Arquivo.
+- Patch.
+- Operação solicitada.
+- Estado da execução.
+- Resultado.
+- Erros.
+- Pendências.
+
+Quando a IA externa retornar, deve receber o relatório de execução e continuar a partir do ponto registrado.
+
+Não solicitar nova análise quando o trabalho anterior continuar válido.
+
+## 10. RELAÇÃO COM A SENTINELA
+
+A Sentinela é uma possível executora interna do Modo DIF.
+
+Ela pode:
+
+- Receber instruções estruturadas.
+- Consultar a Tree.
+- Aplicar patches delimitados.
+- Verificar alterações.
+- Registrar resultados.
+- Informar onde a execução parou.
+
+Sua função nesse contexto é limitada à execução e verificação das operações autorizadas.
+
+A Sentinela não deve assumir a responsabilidade de compreender profundamente todo o projeto para decidir autonomamente onde as alterações devem ser feitas.
+
+O Modo DIF também pode ser executado por outras IAs internas que implementem o mesmo contrato de operação.
+
+## 11. RECONSTRUÇÃO E PRESERVAÇÃO
+
+O sistema deve oferecer condições para reconstruir a estrutura do banco a partir de seu contrato SQL e das fontes de dados disponíveis.
+
+Antes de substituir um banco, é necessário:
+
+- Preservar o original.
+- Verificar os SVGs.
+- Identificar dados exclusivamente armazenados no SQLite.
+- Validar a reconstrução.
+- Comparar os resultados.
+- Registrar a operação.
+
+A reconstrução não deve descartar anotações manuais ou relações que não possam ser recuperadas de outras fontes.
+
+## 12. LIMITES DE IMPLEMENTAÇÃO
+
+Este documento define as responsabilidades funcionais esperadas da Tree e do Modo DIF.
+
+Não significa que todas as operações estejam implementadas.
+
+Cada operação deve ser conferida no código-fonte e validada por testes antes de ser declarada concluída.
+
+Funcionalidades planejadas devem permanecer identificadas como planejadas.

@@ -10,6 +10,10 @@ use std::path::{Path, PathBuf};
 const REGISTRY: &str = "DATABASE-REGISTRY.txt";
 const RULES: &str = "DATABASE-RULES.txt";
 const SUPPORTED_SCHEMA_VERSION: i64 = 1;
+/// Primeira linha dos arquivos `+regras.txt` e `+FUNCOES.txt` GERADOS por este módulo. Um arquivo
+/// cuja primeira linha seja outra (documentação curada ou verificada à mão) nunca é sobrescrito.
+const GENERATED_RULES_HEADER: &str = "GRIFO AGENT — REGRAS DO BANCO";
+const GENERATED_FUNCTIONS_HEADER: &str = "GRIFO AGENT — FUNÇÕES E FLUXOS DO BANCO";
 
 fn private_dir(path: &Path) -> Result<(), String> {
     fs::create_dir_all(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -127,8 +131,10 @@ fn semantic_spec(
     let relative = path.strip_prefix(database_dir).ok()?;
     let file_name = relative.file_name()?.to_str()?;
     let parent = relative.parent()?;
+    let is_central = database_dir == crate::storage::paths::data_dir()
+        || database_dir == Path::new("Database");
     crate::storage::catalog::DATABASES.iter().find(|spec| {
-        (parent.as_os_str().is_empty() && spec.file_name == file_name)
+        (is_central && parent.as_os_str().is_empty() && spec.file_name == file_name)
             || (spec.lifecycle == crate::storage::catalog::Lifecycle::PerWorkspace
                 && parent == Path::new("trees")
                 && file_name.ends_with(&format!(".{}", crate::storage::paths::TREE_EXTENSION)))
@@ -345,6 +351,15 @@ fn render_functions(path: &Path, spec: Option<&crate::storage::catalog::Database
     out
 }
 
+/// Só pode ser reescrito o arquivo que não existe ou que este gerador criou (primeira linha igual
+/// ao cabeçalho genérico). Qualquer outro conteúdo, ou arquivo ilegível, é preservado.
+fn may_overwrite_generated(path: &Path, generated_header: &str) -> bool {
+    match fs::read_to_string(path) {
+        Ok(text) => text.lines().next() == Some(generated_header),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
 fn write_triplet(
     database_dir: &Path,
     documentation_root: &Path,
@@ -359,14 +374,16 @@ fn write_triplet(
     let stem = relative.file_stem().and_then(|value| value.to_str()).unwrap_or("database");
     let stem = safe_component(stem);
     private_write(&directory.join(format!("{stem}+sql.txt")), sql)?;
-    private_write(
-        &directory.join(format!("{stem}+regras.txt")),
-        &render_rules(path, spec, version),
-    )?;
-    private_write(
-        &directory.join(format!("{stem}+FUNCOES.txt")),
-        &render_functions(path, spec),
-    )?;
+    // `+sql.txt` é o contrato físico medido no banco: sempre regenerado. `+regras.txt` e
+    // `+FUNCOES.txt` só são reescritos se ainda forem o texto genérico gerado aqui.
+    let rules_path = directory.join(format!("{stem}+regras.txt"));
+    if may_overwrite_generated(&rules_path, GENERATED_RULES_HEADER) {
+        private_write(&rules_path, &render_rules(path, spec, version))?;
+    }
+    let functions_path = directory.join(format!("{stem}+FUNCOES.txt"));
+    if may_overwrite_generated(&functions_path, GENERATED_FUNCTIONS_HEADER) {
+        private_write(&functions_path, &render_functions(path, spec))?;
+    }
     Ok(directory)
 }
 
@@ -526,8 +543,8 @@ mod tests {
         collect_sqlite(&root, &mut files).unwrap();
         files.sort();
         assert_eq!(files.len(), 2);
-        assert!(files.iter().any(|path| path.file_name().is_some_and(|name| name == format!("known.{}", "sqlite3"))));
-        assert!(files.iter().any(|path| path.file_name().is_some_and(|name| name == format!("Other.{}", crate::storage::paths::TREE_EXTENSION))));
+        assert!(files.iter().any(|path| path.file_name().is_some_and(|name| name == format!("known.{}", "sqlite3").as_str())));
+        assert!(files.iter().any(|path| path.file_name().is_some_and(|name| name == format!("Other.{}", crate::storage::paths::TREE_EXTENSION).as_str())));
         let _ = fs::remove_dir_all(root);
     }
 
@@ -546,8 +563,8 @@ mod tests {
         let root = Path::new("Database");
         let path = root.join(crate::storage::paths::DB_WORK_TASKS);
         let spec = semantic_spec(root, &path);
-        let rules = render_rules(path, spec, Some(1));
-        let functions = render_functions(path, spec);
+        let rules = render_rules(&path, spec, Some(1));
+        let functions = render_functions(&path, spec);
         assert!(rules.contains("ATIVO"));
         assert!(functions.contains("task_intelligence.rs"));
         assert!(functions.contains("não afirma que cada função interna foi rastreada"));
@@ -558,5 +575,133 @@ mod tests {
             Path::new("/tmp/grifo/Database"),
             &Path::new("/tmp/grifo/Database/trees").join(format!("Projeto.{}", crate::storage::paths::TREE_EXTENSION))
         ).is_some());
+    }
+
+    #[test]
+    fn only_generated_documentation_may_be_overwritten() {
+        let root = std::env::temp_dir().join(format!("grifo-db-owner-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let missing = root.join("nao-existe.txt");
+        let generic = root.join("generico.txt");
+        let curated = root.join("curado.txt");
+        let binary = root.join("binario.txt");
+        fs::write(&generic, format!("{GENERATED_RULES_HEADER}\nArquivo: x\n")).unwrap();
+        fs::write(&curated, "GRIFO AGENT — REGRAS DO BANCO (VERDADES VERIFICADAS)\nconteudo\n").unwrap();
+        fs::write(&binary, b"\xff\xfe\x00\x80").unwrap();
+        assert!(may_overwrite_generated(&missing, GENERATED_RULES_HEADER));
+        assert!(may_overwrite_generated(&generic, GENERATED_RULES_HEADER));
+        assert!(!may_overwrite_generated(&curated, GENERATED_RULES_HEADER));
+        assert!(!may_overwrite_generated(&binary, GENERATED_RULES_HEADER));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn triplet_refreshes_sql_but_preserves_curated_rules_and_functions() {
+        let root = std::env::temp_dir().join(format!("grifo-db-triplet-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let data = root.join("Database");
+        let docs = root.join("docs");
+        fs::create_dir_all(&data).unwrap();
+        let db = data.join(crate::storage::paths::DB_WORK_TASKS);
+
+        let directory = write_triplet(&data, &docs, &db, "SQL 1", None, Some(1)).unwrap();
+        let rules = directory.join("work_tasks+regras.txt");
+        let functions = directory.join("work_tasks+FUNCOES.txt");
+        assert!(fs::read_to_string(&rules).unwrap().starts_with(GENERATED_RULES_HEADER));
+        assert!(fs::read_to_string(&functions).unwrap().starts_with(GENERATED_FUNCTIONS_HEADER));
+
+        fs::write(&rules, "GRIFO AGENT — REGRAS DO BANCO (VERDADES VERIFICADAS)\ncurado\n").unwrap();
+        fs::write(&functions, "GRIFO AGENT — FUNÇÕES E FLUXOS DO BANCO (VERDADES VERIFICADAS)\ncurado\n").unwrap();
+        write_triplet(&data, &docs, &db, "SQL 2", None, Some(1)).unwrap();
+
+        assert_eq!(fs::read_to_string(directory.join("work_tasks+sql.txt")).unwrap(), "SQL 2");
+        assert!(fs::read_to_string(&rules).unwrap().contains("curado"));
+        assert!(fs::read_to_string(&functions).unwrap().contains("curado"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    fn assert_verified_triplet(dir: &Path, stem: &str) {
+        let sql_path = dir.join(format!("{stem}+sql.txt"));
+        let rules_path = dir.join(format!("{stem}+regras.txt"));
+        let functions_path = dir.join(format!("{stem}+FUNCOES.txt"));
+
+        let sql = fs::read_to_string(&sql_path)
+            .unwrap_or_else(|e| panic!("Falta {}: {e}", sql_path.display()));
+        assert!(
+            sql.starts_with("GRIFO AGENT — CONTRATO FÍSICO SQLITE")
+                && sql.contains("user_version: 1")
+                && sql.contains("integrity_check: ok"),
+            "{} precisa conter contrato físico validado (user_version=1 e integrity_check=ok)",
+            sql_path.display()
+        );
+
+        let rules = fs::read_to_string(&rules_path)
+            .unwrap_or_else(|e| panic!("Falta {}: {e}", rules_path.display()));
+        let rules_first = rules.lines().next().unwrap_or("");
+        assert!(
+            !rules.trim().is_empty() && rules_first != GENERATED_RULES_HEADER,
+            "{} precisa estar verificado/curado (não pode ser apenas o cabeçalho genérico)",
+            rules_path.display()
+        );
+
+        let functions = fs::read_to_string(&functions_path)
+            .unwrap_or_else(|e| panic!("Falta {}: {e}", functions_path.display()));
+        let functions_first = functions.lines().next().unwrap_or("");
+        assert!(
+            !functions.trim().is_empty() && functions_first != GENERATED_FUNCTIONS_HEADER,
+            "{} precisa estar verificado/curado (não pode ser apenas o cabeçalho genérico)",
+            functions_path.display()
+        );
+    }
+
+    #[test]
+    fn every_cataloged_database_has_verified_truth_triplet() {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let docs_root = manifest.join("docs/verdades/Database");
+        let trees_docs = docs_root.join("trees");
+
+        for spec in crate::storage::catalog::DATABASES {
+            match spec.lifecycle {
+                crate::storage::catalog::Lifecycle::Active => {
+                    let stem = Path::new(spec.file_name)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .expect("nome de banco inválido no catálogo");
+                    assert_verified_triplet(&docs_root, stem);
+                }
+                crate::storage::catalog::Lifecycle::PerWorkspace => {
+                    assert_verified_triplet(&trees_docs, "_modelo-tree-v1");
+                }
+                crate::storage::catalog::Lifecycle::Planned
+                | crate::storage::catalog::Lifecycle::Quarantine => {}
+            }
+        }
+
+        let db_dir = manifest.join("Database");
+        if db_dir.is_dir() {
+            for entry in fs::read_dir(&db_dir).unwrap().flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let ext = path.extension().and_then(|v| v.to_str());
+                if !matches!(ext, Some("sqlite") | Some("sqlite3") | Some("db")) {
+                    continue;
+                }
+                let file_name = path.file_name().and_then(|v| v.to_str()).unwrap_or("");
+                if file_name == crate::storage::paths::DB_MAIN {
+                    continue;
+                }
+                assert!(
+                    crate::storage::catalog::DATABASES.iter().any(|spec| {
+                        spec.lifecycle == crate::storage::catalog::Lifecycle::Active
+                            && spec.file_name == file_name
+                    }),
+                    "Arquivo {} em Database/ não está cadastrado como ativo em catalog::DATABASES",
+                    file_name
+                );
+            }
+        }
     }
 }

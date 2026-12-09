@@ -16,11 +16,11 @@ function fromServer(name,g){
   (g.nodes||[]).forEach(n=>seq=Math.max(seq,n.id));(g.arrows||[]).forEach(a=>seq=Math.max(seq,a.id));
   return{name,project:m.project||rootDir||(m.parent?m.parent:name),style:m.style||'u',view:m.view||{x:200,y:60,z:1},prefix:m.prefix||[],parent:m.parent||null,
     nodes:(g.nodes||[]).map(n=>({...n,t:SHAPES[n.shape]?n.shape:'Archives',idx:[0,1,2,3,4].map(i=>(n.idx||[])[i]||'')})),
-    edges:(g.arrows||[]).map(a=>({id:a.id,from:a.from_node_id,to:a.to_node_id,type:a.arrow_type,label:a.label||''}))};
+    edges:(g.arrows||[]).map(a=>({id:a.id,from:a.from_node_id,to:a.to_node_id,type:a.arrow_type,label:a.label||'',arrow_style:a.arrow_style||'directed',vector_magnitude:a.vector_magnitude??null,vector_direction:a.vector_direction??null,vector_sense:a.vector_sense??null}))};
 }
 const toServer=p=>({meta:{project:p.project||rootDir||p.name,style:p.style,view:p.view,prefix:p.prefix||[],parent:p.parent||null},
   nodes:p.nodes.map(n=>({...n,...(typeof displayMode!=='undefined'&&displayMode==='graph'&&graphSnapshot&&graphSnapshot.has(n.id)?graphSnapshot.get(n.id):{}),shape:n.t,node_type:n.t=='Archives'?'file':'directory',link:n.link||null})),
-  arrows:p.edges.map(e=>({id:e.id,from_node_id:e.from,to_node_id:e.to,arrow_type:e.type||'depends_on',label:e.label||null}))});
+  arrows:p.edges.map(e=>({id:e.id,from_node_id:e.from,to_node_id:e.to,arrow_type:e.type||'depends_on',label:e.label||null,arrow_style:e.arrow_style||'directed',vector_magnitude:e.vector_magnitude??null,vector_direction:e.vector_direction??null,vector_sense:e.vector_sense??null}))});
 function flush(){
   clearTimeout(timer);if(!page)return Promise.resolve();
   return api(T(page.name),{method:'PUT',body:body(toServer(page))}).then(()=>status('Salvo ✓')).catch(e=>status('Erro ao salvar: '+e.message));
@@ -156,7 +156,7 @@ cv.addEventListener('pointerup',e=>{
     $('#tmp').removeAttribute('d');
     const d=document.elementFromPoint(e.clientX,e.clientY)?.closest('.node'),t=d&&d.dataset.id;
     const duplicate=page.edges.some(x=>(x.from==m.n.id&&x.to==t)||(newType==='coexists'&&x.type==='coexists'&&x.from==t&&x.to==m.n.id));
-    if(t&&t!=m.n.id&&!duplicate){page.edges.push({id:nid(),from:m.n.id,to:t,type:newType,label:''});edges()}
+    if(t&&t!=m.n.id&&!duplicate){page.edges.push({id:nid(),from:m.n.id,to:t,type:newType,label:'',arrow_style:newType==='coexists'?'bidirectional':(newType==='sibling'?'sibling':'directed'),vector_magnitude:null,vector_direction:null,vector_sense:null});edges()}
   }
   sv();
 });
@@ -223,7 +223,7 @@ $('#scan').onclick=async()=>{
     page=null;await openTree(nm);status(r.nodes+' itens importados');
   }catch(err){status(err.message)}
 };
-$('#aty').onchange=e=>{const x=page.edges.find(x=>x.id==sel.id);x.type=newType=e.target.value;edges();sv()};
+$('#aty').onchange=e=>{const x=page.edges.find(x=>x.id==sel.id);x.type=newType=e.target.value;x.arrow_style=x.type==='coexists'?'bidirectional':(x.type==='sibling'?'sibling':'directed');edges();sv()};
 $('#alb').oninput=e=>{const x=page.edges.find(x=>x.id==sel.id);x.label=e.target.value;edges();sv()};
 /* ---------- Índices lógicos §: edição manual e sincronização do catálogo ---------- */
 const isDir=n=>n.t!='Archives';
@@ -358,7 +358,7 @@ function makeFromTxt(){
     return n;
   };
   roots.forEach(r=>walk(r,0,[],null));
-  $('#tdlg').close();numerate();$('#fit').click();
+  $('#tdlg').close();render();sv();$('#fit').click();
   status(`${all.length} itens criados a partir do .txt ✓`);
 }
 function toTxt(){

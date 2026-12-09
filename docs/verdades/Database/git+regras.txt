@@ -1,0 +1,57 @@
+GRIFO AGENT — REGRAS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/git.sqlite3
+Método: derivado do código-fonte e de um banco SQLite criado a partir do DDL do código.
+Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdades/Database/ACHADOS-E-METODO.txt)
+
+1. IDENTIDADE E RESPONSABILIDADE
+- Arquivo: Database/git.sqlite3  [CÓDIGO storage/paths.rs]
+- Id no catálogo: git-history  [CÓDIGO storage/catalog.rs]
+- Estado no catálogo: ATIVO
+- Responsabilidade: Histórico Git indexado por repositório.
+- Dados proprietários: git_repositories, git_commits e git_commit_files.
+- Escritor declarado: git_history.rs — sincronização explícita do histórico.
+- Leitores declarados: git.rs e knowledge.rs por API proprietária.
+- Reconstruível: SIM, somente dados derivados
+- Módulo que define o schema: src/git_history.rs  [CÓDIGO]
+
+2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
+- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/git_history.rs]
+- foreign_keys=ON: SIM (src/git_history.rs:86).  [VERIFICADO por padrão no código]
+- busy_timeout=5s: SIM (src/git_history.rs:85).  [VERIFICADO por padrão no código]
+- journal_mode=WAL: SIM (src/git_history.rs:123).  [VERIFICADO por padrão no código]
+- recusa user_version diferente de 0/1: SIM (src/git_history.rs:91).  [VERIFICADO por padrão no código]
+- recusa banco não vazio sem versão: SIM (src/git_history.rs:98).  [VERIFICADO por padrão no código]
+- cria schema em transação (BEGIN IMMEDIATE): SIM (src/git_history.rs:101).  [VERIFICADO por padrão no código]
+- valida tabelas esperadas (validate_schema): SIM (src/git_history.rs:106).  [VERIFICADO por padrão no código]
+
+3. INTEGRIDADE MEDIDA NO BANCO CRIADO
+- PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
+- Tabela git_commit_files: 3 coluna(s); PK(repo_id, commit_hash, path).  [BANCO]
+    FK (repo_id, commit_hash) -> git_commits(repo_id, hash) ON DELETE CASCADE
+- Tabela git_commits: 6 coluna(s); PK(repo_id, hash).  [BANCO]
+    FK (repo_id) -> git_repositories(id) ON DELETE CASCADE
+- Tabela git_repositories: 5 coluna(s); PK(id).  [BANCO]
+    UNIQUE(root_path)
+
+4. REFERÊNCIAS ENTRE BANCOS E COLUNAS SEM FK
+   SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
+- git_repositories.id (repo_id nas demais tabelas) -> SHA-256 do caminho da raiz do workspace (texto)
+    como funciona: calculado por git_history::repository_id; sem FK entre bancos
+    evidência: src/git_history.rs:71; src/git_history.rs:72  [VERIFICADO]
+- git_commit_files.path -> arquivo do workspace e tree_nodes.path (trees/*.sqlite)
+    como funciona: knowledge::impact_map resolve o caminho e procura nós correspondentes nas árvores; referência lógica
+    evidência: src/knowledge.rs:7; src/knowledge.rs:17  [VERIFICADO]
+
+5. ACESSO À TABELA FORA DO MÓDULO PROPRIETÁRIO  [VERIFICADO por análise estática de SQL]
+- Nenhum acesso encontrado.
+
+6. DIVERGÊNCIAS ENTRE DOCUMENTAÇÃO E CÓDIGO QUE AFETAM ESTE BANCO
+- Nenhuma encontrada.
+
+7. REGRAS GERAIS (declaradas em docs; NÃO são comportamento verificado)  [DOCUMENTO]
+- docs/DATABASE-REGRAS-GERAIS.txt e docs/DATABASE-ARQUITETURA-NOVA.txt: um módulo proprietário por banco; nunca apagar banco existente; não migrar schema desconhecido; reindexar código nunca apaga dados manuais; backup consistente antes de operação destrutiva.
+- Onde uma regra acima contradiz o código, vale o código e a divergência está na seção 6.
+
+8. LIMITES DESTA ANÁLISE
+- Nada foi executado em Rust (sem cargo neste ambiente): o schema foi criado a partir do DDL extraído do código, não pelo binário.
+- Políticas de conexão vêm de padrões no texto do arquivo, não de execução.

@@ -3,6 +3,16 @@
 
 # Dados e segredos locais do usuário (nunca publicar)
 /GrifoAgente/
+
+# Diretório de dados padrão (Database/): bancos, segredos, backups e quarentena NÃO são versionados.
+# Database/specs/ e os TXT de instruções continuam versionados.
+/Database/*.sqlite*
+/Database/grifo-config.json
+/Database/grifo-secrets.json
+/Database/grifo-secrets.json.tmp
+/Database/trees/
+/Database/bkp/
+/Database/backups/
 /grifo.sqlite3*
 /grifo-config.json
 /grifo-secrets.json
