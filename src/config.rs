@@ -169,3 +169,31 @@ impl SystemConfig {
         json!({ "agent_folder": self.agent_folder })
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ai_config_is_valid_without_authorized_folder() {
+        let config = AgentConfig {
+            provider: "llamafile".into(),
+            base_url: "http://127.0.0.1:8080/v1".into(),
+            api_key: String::new(),
+            model: String::new(),
+            agent_folder: String::new(),
+        };
+
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn system_config_rejects_empty_folder() {
+        let config = SystemConfig {
+            agent_folder: String::new(),
+        };
+
+        assert!(config.validate().is_err());
+    }
+}
