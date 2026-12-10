@@ -114,17 +114,18 @@ A ferramenta `read_file` do executor Single IA é um adaptador: arquivos textuai
 O armazenamento é dividido por **propriedade dos dados**, não apenas por tipo de arquivo:
 
 1. **Dados internos do GrifoAgente** pertencem à instalação/área de dados do próprio Grifo e permanecem nela. Incluem configurações internas, conexões e metadados de provedores, histórico geral, tarefas internas, agendamentos e registros próprios da Sentinela. Esses bancos não devem ser criados dentro da pasta de um projeto escolhido.
-2. **Dados de cada projeto** pertencem ao projeto e devem ficar dentro da raiz desse projeto, na pasta `ArquivosSqlite/`. Incluem informações e configurações específicas do projeto, sua árvore estrutural (`Tree.sqlite`), arquivos, funções, caminhos locais, símbolos, índices e relações entre componentes.
+2. **Dados de cada projeto** pertencem ao projeto e devem ficar dentro de uma pasta própria chamada `GrifoAgenteProjeto/`, criada na raiz escolhida pelo usuário. Dentro dela, os bancos SQLite ficam em `ArquivosSqlite/`. Incluem informações e configurações específicas do projeto, sua árvore estrutural (`Tree.sqlite`), arquivos, funções, caminhos locais, símbolos, índices e relações entre componentes.
 
 Exemplo ilustrativo da organização de um projeto:
 
 ```text
 MeuProjeto/
-├── ArquivosSqlite/
-│   ├── Projeto.sqlite
-│   ├── Tree.sqlite
-│   ├── Simbolos.sqlite
-│   └── ...
+├── GrifoAgenteProjeto/
+│   └── ArquivosSqlite/
+│       ├── Projeto.sqlite
+│       ├── Tree.sqlite
+│       ├── Simbolos.sqlite
+│       └── ...
 ├── src/
 ├── docs/
 ├── assets/
@@ -136,11 +137,11 @@ Os nomes e a quantidade final dos bancos especializados podem evoluir conforme s
 ### Regras de propriedade e ciclo de vida
 
 - O Grifo guarda o que pertence ao Grifo; cada projeto guarda o que pertence àquele projeto.
-- A seleção ou abertura de um projeto deve permitir ao Sistema localizar ou inicializar a pasta `ArquivosSqlite/` dentro da raiz autorizada do projeto.
+- A seleção ou abertura de um projeto deve permitir ao Sistema localizar ou inicializar `GrifoAgenteProjeto/` na raiz autorizada e, dentro dela, `ArquivosSqlite/` para os bancos SQLite.
 - A árvore e os índices estruturais de um projeto não devem ser gravados no banco interno global do Grifo. O banco interno pode manter referências/catálogos necessários para localizar projetos e seus bancos, sem duplicar o conteúdo pertencente ao projeto.
 - Os caminhos dos bancos devem ser resolvidos por uma responsabilidade central do módulo Sistema; módulos consumidores não devem montar caminhos independentes nem presumir diretórios.
 - Os dados de um projeto devem continuar acompanhando o projeto quando ele for aberto por outra instalação compatível do Grifo. Isso não significa que segredos ou configurações privadas da instalação devam ser copiados para dentro dele.
-- A ausência de `ArquivosSqlite/` pode ser tratada como inicialização do armazenamento daquele projeto. A criação deve ser controlada e não pode sobrescrever bancos existentes.
+- A ausência de `GrifoAgenteProjeto/` ou de `ArquivosSqlite/` pode ser tratada como inicialização do armazenamento daquele projeto. A criação deve ser controlada e não pode sobrescrever bancos existentes.
 - Não mover, apagar, renomear ou migrar bancos antigos silenciosamente. Qualquer migração de localização precisa ser explícita, preservar os dados, prever backup e manter compatibilidade durante a transição.
 
 Esta seção registra a decisão arquitetural para o Modo Grifo Lego. Ela define a separação desejada; não afirma, por si só, que a descoberta, criação ou migração desses caminhos já esteja implementada.
