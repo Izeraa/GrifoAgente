@@ -17,3 +17,11 @@ Base: versão do ZIP (tomada como código real) sobre o repositório `main` (3 c
 
 ### Removido do pacote (não do seu disco)
 `grifo-config.json`, `grifo.sqlite3`, `grifo.log`, `.grifo.pid`.
+
+
+## Leitura de arquivos — Sistema
+
+- A ferramenta `read_file` passou a usar `system::filesystem::read_text_page_streaming` para arquivos textuais regulares.
+- Leitura em blocos de 64 KiB; limite de 50 MB por arquivo, 64 KiB por página e 16 KiB por linha; contagem total de linhas e cancelamento entre blocos.
+- Linhas e páginas cortadas são sinalizadas explicitamente. Imagens continuam usando o leitor especializado do Yoagent.
+- CI 129 no commit `0781e4e`: formatação, compilação e 151 testes passaram.
