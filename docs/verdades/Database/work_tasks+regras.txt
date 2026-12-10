@@ -9,10 +9,10 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 - Estado no catálogo: ATIVO
 - Responsabilidade: Missões e tarefas solicitadas pelo usuário, com critérios e handoffs.
 - Dados proprietários: work_tasks, work_task_status_history e work_task_handoffs.
-- Escritor declarado: task_intelligence.rs — criação, estados e handoffs.
+- Escritores atuais: src/ant_hat.rs — criação/estados e schema; src/handoff.rs — snapshots em work_task_handoffs.
 - Leitores declarados: task_intelligence.rs e sentinel.rs por API proprietária.
 - Reconstruível: NÃO, preservar como dado permanente
-- Módulo que define o schema: src/task_intelligence.rs  [CÓDIGO]
+- Módulo que define/inicializa o schema compartilhado: src/ant_hat.rs  [CÓDIGO]. Operações de snapshots: src/handoff.rs.
 
 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
 - SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/task_intelligence.rs]

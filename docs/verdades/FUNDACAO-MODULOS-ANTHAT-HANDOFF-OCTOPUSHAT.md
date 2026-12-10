@@ -36,7 +36,11 @@ Contém:
 - referências de contexto;
 - validação estrutural mínima.
 
-O módulo não renderiza prompts nem lê/escreve `work_task_handoffs`. A persistência atual de snapshots permanece em `task_intelligence.rs`; a conversão entre o snapshot legado e o novo contrato será uma integração futura com migração compatível.
+O módulo transforma o contexto reunido pelo AntHAT em `HandoffSnapshot`, valida o contrato e lê/grava versões em `work_task_handoffs` no banco existente `work_tasks.sqlite3`. O JSON canônico tem versão de schema própria, independente do contador `version` da tabela. Snapshots antigos continuam legíveis como JSON legado; não são reescritos nem apagados.
+
+O contrato preserva a missão pertencente ao Grifo, histórico de estados, continuidade do Sentinela, contexto de projeto e memória histórica com sua proveniência. O campo textual `packet` não é copiado para o contrato canônico. `render_text` é uma projeção neutra de apresentação, não uma instrução específica para GPT, Qwen ou outro executor.
+
+A integração atual não inventa decisões, progresso concluído ou executor anterior quando essas informações não estão presentes nas fontes. Os campos correspondentes permanecem vazios/opcionais até haver uma fonte estruturada confiável.
 
 ### `src/octopus_hat.rs` — OctopusHAT
 
@@ -68,13 +72,13 @@ Limites atuais: 512 itens, 64 KiB por conteúdo, 1 MiB de conteúdo agregado, 32
 - Não foram adicionadas dependências.
 - Não foram criadas tabelas nem bancos.
 - Não foram alterados endpoints, comandos de chat ou despacho de modelos.
-- Não há conexão automática entre AntHAT, Handoff, OctopusHAT, Sentinela e Task Intelligence.
+- AntHAT já entrega o contexto da missão ao Handoff; Handoff já persiste e lista snapshots canônicos. A conexão com OctopusHAT, adaptadores específicos por executor e retomada de versão ainda não está concluída.
 - Foram adicionados testes unitários locais aos contratos e regras de domínio. A execução do build/teste ainda precisa ser confirmada em ambiente Rust.
 
 ## Próximas conexões recomendadas
 
 1. AntHAT deve passar a coordenar tarefas já persistidas por Task Intelligence, sem criar um segundo ciclo de vida concorrente.
-2. Handoff deve converter o contexto atual para `HandoffSnapshot` e persistir o JSON versionado em `work_task_handoffs`, mantendo leitura dos snapshots antigos.
+2. Concluído nesta etapa: Handoff converte o contexto atual para `HandoffSnapshot`, persiste JSON versionado em `work_task_handoffs` e mantém leitura dos snapshots antigos.
 3. OctopusHAT deve primeiro aprender a localizar e interpretar os documentos TXT de bancos, preservando a classificação `Documented`. Depois, deve comparar as declarações com catálogo, schema e inspeções reais em modo somente leitura.
 4. Em seguida, OctopusHAT deve montar `KnowledgeBundle` a partir de consultas existentes à Árvore, índices, Git, histórico e Sentinela, sem assumir que informação histórica ou inferida é fato confirmado.
 5. Só depois dessas conexões deve ser criado o adaptador que transforma o contrato canônico em pacote específico para cada executor.

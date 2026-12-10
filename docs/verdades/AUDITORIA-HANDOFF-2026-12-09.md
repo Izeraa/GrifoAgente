@@ -3,19 +3,19 @@
 **Data:** 09/12/2026  
 **Branch:** `main`  
 **HEAD auditado:** `2286ce2e2ea90898a836968ecde31f73a0c44181`  
-**Escopo:** leitura estática do código, documentação e contratos SQLite. Nenhum código de execução foi alterado nesta auditoria.
+**Escopo original:** leitura estática do código, documentação e contratos SQLite. **Atualização:** integração inicial do contrato canônico no commit `c52bf7670290fe8bd74af884fbbd77b926a8bd31`.
 
 ## Conclusão executiva
 
 O Grifo já possui uma primeira implementação funcional de Task Intelligence e continuidade: tarefas persistidas, histórico de estados, montagem de contexto, snapshots JSON versionados e associação de missões/artefatos observados pelo Sentinela.
 
-Isso **não equivale ainda ao Handoff independente de modelo definido como objetivo arquitetural**. Hoje, o snapshot guarda simultaneamente dados estruturados e um campo textual `packet` renderizado para o executor. Ainda não há um contrato canônico de missão com versão de schema própria e adaptadores explícitos por executor.
+A integração atual já possui um contrato canônico independente de executor, com versão de schema própria, e separa o JSON persistido da projeção textual neutra. Ainda não há adaptadores específicos para cada executor nem retomada/restauração de versões individuais.
 
 ## O que existe no código
 
 ### 1. Persistência de tarefas e snapshots
 
-Arquivo proprietário: `src/task_intelligence.rs`.
+Responsabilidades atuais: `src/ant_hat.rs` administra tarefas, estados e montagem de contexto; `src/handoff.rs` transforma esse contexto e administra snapshots.
 
 Banco: `Database/work_tasks.sqlite3` (resolvido pelo catálogo/camada de caminhos).
 
@@ -24,7 +24,7 @@ Tabelas verificadas no DDL:
 - `work_task_status_history`: transições, observação, origem e timestamp.
 - `work_task_handoffs`: `task_id`, número da versão, `snapshot_json`, timestamp e unicidade por tarefa/versão.
 
-As versões são incrementadas por `MAX(version)+1` e inseridas em transação. O snapshot salvo é o JSON retornado por `context_packet_with_workspace`.
+As versões são incrementadas por `MAX(version)+1` e inseridas em transação imediata pelo Handoff. Snapshots novos usam `format: grifo.handoff` e `schema_version` próprio; snapshots antigos continuam armazenados e são retornados sem reinterpretação.
 
 ### 2. Montagem do contexto
 
@@ -61,16 +61,15 @@ Em `src/server.rs`:
 
 A API de handoffs cria versões e lista versões. Não foi identificado endpoint dedicado para recuperar uma versão individual por ID/versão nem para restaurar uma versão antiga como estado corrente.
 
-## O que ainda falta para o Handoff independente de modelo
+## O que ainda falta para completar o Handoff independente de modelo
 
-1. **Contrato canônico:** definir um objeto de missão estruturado que represente intenção, escopo, restrições, critérios, decisões, progresso, pendências, evidências e referências.
-2. **Versionamento de schema:** incluir versão do formato dentro do próprio JSON, independente do contador de versões da tarefa na tabela.
-3. **Separar conteúdo de apresentação:** o snapshot canônico não deve depender de `packet` em Markdown/texto. O pacote textual deve ser uma projeção gerada por adaptador.
-4. **Adaptadores por executor:** converter o mesmo contrato para os formatos aceitos por modelos/provedores diferentes sem alterar a missão original.
-5. **Proveniência e confiança:** diferenciar fato observado, declaração do executor, inferência, decisão humana e informação histórica não verificada.
-6. **Retomada de versão específica:** definir consulta, comparação e política de retomada de snapshots antigos, sem sobrescrever silenciosamente o estado atual.
-7. **Integridade do contexto:** registrar frescor/hash das referências relevantes e tratar divergências como bloqueios ou perguntas, não como atualização automática.
-8. **Testes comportamentais:** testar troca entre executores, snapshots antigos, JSON inválido/desconhecido, divergência de hashes, retomada e preservação de missão após encerramento de sessão.
+1. **Decisões e progresso:** conectar fontes estruturadas confiáveis para preencher decisões, progresso concluído, pendências e bloqueios. A integração não inventa esses dados quando as fontes não os fornecem.
+2. **Adaptadores por executor:** criar adaptadores específicos que projetem o mesmo contrato para formatos aceitos por diferentes executores, sem alterar o JSON canônico.
+3. **Retomada de versão específica:** adicionar leitura por ID/versão e definir política explícita de retomada, comparação e restauração, sem sobrescrever silenciosamente o estado atual.
+4. **Integridade do contexto:** registrar frescor/hash das referências relevantes e tratar divergências como bloqueios ou perguntas, não como atualização automática.
+5. **Proveniência:** ampliar a associação entre evidências, artefatos e fontes do Sentinela/OctopusHAT sem promover histórico ou inferência a fato confirmado.
+6. **Testes comportamentais:** ampliar os testes para persistência SQLite, compatibilidade de snapshots legados, troca de executor, JSON inválido/desconhecido e retomada.
+7. **Conexão com OctopusHAT:** receber pacotes de conhecimento com proveniência, mantendo a distinção entre documentado, observado, confirmado, histórico e inferido.
 
 ## Divergências documentais encontradas
 
@@ -84,9 +83,9 @@ As correções de status e links foram aplicadas ao README e ao guia de continui
 
 ## Próxima sequência recomendada
 
-1. Validar e consolidar este diagnóstico documental.
-2. Especificar o contrato canônico do Handoff (sem criar tabelas novas ainda).
-3. Definir adaptadores de saída e política de retomada/versionamento.
-4. Só então avaliar migração compatível do schema atual e implementação.
+1. Implementar adaptadores específicos por executor sobre o contrato canônico.
+2. Conectar decisões e progresso a fontes estruturadas sem duplicar dados.
+3. Implementar consulta/retomada de versões específicas e verificações de integridade do contexto.
+4. Integrar o Handoff ao OctopusHAT com proveniência preservada.
 
 **Decisão de segurança:** não criar um novo banco nem duplicar o diário do Sentinela. Reutilizar `work_task_handoffs` como armazenamento de versões, após definir migração e compatibilidade do novo formato.

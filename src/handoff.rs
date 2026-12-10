@@ -470,4 +470,64 @@ mod tests {
         snapshot.schema_version += 1;
         assert!(snapshot.validate().is_err());
     }
+    #[test]
+    fn builds_canonical_snapshot_without_copying_executor_packet() {
+        let context = json!({
+            "task": {
+                "id": 19,
+                "goal": "Evoluir o Handoff",
+                "mode": "guided",
+                "scope": ["src/handoff.rs"],
+                "non_goals": ["Não alterar o ciclo de vida"],
+                "acceptance_criteria": ["Snapshot independente de modelo"],
+                "required_checks": ["cargo test"],
+                "status": "running"
+            },
+            "packet": "Texto legado específico de apresentação",
+            "history": [{"from": "prepared", "to": "running"}],
+            "continuity": {
+                "artifacts": [{
+                    "path": "src/main.rs",
+                    "before_sha256": "before",
+                    "after_sha256": "after",
+                    "validation_status": "passed"
+                }],
+                "events": [{
+                    "id": 4,
+                    "tool": "write_file",
+                    "status": "success",
+                    "created_at": "2026-12-09T12:00:00Z"
+                }]
+            },
+            "project_context": {"files": ["src/handoff.rs"]},
+            "historical_context": {"verified": false}
+        });
+
+        let snapshot = HandoffSnapshot::from_context(
+            &context,
+            "2026-12-09T12:00:00Z".into()
+        ).expect("contexto válido deve gerar snapshot");
+
+        assert_eq!(snapshot.task.task_id, 19);
+        assert_eq!(snapshot.task.owner, "grifo");
+        assert_eq!(snapshot.task.goal, "Evoluir o Handoff");
+        assert_eq!(snapshot.artifacts.len(), 1);
+        assert_eq!(snapshot.evidence.len(), 1);
+        assert!(snapshot.context.as_ref().unwrap().get("packet").is_none());
+
+        let serialized = serde_json::to_value(&snapshot).unwrap();
+        assert_eq!(serialized["format"], HANDOFF_FORMAT);
+        assert_eq!(serialized["schema_version"], HANDOFF_SCHEMA_VERSION);
+        assert_eq!(serialized["context"]["project_context"]["files"][0], "src/handoff.rs");
+    }
+
+    #[test]
+    fn neutral_text_projection_does_not_claim_an_executor() {
+        let text = sample().render_text();
+        assert!(text.contains("Proprietário: Grifo"));
+        assert!(text.contains("Separar os módulos"));
+        assert!(!text.contains("Qwen"));
+        assert!(!text.contains("GPT"));
+    }
+
 }
