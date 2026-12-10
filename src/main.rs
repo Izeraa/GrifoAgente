@@ -73,13 +73,16 @@ async fn main() {
             Err(_) => None,
         };
 
-    let legacy_folder = tokio::fs::read_to_string(
-        storage::paths::data_file("grifo-config.json"),
-    )
-    .await
-    .ok()
-    .and_then(|data| serde_json::from_str::<serde_json::Value>(&data).ok())
-    .and_then(|value| value.get("agent_folder").and_then(|v| v.as_str()).map(str::to_string));
+    let legacy_folder = tokio::fs::read_to_string(storage::paths::data_file("grifo-config.json"))
+        .await
+        .ok()
+        .and_then(|data| serde_json::from_str::<serde_json::Value>(&data).ok())
+        .and_then(|value| {
+            value
+                .get("agent_folder")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        });
 
     // A pasta autorizada pertence ao domínio Sistema, não à configuração da IA.
     // Se ainda não existir o arquivo novo, recupera o caminho do JSON legado sem apagá-lo.
