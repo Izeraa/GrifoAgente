@@ -359,19 +359,19 @@ impl HandoffSnapshot {
         drop(append_list);
         if let Some(executor) = &self.previous_executor {
             output.push_str(&format!(
-                "\\nExecutor anterior: {}/{}\\n",
+                "\nExecutor anterior: {}/{}\n",
                 executor.provider, executor.model
             ));
         }
         if !self.progress_summary.trim().is_empty() {
-            output.push_str(&format!("\\nResumo do progresso: {}\\n", self.progress_summary));
+            output.push_str(&format!("\nResumo do progresso: {}\n", self.progress_summary));
         }
         if !self.decisions.is_empty() {
-            output.push_str("\\n## Decisões registradas\\n");
+            output.push_str("\n## Decisões registradas\n");
             for decision in &self.decisions {
-                output.push_str(&format!("- {}\\n", decision.decision));
+                output.push_str(&format!("- {}\n", decision.decision));
                 if !decision.rationale.trim().is_empty() {
-                    output.push_str(&format!("  Motivo: {}\\n", decision.rationale));
+                    output.push_str(&format!("  Motivo: {}\n", decision.rationale));
                 }
             }
         }
