@@ -249,6 +249,10 @@ pub struct TextFilePage {
     pub content: String,
     /// Indica que há linhas antes ou depois desta página.
     pub truncated: bool,
+    /// Indica que o limite de bytes da página omitiu conteúdo.
+    pub content_truncated: bool,
+    /// Indica que ao menos uma linha retornada excedeu o limite individual.
+    pub line_truncated: bool,
 }
 
 /// Lê uma página de um arquivo UTF-8 dentro da pasta autorizada.
@@ -283,7 +287,196 @@ pub fn read_text_page(
         total_lines,
         content,
         truncated: first > 0 || end < total_lines,
+        content_truncated: false,
+        line_truncated: false,
     })
+}
+
+/// Limites da leitura em streaming. O arquivo é percorrido em blocos de 64 KiB;
+/// somente a página solicitada permanece em memória.
+pub const STREAM_READ_CHUNK_BYTES: usize = 64 * 1024;
+pub const STREAM_READ_MAX_FILE_BYTES: u64 = 50_000_000;
+pub const STREAM_READ_MAX_PAGE_BYTES: usize = 64 * 1024;
+pub const STREAM_READ_MAX_LINE_BYTES: usize = 16 * 1024;
+
+/// Lê uma página sem carregar o arquivo inteiro na memória.
+///
+/// O arquivo é percorrido até o fim para contar linhas. A memória fica limitada
+/// ao bloco de leitura, à linha selecionada (até max_line_bytes) e à página
+/// (até max_page_bytes). A função de cancelamento é consultada a cada bloco.
+pub fn read_text_page_streaming<F>(
+    root: &Path,
+    requested: &str,
+    offset: usize,
+    limit: usize,
+    max_page_bytes: usize,
+    max_line_bytes: usize,
+    mut is_cancelled: F,
+) -> Result<TextFilePage, PathError>
+where
+    F: FnMut() -> bool,
+{
+    use std::io::Read;
+
+    if requested.trim().is_empty() {
+        return Err(PathError::EmptyPath);
+    }
+    let file_path = resolve_inside(&root.to_string_lossy(), requested)?;
+    let metadata = std::fs::metadata(&file_path).map_err(|error| PathError::Io(error.to_string()))?;
+    if !metadata.is_file() {
+        return Err(PathError::NotRegularFile);
+    }
+    if metadata.len() > STREAM_READ_MAX_FILE_BYTES {
+        return Err(PathError::TooLarge {
+            limit_bytes: STREAM_READ_MAX_FILE_BYTES,
+        });
+    }
+
+    let mut file = std::fs::File::open(&file_path)
+        .map_err(|error| PathError::Io(error.to_string()))?;
+    let mut chunk = vec![0u8; STREAM_READ_CHUNK_BYTES];
+    let mut line_buffer = Vec::with_capacity(max_line_bytes.min(4096));
+    let mut line_overflow = false;
+    let mut line_active = false;
+    let mut total_lines = 0usize;
+    let first_requested = offset.max(1);
+    let last_requested = first_requested.saturating_add(limit);
+    let mut selected_lines = Vec::new();
+    let mut page_bytes = 0usize;
+    let mut content_truncated = false;
+    let mut line_truncated = false;
+    let mut stop_collecting = limit == 0 || max_page_bytes == 0 || max_line_bytes == 0;
+
+    loop {
+        if is_cancelled() {
+            return Err(PathError::Io("Leitura cancelada.".into()));
+        }
+        let count = file
+            .read(&mut chunk)
+            .map_err(|error| PathError::Io(error.to_string()))?;
+        if count == 0 {
+            break;
+        }
+
+        for &byte in &chunk[..count] {
+            if byte == b'\n' {
+                finish_stream_line(
+                    &mut line_buffer,
+                    &mut line_overflow,
+                    &mut line_active,
+                    &mut total_lines,
+                    first_requested,
+                    last_requested,
+                    max_page_bytes,
+                    max_line_bytes,
+                    &mut selected_lines,
+                    &mut page_bytes,
+                    &mut content_truncated,
+                    &mut line_truncated,
+                    &mut stop_collecting,
+                )?;
+            } else {
+                line_active = true;
+                if !line_overflow {
+                    if line_buffer.len() < max_line_bytes {
+                        line_buffer.push(byte);
+                    } else {
+                        line_overflow = true;
+                    }
+                }
+            }
+        }
+    }
+
+    if line_active {
+        finish_stream_line(
+            &mut line_buffer,
+            &mut line_overflow,
+            &mut line_active,
+            &mut total_lines,
+            first_requested,
+            last_requested,
+            max_page_bytes,
+            max_line_bytes,
+            &mut selected_lines,
+            &mut page_bytes,
+            &mut content_truncated,
+            &mut line_truncated,
+            &mut stop_collecting,
+        )?;
+    }
+
+    let start_line = selected_lines.first().map(|(number, _)| *number).unwrap_or(0);
+    let end_line = selected_lines.last().map(|(number, _)| *number).unwrap_or(0);
+    let content = selected_lines
+        .into_iter()
+        .map(|(_, line)| line)
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    Ok(TextFilePage {
+        path: file_path.to_string_lossy().into_owned(),
+        start_line,
+        end_line,
+        total_lines,
+        content,
+        truncated: first_requested > 1 || last_requested <= total_lines,
+        content_truncated,
+        line_truncated,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finish_stream_line(
+    line_buffer: &mut Vec<u8>,
+    line_overflow: &mut bool,
+    line_active: &mut bool,
+    total_lines: &mut usize,
+    first_requested: usize,
+    last_requested: usize,
+    max_page_bytes: usize,
+    max_line_bytes: usize,
+    selected_lines: &mut Vec<(usize, String)>,
+    page_bytes: &mut usize,
+    content_truncated: &mut bool,
+    line_truncated: &mut bool,
+    stop_collecting: &mut bool,
+) -> Result<(), PathError> {
+    let line_number = total_lines.saturating_add(1);
+    *total_lines = line_number;
+    if line_number >= first_requested && line_number < last_requested && !*stop_collecting {
+        let mut bytes = std::mem::take(line_buffer);
+        if bytes.last() == Some(&b'\\r') {
+            bytes.pop();
+        }
+        let mut line = if *line_overflow {
+            String::from_utf8_lossy(&bytes).into_owned()
+        } else {
+            String::from_utf8(bytes)
+                .map_err(|error| PathError::Io(format!("O arquivo não é UTF-8 válido: {error}")))?
+        };
+        if *line_overflow {
+            *line_truncated = true;
+            line.push_str(" … [linha cortada]");
+        }
+        let separator = usize::from(!selected_lines.is_empty());
+        let required = line.len().saturating_add(separator);
+        if page_bytes.saturating_add(required) <= max_page_bytes {
+            *page_bytes += required;
+            selected_lines.push((line_number, line));
+        } else {
+            *content_truncated = true;
+            *stop_collecting = true;
+        }
+    }
+    line_buffer.clear();
+    *line_overflow = false;
+    *line_active = false;
+    if line_number >= last_requested {
+        *stop_collecting = true;
+    }
+    let _ = max_line_bytes;
+    Ok(())
 }
 
 /// Como [`resolve_inside`], mas exige um arquivo regular com no máximo `max_bytes`.
