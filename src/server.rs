@@ -374,7 +374,11 @@ async fn list_providers() -> Response {
             return error_response(StatusCode::INTERNAL_SERVER_ERROR, error).into_response()
         }
     };
-    match tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections).await {
+    match tokio::task::spawn_blocking(
+        crate::intelligence::providers::store::list_provider_connections,
+    )
+    .await
+    {
         Ok(Ok(records)) => {
             let items: Vec<Value> = records
                 .iter()
@@ -547,11 +551,14 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
         .into_response();
     }
 
-    let record =
-        match tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections).await {
-            Ok(Ok(records)) => records.into_iter().find(|record| record.id == saved_id),
-            _ => None,
-        };
+    let record = match tokio::task::spawn_blocking(
+        crate::intelligence::providers::store::list_provider_connections,
+    )
+    .await
+    {
+        Ok(Ok(records)) => records.into_iter().find(|record| record.id == saved_id),
+        _ => None,
+    };
     match record {
         Some(record) => (StatusCode::OK, Json(json!({"success":true,"provider":provider_public(&record, secrets.contains_key(&final_ref))}))).into_response(),
         None => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Conexão salva, mas não foi possível recuperá-la.").into_response(),
@@ -625,8 +632,11 @@ async fn projects_create(
     let workspace = match current_folder(&system_state).await {
         Some(folder) => folder,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada primeiro.")
-                .into_response()
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Configure a pasta autorizada primeiro.",
+            )
+            .into_response()
         }
     };
     let name = body.name.trim().to_string();
@@ -656,8 +666,7 @@ async fn projects_get(Path(id): Path<i64>) -> Response {
 }
 
 async fn projects_refresh(Path(id): Path<i64>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::system::workspace::projects::refresh(id))
-        .await
+    match tokio::task::spawn_blocking(move || crate::system::workspace::projects::refresh(id)).await
     {
         Ok(Ok(value)) => (StatusCode::OK, Json(value)).into_response(),
         Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
@@ -735,7 +744,11 @@ struct SentinelPowerInput {
     enabled: bool,
 }
 async fn sentinel_runtime_status() -> Response {
-    (StatusCode::OK, Json(crate::intelligence::runtime::llama::status().await)).into_response()
+    (
+        StatusCode::OK,
+        Json(crate::intelligence::runtime::llama::status().await),
+    )
+        .into_response()
 }
 async fn sentinel_runtime_power(Json(input): Json<SentinelPowerInput>) -> Response {
     let result = if input.enabled {
@@ -839,17 +852,20 @@ async fn save_orchestration_selection(Json(input): Json<OrchestrationSelectionIn
         )
         .into_response();
     }
-    let records =
-        match tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections).await {
-            Ok(Ok(records)) => records,
-            _ => {
-                return error_response(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Não foi possível consultar as conexões cadastradas.",
-                )
-                .into_response()
-            }
-        };
+    let records = match tokio::task::spawn_blocking(
+        crate::intelligence::providers::store::list_provider_connections,
+    )
+    .await
+    {
+        Ok(Ok(records)) => records,
+        _ => {
+            return error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Não foi possível consultar as conexões cadastradas.",
+            )
+            .into_response()
+        }
+    };
     let exists = |id: i64| {
         records
             .iter()
@@ -873,7 +889,9 @@ async fn save_orchestration_selection(Json(input): Json<OrchestrationSelectionIn
         primary_id: input.primary_id,
         alternative_ids: input.alternative_ids,
     };
-    match tokio::task::spawn_blocking(move || crate::intelligence::orchestrator::save(&selection)).await {
+    match tokio::task::spawn_blocking(move || crate::intelligence::orchestrator::save(&selection))
+        .await
+    {
         Ok(Ok(())) => get_orchestration_selection().await,
         _ => error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -1572,7 +1590,12 @@ async fn git_inspect(
             .into_response()
         }
     };
-    match crate::system::git::inspect_async(config.agent_folder, operation, query.limit.unwrap_or(10)).await
+    match crate::system::git::inspect_async(
+        config.agent_folder,
+        operation,
+        query.limit.unwrap_or(10),
+    )
+    .await
     {
         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
@@ -2074,15 +2097,21 @@ async fn trees_analyze(
     let config = match state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações da IA primeiro.")
-                .into_response()
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Salve as configurações da IA primeiro.",
+            )
+            .into_response()
         }
     };
     let folder = match current_folder(&system_state).await {
         Some(folder) => folder,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada primeiro.")
-                .into_response()
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Configure a pasta autorizada primeiro.",
+            )
+            .into_response()
         }
     };
     if body.path.trim().is_empty() {
@@ -2146,7 +2175,14 @@ async fn trees_analyze(
                 parts.len(),
                 part
             );
-            match crate::intelligence::llm::complete(&config, ANALYZE_SYSTEM, &user, out_tokens(ctx)).await {
+            match crate::intelligence::llm::complete(
+                &config,
+                ANALYZE_SYSTEM,
+                &user,
+                out_tokens(ctx),
+            )
+            .await
+            {
                 Ok(text) => {
                     answers.push_str(&text);
                     answers.push('\n');
