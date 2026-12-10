@@ -1,0 +1,171 @@
+# GRIFO AGENT — MÓDULOS DE SISTEMA E INTELIGÊNCIAS
+Status: proposta arquitetural para implementação incremental
+Data: 10/12/2026
+
+## 1. Objetivo
+
+Separar as capacidades locais do Grifo das inteligências artificiais que podem utilizá-las.
+
+O Grifo deve conseguir iniciar, configurar e operar seus recursos locais sem que exista uma IA conectada. Single IA e Orquestrador são formas de execução dentro do domínio de inteligências; não são requisitos para o funcionamento do sistema local.
+
+Regra central:
+
+O sistema operacional fornece capacidades ao Grifo. As inteligências artificiais utilizam essas capacidades por intermédio do Grifo. Nenhuma IA é requisito para o funcionamento das capacidades locais.
+
+## 2. Domínios
+
+### 2.1. Sistema (system/platform)
+
+Responsável pela integração com o sistema operacional e pelos recursos locais.
+
+Responsabilidades previstas:
+- seleção, validação e autorização de diretórios;
+- resolução segura de caminhos dentro das pastas autorizadas;
+- leitura, listagem e escrita controlada de arquivos;
+- inventário e observação de diretórios;
+- acesso a metadados do sistema de arquivos;
+- execução de processos locais somente quando houver uma capacidade explícita, política e limites definidos;
+- disponibilização dessas capacidades para Tree, Sentinela, AntHAT e executores de IA.
+
+A implementação deve preferir APIs e bibliotecas seguras do Rust e do sistema operacional. Não deve usar chamadas diretas ao kernel como regra geral; syscalls diretas só se justificam quando uma necessidade concreta não for atendida pelas abstrações existentes.
+
+### 2.2. Inteligências (ai/intelligence)
+
+Responsável por conectar e executar modelos e serviços de IA.
+
+Responsabilidades previstas:
+- cadastro e configuração de provedores;
+- armazenamento protegido de credenciais;
+- seleção de modelos e conexões;
+- modo Single IA;
+- modo Orquestrador de múltiplas IAs;
+- envio de contexto e tarefas aos executores;
+- normalização de respostas e erros dos provedores.
+
+Single IA e Orquestrador devem compartilhar o mesmo domínio de provedores e os mesmos contratos de execução. Nenhum deles deve implementar seu próprio acesso ao sistema de arquivos.
+
+### 2.3. Núcleo e políticas (core/capabilities)
+
+O núcleo do Grifo coordena os domínios e define os contratos internos.
+
+Responsabilidades:
+- receber solicitações;
+- identificar a capacidade solicitada;
+- verificar autorização e escopo;
+- encaminhar a operação ao módulo responsável;
+- devolver resultados estruturados;
+- registrar eventos e evidências para auditoria.
+
+A Sentinela continua sendo auditora: observa solicitações, operações e resultados. Ela não substitui o módulo de sistema nem executa tarefas no lugar dos agentes.
+
+## 3. Relação entre os módulos
+
+Fluxo esperado para uma solicitação de arquivo:
+
+1. Um executor (Single IA ou uma IA do Orquestrador) solicita uma operação ao Grifo.
+2. O núcleo identifica a capacidade solicitada e verifica a política de acesso.
+3. O módulo Sistema resolve o caminho dentro do escopo autorizado e executa a operação.
+4. O resultado estruturado retorna ao núcleo e ao executor solicitante.
+5. A operação e suas evidências ficam disponíveis para auditoria da Sentinela.
+
+Tree, AntHAT e outros módulos internos também podem solicitar capacidades ao módulo Sistema. O acesso local não deve existir exclusivamente para as IAs.
+
+Uma IA não recebe acesso irrestrito ao computador e não deve executar comandos arbitrários por fora das capacidades autorizadas pelo Grifo.
+
+## 4. Configurações independentes
+
+As configurações devem ter ciclos de vida independentes.
+
+### Configuração do Sistema
+
+Contém, no mínimo:
+- diretório(s) autorizado(s);
+- escopos e permissões concedidos;
+- opções e limites das capacidades locais, quando aplicáveis.
+
+Pode ser carregada e salva sem qualquer configuração de IA.
+
+### Configuração de Inteligências
+
+Contém ou referencia:
+- provedor;
+- endereço da API;
+- modelo;
+- credenciais protegidas;
+- preferências de execução.
+
+A configuração de IA não deve exigir uma pasta autorizada para ser válida. A configuração de Sistema não deve exigir provedor, modelo ou chave de API.
+
+## 5. Situação encontrada no código atual
+
+Esta seção registra o estado observado no repositório na data deste documento; não descreve uma implementação concluída.
+
+- `src/config.rs` define `AgentConfig` com provedor, URL, chave, modelo e `agent_folder` na mesma estrutura.
+- `AgentConfig::validate` valida os dados do provedor e também exige que `agent_folder` exista e seja um diretório.
+- `src/server.rs` define `SharedConfig` como `Arc<RwLock<Option<AgentConfig>>>`.
+- A operação `/api/config/folder` depende desse estado combinado. Se não existir um `AgentConfig`, a pasta não pode ser salva.
+- O inventário em `src/modules/workspace/inventory.rs` também consulta `SharedConfig` e extrai a pasta de dentro de `AgentConfig`.
+- O servidor e diversos recursos locais recebem o mesmo estado combinado.
+- O projeto já possui componentes que devem ser aproveitados, não duplicados: `src/modules/workspace`, `src/core`, `src/provider_store.rs`, `src/provider_runtime.rs`, `src/orchestration.rs` e `src/octopus_hat.rs`.
+
+Portanto, a falha ao salvar a pasta sem IA é consequência de acoplamento no modelo de configuração e no estado compartilhado, não de uma necessidade técnica do sistema de arquivos.
+
+## 6. Plano de evolução incremental
+
+### Etapa 1 — Separar configuração e estado
+
+- Introduzir um estado de Sistema independente, com a pasta autorizada e suas políticas.
+- Introduzir um estado de Inteligências independente para a configuração Single IA.
+- Preservar o armazenamento legado durante a transição.
+- Definir leitura compatível do antigo `grifo-config.json`: a pasta existente deve ser recuperada para a configuração de Sistema e os dados do provedor para a configuração de IA.
+- Não apagar nem mover arquivos de configuração automaticamente.
+- Fazer a inicialização funcionar com Sistema configurado e nenhuma IA configurada.
+
+### Etapa 2 — Centralizar capacidades locais
+
+- Criar uma interface interna para as operações de sistema.
+- Migrar primeiro a seleção/validação da pasta e a resolução segura de caminhos.
+- Migrar leitura, listagem, escrita e inventário de forma incremental.
+- Remover dependências diretas de `AgentConfig` dos recursos que só precisam da pasta autorizada.
+- Manter limites, backups, bloqueio de symlinks e validações de escopo já existentes.
+
+### Etapa 3 — Conectar os consumidores internos
+
+- Fazer Tree, AntHAT, Sentinela e inventário consumirem os contratos do módulo Sistema quando precisarem de recursos locais.
+- Evitar que cada módulo implemente sua própria política de caminhos.
+- Garantir que as operações sejam identificáveis e auditáveis.
+
+### Etapa 4 — Consolidar o domínio de IA
+
+- Manter Single IA e Orquestrador como executores do domínio de Inteligências.
+- Reutilizar o catálogo, armazenamento e runtime de provedores existentes.
+- Fazer ambos solicitarem capacidades locais por meio dos contratos do Grifo.
+- Não duplicar ferramentas de arquivo nos executores.
+
+## 7. Regras de segurança e compatibilidade
+
+- Nenhuma IA recebe acesso irrestrito ao host.
+- Caminhos devem ser validados contra o escopo autorizado no momento da operação.
+- Não seguir symlinks para escapar da pasta autorizada.
+- Escrita continua sujeita à política explícita, validação e backup conforme o comportamento atual.
+- Segredos de provedores permanecem protegidos e nunca são enviados ao navegador.
+- A ausência de IA não pode bloquear configuração, inicialização ou uso de recursos locais.
+- A ausência de pasta autorizada pode impedir operações de projeto que dependam dela, mas não deve impedir o funcionamento do domínio de IA que não precise desses recursos.
+- Migrações devem preservar dados e configurações existentes; nenhuma migração destrutiva automática.
+
+## 8. Critérios de aceitação
+
+1. É possível iniciar o Grifo sem IA configurada.
+2. É possível salvar, consultar e alterar a pasta autorizada sem conectar uma IA.
+3. É possível configurar e testar uma IA sem que a configuração do provedor dependa de uma pasta.
+4. Single IA e Orquestrador utilizam os mesmos contratos de capacidades locais.
+5. Operações de arquivo continuam limitadas ao escopo autorizado.
+6. Tree e demais módulos internos podem usar capacidades locais sem depender de um provedor de IA.
+7. Configurações antigas são preservadas e lidas de forma compatível durante a transição.
+8. A Sentinela consegue distinguir solicitação, autorização, operação e resultado para auditoria.
+
+## 9. Limites desta proposta
+
+Este documento define direção e etapas. Não declara que os módulos já foram separados, que as rotas foram migradas ou que os critérios de aceitação foram testados.
+
+A implementação deve começar pela separação do estado e das configurações, com mudanças pequenas e testes próprios antes de migrar os demais consumidores.
