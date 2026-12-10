@@ -1284,7 +1284,9 @@ mod schema_tests {
         for name in ["arrow_style", "vector_magnitude", "vector_direction", "vector_sense"] {
             assert!(columns.iter().any(|column| column == name));
         }
-        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+        let integrity: String = conn
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(integrity, "ok");
     }
 
