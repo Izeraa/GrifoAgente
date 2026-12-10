@@ -703,6 +703,74 @@ mod tests {
     }
 
     #[test]
+    fn streaming_reader_pages_large_text_without_losing_blank_lines() {
+        let tmp = TempRoot::new("stream-page");
+        let root = PathBuf::from(tmp.workspace());
+        std::fs::write(root.join("stream.txt"), "zero\\nalpha\\n\\nbeta\\nlast").unwrap();
+
+        let page = read_text_page_streaming(
+            &root,
+            "stream.txt",
+            2,
+            3,
+            STREAM_READ_MAX_PAGE_BYTES,
+            STREAM_READ_MAX_LINE_BYTES,
+            || false,
+        )
+        .unwrap();
+
+        assert_eq!(page.start_line, 2);
+        assert_eq!(page.end_line, 4);
+        assert_eq!(page.total_lines, 5);
+        assert_eq!(page.content, "alpha\\n\\nbeta");
+        assert!(page.truncated);
+        assert!(!page.content_truncated);
+        assert!(!page.line_truncated);
+    }
+
+    #[test]
+    fn streaming_reader_limits_page_and_individual_line_memory() {
+        let tmp = TempRoot::new("stream-limits");
+        let root = PathBuf::from(tmp.workspace());
+        std::fs::write(root.join("long.txt"), "abcdefgh\\nnext").unwrap();
+
+        let page = read_text_page_streaming(
+            &root,
+            "long.txt",
+            1,
+            2,
+            100,
+            4,
+            || false,
+        )
+        .unwrap();
+        assert!(page.line_truncated);
+        assert!(page.content.contains("abcd … [linha cortada]"));
+
+        std::fs::write(root.join("page.txt"), "one\\ntwo\\nthree").unwrap();
+        let limited = read_text_page_streaming(&root, "page.txt", 1, 3, 5, 20, || false).unwrap();
+        assert_eq!(limited.content, "one");
+        assert!(limited.content_truncated);
+        assert_eq!(limited.total_lines, 3);
+    }
+
+    #[test]
+    fn streaming_reader_checks_cancellation_between_chunks() {
+        let tmp = TempRoot::new("stream-cancel");
+        let root = PathBuf::from(tmp.workspace());
+        let result = read_text_page_streaming(
+            &root,
+            "src/main.rs",
+            1,
+            10,
+            STREAM_READ_MAX_PAGE_BYTES,
+            STREAM_READ_MAX_LINE_BYTES,
+            || true,
+        );
+        assert!(matches!(result, Err(PathError::Io(message)) if message.contains("cancelada")));
+    }
+
+    #[test]
     fn resolve_file_requires_a_regular_file_within_the_limit() {
         let tmp = TempRoot::new("file");
         let root = PathBuf::from(tmp.workspace());
