@@ -566,30 +566,7 @@ mod tests {
                 }]
             },
             "project_context": {"files": ["src/handoff.rs"]},
-            "historical_context": {"verified": false},
-            "continuity": {
-                "missions": [{
-                    "id": 22,
-                    "executor_provider": "openai",
-                    "executor_model": "gpt-6"
-                }],
-                "artifacts": [{
-                    "path": "src/server.rs",
-                    "operation": "write",
-                    "state": "validated",
-                    "size_bytes": 2048,
-                    "before_sha256": "old",
-                    "after_sha256": "new",
-                    "validation_status": "passed"
-                }],
-                "events": [{
-                    "id": 4,
-                    "tool": "write_file",
-                    "status": "success",
-                    "summary": "Arquivo atualizado",
-                    "created_at": "2026-12-09T12:00:00Z"
-                }]
-            }
+            "historical_context": {"verified": false}
         });
 
         let snapshot = HandoffSnapshot::from_context(&context, "2026-12-09T12:00:00Z".into())
