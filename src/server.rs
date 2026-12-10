@@ -215,10 +215,8 @@ async fn get_work_task_handoff_version(Path((id, version)): Path<(i64, i64)>) ->
             })),
         )
             .into_response(),
-        Ok(Ok(None)) => {
-            error_response(StatusCode::NOT_FOUND, "Versão de Handoff não encontrada.")
-                .into_response()
-        }
+        Ok(Ok(None)) => error_response(StatusCode::NOT_FOUND, "Versão de Handoff não encontrada.")
+            .into_response(),
         Ok(Err(error)) => error_response(StatusCode::UNPROCESSABLE_ENTITY, &error).into_response(),
         Err(error) => {
             error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response()
