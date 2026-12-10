@@ -1044,33 +1044,14 @@ async fn save_config(
             }
         }
     }
-    // Se o formulário enviar uma pasta, ela é validada e salva no domínio Sistema.
-    // Se vier vazia, preserva a pasta já configurada sem exigir que exista uma IA.
-    if !input.agent_folder.trim().is_empty() {
-        let system_config = match (SystemConfig {
-            agent_folder: input.agent_folder.clone(),
-        })
-        .validate()
-        {
-            Ok(config) => config,
-            Err(error) => {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(json!({ "success": false, "message": error })),
-                )
-            }
-        };
-        if let Err(error) = persist_system_config(&system_config).await {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "success": false, "message": error })),
-            );
-        }
-        input.agent_folder = system_config.agent_folder.clone();
-        *system_state.write().await = Some(system_config);
-    } else if let Some(system_config) = system_state.read().await.as_ref() {
-        input.agent_folder = system_config.agent_folder.clone();
-    }
+    // A configuração da IA não grava nem valida a pasta. Ela apenas recebe
+    // uma cópia do caminho atual para manter compatibilidade com consumidores legados.
+    input.agent_folder = system_state
+        .read()
+        .await
+        .as_ref()
+        .map(|config| config.agent_folder.clone())
+        .unwrap_or_default();
 
     let config = match input.validate() {
         Ok(config) => config,
