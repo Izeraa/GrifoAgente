@@ -400,7 +400,9 @@ impl HandoffSnapshot {
         }
         if let Some(context) = &self.context {
             output.push_str("\n## Contexto estruturado adicional\n");
-            output.push_str(&serde_json::to_string_pretty(context).unwrap_or_else(|_| "{}".into()));
+            output.push_str(
+                &serde_json::to_string_pretty(context).unwrap_or_else(|_| "{}".into()),
+            );
             output.push('\n');
         }
         output
@@ -478,8 +480,9 @@ pub fn get_version(task_id: i64, version: i64) -> Result<Option<HandoffSnapshot>
     let Some(raw) = raw else {
         return Ok(None);
     };
-    let snapshot: HandoffSnapshot = serde_json::from_str(&raw)
-        .map_err(|error| format!("Snapshot legado ou inválido; leitura canônica indisponível: {error}"))?;
+    let snapshot: HandoffSnapshot = serde_json::from_str(&raw).map_err(|error| {
+        format!("Snapshot legado ou inválido; leitura canônica indisponível: {error}")
+    })?;
     snapshot.validate()?;
     if snapshot.task.task_id != task_id {
         return Err("O task_id do snapshot não corresponde ao registro.".into());
@@ -651,7 +654,6 @@ mod tests {
             "src/handoff.rs"
         );
     }
-
 
     #[test]
     fn neutral_projections_are_transport_formats_not_executor_prompts() {
