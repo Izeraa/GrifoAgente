@@ -765,7 +765,7 @@ mod tests {
     fn streaming_reader_handles_files_larger_than_the_legacy_limit() {
         let tmp = TempRoot::new("stream-large");
         let root = PathBuf::from(tmp.workspace());
-        let content = "row\\n".repeat(60_000);
+        let content = "row\n".repeat(60_000);
         assert!(content.len() as u64 > MAX_FILE_BYTES);
         std::fs::write(root.join("large.txt"), content).unwrap();
 
@@ -783,7 +783,7 @@ mod tests {
         assert_eq!(page.start_line, 59_999);
         assert_eq!(page.end_line, 60_000);
         assert_eq!(page.total_lines, 60_000);
-        assert_eq!(page.content, "row\\nrow");
+        assert_eq!(page.content, "row\nrow");
         assert!(!page.truncated);
     }
 
