@@ -659,7 +659,10 @@ mod tests {
         let text = snapshot.render_text();
         let messages = json!([{"role":"user","content":text}]);
         assert_eq!(messages[0]["role"], "user");
-        assert!(messages[0]["content"].as_str().unwrap().contains("Proprietário: Grifo"));
+        assert!(messages[0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Proprietário: Grifo"));
         let canonical = serde_json::to_value(&snapshot).unwrap();
         assert_eq!(canonical["task"]["owner"], "grifo");
         assert!(canonical.get("system_prompt").is_none());
