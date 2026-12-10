@@ -196,7 +196,10 @@ mod tests {
     fn reports_missing_path_and_missing_root() {
         let tmp = TempRoot::new("missing");
         let root = tmp.workspace();
-        assert_eq!(resolve_inside(&root, "nao-existe.rs"), Err(PathError::NotFound));
+        assert_eq!(
+            resolve_inside(&root, "nao-existe.rs"),
+            Err(PathError::NotFound)
+        );
         assert_eq!(
             resolve_inside("/pasta/que/nao/existe/grifo", "x"),
             Err(PathError::RootUnavailable)
