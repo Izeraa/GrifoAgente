@@ -1,8 +1,8 @@
 //! Inventário leve e limitado da pasta autorizada do projeto.
 use crate::{
-    config::AgentConfig,
+    config::SystemConfig,
     core::{scheduler::TaskHandler, task::TaskClass},
-    server::SharedConfig,
+    server::SharedSystemConfig,
 };
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -14,11 +14,11 @@ use std::{
 };
 
 pub struct InventoryHandler {
-    config: SharedConfig,
+    config: SharedSystemConfig,
 }
 
 impl InventoryHandler {
-    pub fn new(config: SharedConfig) -> Self {
+    pub fn new(config: SharedSystemConfig) -> Self {
         Self { config }
     }
 }
@@ -26,7 +26,7 @@ impl InventoryHandler {
 #[async_trait]
 impl TaskHandler for InventoryHandler {
     async fn execute(&self, _payload: Value) -> Result<Value, String> {
-        let config: AgentConfig = self.config.read().await.clone().ok_or_else(|| {
+        let config: SystemConfig = self.config.read().await.clone().ok_or_else(|| {
             "Configure a pasta de trabalho antes de solicitar o inventário.".to_string()
         })?;
         let root = PathBuf::from(config.agent_folder)
@@ -100,7 +100,7 @@ fn scan_workspace(root: PathBuf) -> Result<Value, String> {
     }))
 }
 
-pub fn handler(config: SharedConfig) -> Arc<dyn TaskHandler> {
+pub fn handler(config: SharedSystemConfig) -> Arc<dyn TaskHandler> {
     Arc::new(InventoryHandler::new(config))
 }
 
