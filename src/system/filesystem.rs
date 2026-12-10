@@ -234,6 +234,56 @@ fn matches_file_name(pattern: &str, name: &str) -> bool {
     }
     row[name.len()]
 }
+/// Resultado de uma leitura textual paginada do Sistema.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextFilePage {
+    /// Caminho absoluto já validado dentro da pasta autorizada.
+    pub path: String,
+    /// Primeira linha retornada (base 1).
+    pub start_line: usize,
+    /// Última linha retornada (base 1, inclusiva; zero quando vazio).
+    pub end_line: usize,
+    /// Quantidade total de linhas do arquivo.
+    pub total_lines: usize,
+    /// Conteúdo da página, sem numeração visual.
+    pub content: String,
+    /// Indica que há linhas antes ou depois desta página.
+    pub truncated: bool,
+}
+
+/// Lê uma página de um arquivo UTF-8 dentro da pasta autorizada.
+///
+/// A leitura integral é limitada por `max_bytes`; paginação limita o texto
+/// entregue ao consumidor, não o tamanho máximo do arquivo carregado.
+pub fn read_text_page(
+    root: &Path,
+    requested: &str,
+    offset: usize,
+    limit: usize,
+    max_bytes: u64,
+) -> Result<TextFilePage, PathError> {
+    let file = resolve_file(root, requested, max_bytes)?;
+    let bytes = std::fs::read(&file).map_err(|error| PathError::Io(error.to_string()))?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(PathError::TooLarge { limit_bytes: max_bytes });
+    }
+    let text = String::from_utf8(bytes)
+        .map_err(|error| PathError::Io(format!("O arquivo não é UTF-8 válido: {error}")))?;
+    let lines = text.lines().collect::<Vec<_>>();
+    let total_lines = lines.len();
+    let first = offset.saturating_sub(1).min(total_lines);
+    let end = first.saturating_add(limit).min(total_lines);
+    let content = lines[first..end].join("\n");
+    Ok(TextFilePage {
+        path: file.to_string_lossy().into_owned(),
+        start_line: if first < end { first + 1 } else { 0 },
+        end_line: end,
+        total_lines,
+        content,
+        truncated: first > 0 || end < total_lines,
+    })
+}
+
 /// Como [`resolve_inside`], mas exige um arquivo regular com no máximo `max_bytes`.
 /// É a validação usada antes de ler ou alterar o conteúdo de um arquivo.
 pub fn resolve_file(root: &Path, requested: &str, max_bytes: u64) -> Result<PathBuf, PathError> {
