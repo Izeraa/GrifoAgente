@@ -265,7 +265,9 @@ pub fn read_text_page(
     let file = resolve_file(root, requested, max_bytes)?;
     let bytes = std::fs::read(&file).map_err(|error| PathError::Io(error.to_string()))?;
     if bytes.len() as u64 > max_bytes {
-        return Err(PathError::TooLarge { limit_bytes: max_bytes });
+        return Err(PathError::TooLarge {
+            limit_bytes: max_bytes,
+        });
     }
     let text = String::from_utf8(bytes)
         .map_err(|error| PathError::Io(format!("O arquivo não é UTF-8 válido: {error}")))?;
