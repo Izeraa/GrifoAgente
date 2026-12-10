@@ -1,20 +1,37 @@
 //! Seleção de uma conexão cadastrada para uso real pelo chat.
-//! A política inicial é conservadora: conexões locais só são elegíveis quando
-//! apontam para loopback; conexões remotas só entram quando o usuário as
-//! marcou explicitamente como gratuitas. Planos pagos e custos desconhecidos
-//! não são usados automaticamente.
+//! Conexões locais aceitam loopback ou IPs privados explícitos da rede local.
+//! Conexões remotas só entram quando o usuário as marcou como gratuitas.
+//! Planos pagos e custos desconhecidos não são usados automaticamente.
 use crate::intelligence::config::AgentConfig;
 use std::collections::HashMap;
+use std::net::IpAddr;
 
-fn loopback_host(url: &reqwest::Url) -> bool {
-    matches!(
-        url.host_str(),
-        Some("localhost") | Some("127.0.0.1") | Some("::1")
-    )
+/// Aceita loopback e endereços privados literais, sem resolver nomes DNS.
+/// Isso evita que um nome controlado externamente seja usado para alcançar
+/// destinos internos por DNS rebinding.
+fn local_host(url: &reqwest::Url) -> bool {
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private(),
+        Ok(IpAddr::V6(ip)) => {
+            ip.is_loopback()
+                || (ip.segments()[0] & 0xfe00) == 0xfc00
+                || ip.to_ipv4_mapped()
+                    .is_some_and(|v4| v4.is_loopback() || v4.is_private())
+        }
+        Err(_) => false,
+    }
 }
 
-fn local_http(url: &reqwest::Url) -> bool {
-    url.scheme() == "http" && loopback_host(url)
+fn local_http(url: &reqwest::Url, allow_private_lan: bool) -> bool {
+    url.scheme() == "http" && (url.host_str().is_some_and(|h| {
+        h.eq_ignore_ascii_case("localhost")
+    }) || (allow_private_lan && local_host(url)))
 }
 
 fn eligible(
@@ -26,17 +43,17 @@ fn eligible(
         && if record.kind == "local" {
             reqwest::Url::parse(&record.base_url)
                 .ok()
-                .is_some_and(|url| loopback_host(&url))
+                .is_some_and(|url| local_host(&url))
         } else {
             record.access_tier == "free" || (explicitly_selected && record.access_tier == "paid")
         }
 }
 
-fn safe_endpoint(raw: &str) -> bool {
+fn safe_endpoint(raw: &str, allow_private_lan: bool) -> bool {
     let Ok(url) = reqwest::Url::parse(raw) else {
         return false;
     };
-    (url.scheme() == "https" || local_http(&url))
+    (url.scheme() == "https" || local_http(&url, allow_private_lan))
         && url.username().is_empty()
         && url.password().is_none()
         && url.query().is_none()
@@ -165,7 +182,8 @@ fn build_config(
     record: &crate::intelligence::providers::store::ProviderConnectionRecord,
     secrets: &HashMap<String, String>,
 ) -> Result<AgentConfig, String> {
-    if !safe_endpoint(&record.base_url) {
+    let is_local = record.kind == "local";
+    if !safe_endpoint(&record.base_url, is_local) {
         return Err("O endereço da IA principal não passou pela validação de segurança.".into());
     }
     let key = secrets.get(&record.secret_ref).cloned().unwrap_or_default();
@@ -176,7 +194,9 @@ fn build_config(
     if !key.is_empty()
         && parsed
             .as_ref()
-            .is_some_and(|url| !url.scheme().eq("https") && !local_http(url))
+            .is_some_and(|url| {
+                !url.scheme().eq("https") && !local_http(url, is_local)
+            })
     {
         return Err("A credencial só pode ser usada com HTTPS ou loopback.".into());
     }
@@ -217,8 +237,7 @@ mod tests {
     fn conexao_local_elegivel_mesmo_com_custo_desconhecido() {
         assert!(eligible(
             &record(
-                "local",
-                "unknown",
+                "local",                "unknown",
                 true,
                 "qwen2.5:1.5b",
                 "http://localhost:11434/v1"
@@ -239,7 +258,7 @@ mod tests {
                 "free",
                 true,
                 "model",
-                "http://192.168.1.20:11434/v1"
+                "http://api.example.com:11434/v1"
             ),
             false
         ));
@@ -292,10 +311,32 @@ mod tests {
     }
 
     #[test]
-    fn endpoint_exige_https_exceto_loopback() {
-        assert!(safe_endpoint("https://api.example.com/v1"));
-        assert!(safe_endpoint("http://localhost:11434/v1"));
-        assert!(!safe_endpoint("http://api.example.com/v1"));
-        assert!(!safe_endpoint("https://user:pass@example.com/v1"));
+    fn endpoint_exige_https_exceto_loopback_ou_rede_privada_local() {
+        assert!(safe_endpoint("https://api.example.com/v1", false));
+        assert!(safe_endpoint("http://localhost:11434/v1", true));
+        assert!(safe_endpoint("http://192.168.0.134:8080/v1", true));
+        assert!(safe_endpoint("http://10.0.0.8:8080/v1", true));
+        assert!(safe_endpoint("http://[fd12::1]:8080/v1", true));
+        assert!(!safe_endpoint("http://192.168.0.134:8080/v1", false));
+        assert!(!safe_endpoint("http://api.example.com/v1", true));
+        assert!(!safe_endpoint("http://8.8.8.8:8080/v1", true));
+        assert!(!safe_endpoint("http://169.254.1.2:8080/v1", true));
+        assert!(!safe_endpoint("https://user:pass@example.com/v1", false));
+    }
+
+    #[test]
+    fn conexao_local_aceita_ip_privado_da_lan_e_recusa_ip_publico() {
+        assert!(eligible(
+            &record("local", "unknown", true, "model", "http://192.168.0.134:8080/v1"),
+            false
+        ));
+        assert!(!eligible(
+            &record("local", "unknown", true, "model", "http://8.8.8.8:8080/v1"),
+            false
+        ));
+        assert!(!eligible(
+            &record("local", "unknown", true, "model", "http://servidor.local:8080/v1"),
+            false
+        ));
     }
 }
