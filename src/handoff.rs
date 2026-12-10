@@ -688,6 +688,89 @@ mod tests {
     }
 
     #[test]
+    fn rejects_corrupted_json_without_mutating_stored_record() {
+        let conn = test_connection();
+        let corrupted = r#"{"format":"grifo.handoff","schema_version":1,"task":"#;
+        conn.execute(
+            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json)
+             VALUES(7, 1, ?1)",
+            [corrupted],
+        )
+        .expect("persistir registro corrompido");
+
+        let error = get_version_from(&conn, 7, 1)
+            .expect_err("JSON corrompido deve ser rejeitado");
+        assert!(error.contains("Snapshot legado ou inválido"));
+
+        let stored: String = conn
+            .query_row(
+                "SELECT snapshot_json FROM work_task_handoffs WHERE task_id=7 AND version=1",
+                [],
+                |row| row.get(0),
+            )
+            .expect("registro original permanece");
+        assert_eq!(stored, corrupted);
+    }
+
+    #[test]
+    fn reads_legacy_snapshot_with_defaulted_fields_without_rewriting_it() {
+        let conn = test_connection();
+        let mut legacy = serde_json::to_value(sample()).expect("serializar snapshot");
+        let object = legacy.as_object_mut().expect("snapshot é objeto");
+        for field in [
+            "mission_id",
+            "scope",
+            "non_goals",
+            "acceptance_criteria",
+            "required_checks",
+            "previous_executor",
+            "progress_summary",
+            "completed_items",
+            "pending_items",
+            "blockers",
+            "evidence",
+            "artifacts",
+            "context_refs",
+            "decisions",
+            "context",
+        ] {
+            if field == "mission_id" {
+                object
+                    .get_mut("task")
+                    .and_then(Value::as_object_mut)
+                    .expect("missão é objeto")
+                    .remove(field);
+            } else {
+                object.remove(field);
+            }
+        }
+        let legacy_json = serde_json::to_string(&legacy).expect("serializar JSON legado");
+        conn.execute(
+            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json)
+             VALUES(7, 1, ?1)",
+            [&legacy_json],
+        )
+        .expect("persistir snapshot legado");
+
+        let recovered = get_version_from(&conn, 7, 1)
+            .expect("snapshot legado compatível deve ser lido")
+            .expect("versão existe");
+        assert_eq!(recovered.task.task_id, 7);
+        assert!(recovered.task.scope.is_empty());
+        assert!(recovered.completed_items.is_empty());
+        assert!(recovered.context.is_none());
+
+        let stored: String = conn
+            .query_row(
+                "SELECT snapshot_json FROM work_task_handoffs WHERE task_id=7 AND version=1",
+                [],
+                |row| row.get(0),
+            )
+            .expect("registro legado permanece");
+        assert_eq!(stored, legacy_json);
+    }
+
+    #[test]
     fn accepts_valid_grifo_owned_snapshot() {
         assert!(sample().validate().is_ok());
     }
