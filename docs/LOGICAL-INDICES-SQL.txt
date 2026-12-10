@@ -58,5 +58,5 @@ tree_name/tree_node_id e source_tree/source_node_id são referências lógicas p
 não são FKs físicas entre arquivos.
 
 CÓDIGOS
-code aceita de 1 a 5 componentes numéricos separados por ponto (ex.: 1.2.0).
+code aceita um ou mais componentes numéricos separados por ponto, sem limite fixo de profundidade (ex.: 1.2.0 ou 1.2.3.4.5.6.0). Cada componente aceita até 9 dígitos e o código completo até 1024 caracteres. A profundidade da notação não altera o schema SQL.
 relation aceita contains, includes, calls, depends_on e coexists.
