@@ -297,9 +297,9 @@ impl AgentTool for SystemReadFileTool {
                 | "jxl"
         );
 
-        // O leitor original continua responsável por imagens e arquivos que
-        // exigem paginação em streaming. Não reduzimos suas capacidades.
-        if !metadata.is_file() || metadata.len() > filesystem::MAX_FILE_BYTES || image_extension {
+        // O Yoagent permanece apenas como caminho especializado para imagens
+        // e caminhos que não são arquivos regulares. Texto é responsabilidade do Sistema.
+        if !metadata.is_file() || image_extension {
             return self.legacy.execute(params, ctx).await;
         }
 
@@ -311,15 +311,27 @@ impl AgentTool for SystemReadFileTool {
             .as_u64()
             .map(|value| usize::try_from(value).unwrap_or(usize::MAX))
             .unwrap_or(self.max_lines);
+        let cancel = ctx.cancel.clone();
+        let root = self.root.clone();
+        let requested = requested.to_string();
 
-        let page = filesystem::read_text_page(
-            &self.root,
-            requested,
-            offset,
-            limit,
-            filesystem::MAX_FILE_BYTES,
-        )
+        let page = tokio::task::spawn_blocking(move || {
+            filesystem::read_text_page_streaming(
+                &root,
+                &requested,
+                offset,
+                limit,
+                filesystem::STREAM_READ_MAX_PAGE_BYTES,
+                filesystem::STREAM_READ_MAX_LINE_BYTES,
+                || cancel.is_cancelled(),
+            )
+        })
+        .await
+        .map_err(|error| ToolError::Failed(format!("Falha na tarefa de leitura: {error}")))?
         .map_err(|error| {
+            if ctx.cancel.is_cancelled() {
+                return ToolError::Cancelled;
+            }
             let message = error.to_string();
             match error {
                 PathError::NotFound => ToolError::NotFound(message),
@@ -351,7 +363,7 @@ impl AgentTool for SystemReadFileTool {
             "[0 lines]".to_string()
         } else if page.start_line == 0 {
             format!("[No lines returned — file has {} lines]", page.total_lines)
-        } else if page.truncated {
+        } else if page.truncated || page.content_truncated {
             format!(
                 "[Lines {}-{} of {} — use offset/limit to read the rest]",
                 page.start_line, page.end_line, page.total_lines
@@ -359,11 +371,17 @@ impl AgentTool for SystemReadFileTool {
         } else {
             format!("[{} lines]", page.total_lines)
         };
-        let output = if numbered.is_empty() {
+        let mut output = if numbered.is_empty() {
             header
         } else {
             format!("{header}\n{numbered}")
         };
+        if page.content_truncated {
+            output.push_str("\n[Page content truncated by the System byte limit]");
+        }
+        if page.line_truncated {
+            output.push_str("\n[One or more long lines were shortened]");
+        }
 
         Ok(ToolResult {
             content: vec![Content::Text { text: output }],
@@ -372,7 +390,9 @@ impl AgentTool for SystemReadFileTool {
                 "start_line": page.start_line,
                 "end_line": page.end_line,
                 "total_lines": page.total_lines,
-                "truncated": page.truncated
+                "truncated": page.truncated,
+                "content_truncated": page.content_truncated,
+                "line_truncated": page.line_truncated
             }),
         })
     }
