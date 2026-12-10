@@ -400,9 +400,7 @@ impl HandoffSnapshot {
         }
         if let Some(context) = &self.context {
             output.push_str("\n## Contexto estruturado adicional\n");
-            output.push_str(
-                &serde_json::to_string_pretty(context).unwrap_or_else(|_| "{}".into()),
-            );
+            output.push_str(&serde_json::to_string_pretty(context).unwrap_or_else(|_| "{}".into()));
             output.push('\n');
         }
         output
