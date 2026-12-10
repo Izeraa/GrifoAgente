@@ -1,0 +1,84 @@
+# EXPORTAÇÃO DE CONTEXTO ARQUITETURAL — TXT
+
+Status: requisito aprovado para planejamento e implementação futura.
+Escopo: Grifo Agent / Tree.
+
+## 1. Problema que originou a necessidade
+
+Quando precisava apresentar um projeto a uma IA, o usuário preparava um arquivo TXT contendo a arquitetura do projeto. Esse documento permitia que a IA entendesse rapidamente a organização geral, os arquivos, as responsabilidades conhecidas, as relações entre componentes e as pendências.
+
+O formato é útil porque concentra o contexto em um único documento portátil. Porém, produzir e atualizar esse TXT manualmente exige muito trabalho humano e se torna especialmente custoso quando o projeto muda.
+
+O Grifo deverá automatizar essa geração.
+
+## 2. Objetivo
+
+Permitir que o Grifo gere sob demanda um documento textual de contexto arquitetural, legível por pessoas e por diferentes IAs, sem depender de um modelo específico.
+
+O TXT deverá funcionar como uma apresentação organizada do estado conhecido do projeto, para que o usuário possa entregá-lo a qualquer IA como contexto inicial.
+
+## 3. Fontes das informações
+
+A geração deverá combinar, conforme a disponibilidade e a responsabilidade de cada fonte:
+
+- Tree SQLite: estrutura catalogada, nós, arquivos, funções, relações e metadados.
+- Estado real do projeto: arquivos e diretórios existentes, obtidos por leitura/varredura do projeto.
+- Registros de auditoria e evidências: alterações observadas, hashes e verificações disponíveis.
+- Descrições e documentação já registradas no Grifo.
+
+O SQLite continua sendo a fonte de verdade dos dados estruturados da Tree. O TXT é uma exportação derivada, não um segundo banco de dados nem uma fonte de verdade concorrente.
+
+A interface HTML/SVG pode oferecer o comando de exportação e apresentar a estrutura, mas a geração não deve depender de copiar manualmente o conteúdo visual da tela.
+
+## 4. Conteúdo esperado
+
+O documento poderá incluir, quando houver dados:
+
+- Nome e raiz do projeto.
+- Data/hora ou referência do estado que foi exportado.
+- Visão geral da arquitetura.
+- Árvore hierárquica de diretórios e arquivos.
+- Descrição e responsabilidade de arquivos, pastas, módulos e componentes.
+- Funções conhecidas e relações entre componentes.
+- Dependências, chamadas, entradas e saídas, quando catalogadas.
+- Pendências, divergências e itens planejados.
+- Legenda dos estados e níveis de confirmação.
+
+A saída deve ser organizada e legível em texto puro, preservando hierarquia e relações. O formato pode seguir a ideia do exemplo apresentado pelo usuário: árvore com ramificações, ícones opcionais, descrições ao lado dos caminhos e seções de pendências.
+
+## 5. Honestidade e rastreabilidade
+
+O exportador não pode transformar suposições em fatos.
+
+Deve distinguir claramente, por exemplo:
+
+- Informação confirmada por evidência.
+- Informação registrada, mas ainda não verificada.
+- Inferência baseada apenas em nomes ou estrutura.
+- Item novo ou alterado em relação a uma referência anterior.
+- Item planejado que ainda não existe.
+- Divergência entre o que está registrado e o que existe no projeto.
+
+Quando uma função ou responsabilidade não for conhecida, o documento deve indicar isso explicitamente (por exemplo, [?] ou [NÃO CONFIRMADO]), em vez de inventar uma descrição.
+
+As marcas devem ter legenda no próprio TXT. Uma informação ausente não significa que o item não tenha função; significa apenas que o Grifo ainda não tem evidência suficiente.
+
+## 6. Atualização e uso
+
+- A exportação deve poder ser solicitada novamente após mudanças no projeto.
+- O documento deve representar o estado consultado no momento da geração e indicar sua referência temporal.
+- A geração não deve exigir que uma pessoa reescreva toda a arquitetura manualmente.
+- O resultado deve ser independente de fornecedor ou modelo de IA: qualquer executor capaz de ler texto poderá receber o TXT.
+- O usuário deve poder escolher o projeto e, futuramente, o escopo da exportação.
+
+## 7. Limites deste requisito
+
+Este documento registra o objetivo e as regras de comportamento esperadas. Não afirma que o exportador já esteja implementado.
+
+A implementação deverá respeitar os schemas reais da Tree SQLite e as responsabilidades já definidas para a Sentinela. Não deverá criar uma segunda fonte de verdade nem confundir descrição automática com auditoria comprovada.
+
+## 8. Princípio
+
+A documentação exportável deve ser consequência da estrutura e do conhecimento registrados no Grifo, não uma segunda estrutura que alguém precise manter manualmente.
+
+O Grifo organiza o conhecimento uma vez e pode apresentá-lo em um TXT portátil para pessoas e IAs.
