@@ -297,9 +297,14 @@ impl AgentTool for SystemReadFileTool {
                 | "jxl"
         );
 
-        // O Yoagent permanece apenas como caminho especializado para imagens
-        // e caminhos que não são arquivos regulares. Texto é responsabilidade do Sistema.
-        if !metadata.is_file() || image_extension {
+        // O Yoagent permanece apenas como caminho multimodal especializado para imagens.
+        // Diretórios e outros tipos não regulares são recusados pelo próprio Sistema.
+        if !metadata.is_file() {
+            return Err(ToolError::InvalidArgs(format!(
+                "O caminho não é um arquivo regular: {requested}"
+            )));
+        }
+        if image_extension {
             return self.legacy.execute(params, ctx).await;
         }
 
