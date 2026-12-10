@@ -342,13 +342,7 @@ mod tests {
             false
         ));
         assert!(!eligible(
-            &record(
-                "local",
-                "unknown",
-                true,
-                "model",
-                "http://8.8.8.8:8080/v1"
-            ),
+            &record("local", "unknown", true, "model", "http://8.8.8.8:8080/v1"),
             false
         ));
         assert!(!eligible(
@@ -363,3 +357,4 @@ mod tests {
         ));
     }
 }
+
