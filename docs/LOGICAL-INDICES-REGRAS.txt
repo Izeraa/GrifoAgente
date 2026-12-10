@@ -27,7 +27,17 @@ grifo.sqlite3. O usuário pode reconstruir os índices manualmente ou sincroniza
 partir de páginas das árvores, preservando o catálogo manual conforme as regras de sync_map.
 
 INTEGRIDADE
-Código normalizado: 1 a 5 segmentos numéricos.
+Código normalizado: um ou mais segmentos numéricos separados por ponto; não há limite fixo de profundidade. Cada segmento aceita até 9 dígitos e o código completo até 1024 caracteres.
 Relações não podem ligar um índice a si próprio.
 Exclusão de um índice apaga seus nós, arquivos e relações vinculados por FK dentro deste banco.
 Excluir um índice não exclui nós de trees/*.sqlite nem arquivos físicos.
+
+
+NOTAÇÃO HIERÁRQUICA §
+- O ponto (.) separa segmentos e representa uma ramificação da notação.
+- A profundidade pode crescer conforme a estrutura do conhecimento, projeto ou subprojeto; não existe limite artificial de cinco níveis.
+- O segmento final .0 identifica o início de uma ramificação, como o início de um projeto/subprojeto.
+- Uma ramificação pode conter outras ramificações em qualquer profundidade: 1.0, 1.1.0, 1.1.1.0 etc.
+- A notação § não substitui a hierarquia física da Tree (tree_nodes.parent_id). São estruturas relacionadas, mas distintas.
+- O código numérico é validado sintaticamente; a aplicação não deve inferir automaticamente relações de pai/filho apenas removendo o último segmento.
+- O número de camadas/índices lógicos usados para classificar um projeto é uma dimensão diferente da profundidade representada pelos segmentos do código.
