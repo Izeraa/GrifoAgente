@@ -1,8 +1,8 @@
 //! Contrato canônico de transferência de missão, independente do executor.
 //!
-//! Este módulo define o formato de domínio. Não acessa SQLite, não chama provedores
-//! e não renderiza prompts. A persistência atual continua em ant_hat.rs;
-//! a integração será feita em uma etapa posterior.
+//! Este módulo define e persiste a continuidade canônica das missões.
+//! O JSON é independente do executor; projeções textuais são adaptadores,
+//! não a fonte de verdade. O AntHAT continua responsável pelo ciclo de vida.
 
 use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -152,48 +152,106 @@ impl HandoffSnapshot {
     /// Constrói o contrato canônico a partir do contexto reunido pelo AntHAT.
     /// Campos de apresentação, como o packet em Markdown, não são copiados.
     fn from_context(context: &Value, created_at: String) -> Result<Self, String> {
-        let task = context.get("task")
+        let task = context
+            .get("task")
             .ok_or_else(|| "O contexto não contém a missão.".to_string())?;
-        let task_id = task.get("id").and_then(Value::as_i64)
+        let task_id = task
+            .get("id")
+            .and_then(Value::as_i64)
             .ok_or_else(|| "A missão não contém um task_id válido.".to_string())?;
-        let goal = task.get("goal").and_then(Value::as_str).unwrap_or_default().to_string();
-        let mode = task.get("mode").and_then(Value::as_str).unwrap_or("guided").to_string();
-        let status = task.get("status").and_then(Value::as_str).unwrap_or("prepared").to_string();
+        let goal = task
+            .get("goal")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let mode = task
+            .get("mode")
+            .and_then(Value::as_str)
+            .unwrap_or("guided")
+            .to_string();
+        let status = task
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("prepared")
+            .to_string();
         let continuity = context.get("continuity").cloned().unwrap_or(Value::Null);
 
-        let artifacts = continuity.get("artifacts").and_then(Value::as_array)
-            .into_iter().flatten().filter_map(|item| {
+        let artifacts = continuity
+            .get("artifacts")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|item| {
                 let path = item.get("path").and_then(Value::as_str)?.trim();
-                if path.is_empty() { return None; }
+                if path.is_empty() {
+                    return None;
+                }
                 Some(ArtifactReference {
                     path: path.to_string(),
-                    before_sha256: item.get("before_sha256").and_then(Value::as_str).map(str::to_string),
-                    after_sha256: item.get("after_sha256").and_then(Value::as_str).map(str::to_string),
-                    validation_status: item.get("validation_status").and_then(Value::as_str).map(str::to_string),
+                    before_sha256: item
+                        .get("before_sha256")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                    after_sha256: item
+                        .get("after_sha256")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                    validation_status: item
+                        .get("validation_status")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
                 })
-            }).collect();
+            })
+            .collect();
 
-        let evidence = continuity.get("events").and_then(Value::as_array)
-            .into_iter().flatten().map(|event| {
+        let evidence = continuity
+            .get("events")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|event| {
                 let id = event.get("id").and_then(Value::as_i64);
-                let tool = event.get("tool").and_then(Value::as_str).unwrap_or("ferramenta");
-                let status = event.get("status").and_then(Value::as_str).unwrap_or("registrado");
-                let created = event.get("created_at").and_then(Value::as_str).unwrap_or("data desconhecida");
+                let tool = event
+                    .get("tool")
+                    .and_then(Value::as_str)
+                    .unwrap_or("ferramenta");
+                let status = event
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("registrado");
+                let created = event
+                    .get("created_at")
+                    .and_then(Value::as_str)
+                    .unwrap_or("data desconhecida");
                 EvidenceRecord {
-                    description: format!("Evento observado: {tool}; estado: {status}; registro: {created}."),
+                    description: format!(
+                        "Evento observado: {tool}; estado: {status}; registro: {created}."
+                    ),
                     origin: EvidenceOrigin::ToolObservation,
                     source_ref: id.map(|value| format!("sentinel:event:{value}")),
                     verified: false,
                 }
-            }).collect();
+            })
+            .collect();
 
         let string_list = |key: &str| -> Vec<String> {
-            context.get(key).and_then(Value::as_array).into_iter().flatten()
-                .filter_map(Value::as_str).map(str::to_string).collect()
+            context
+                .get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
         };
         let string_field = |key: &str| -> Vec<String> {
-            task.get(key).and_then(Value::as_array).into_iter().flatten()
-                .filter_map(Value::as_str).map(str::to_string).collect()
+            task.get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
         };
         let structured_context = json!({
             "status_history": context.get("history").cloned().unwrap_or_else(|| json!([])),
@@ -227,8 +285,11 @@ impl HandoffSnapshot {
             evidence,
             artifacts,
             context_refs: Vec::new(),
-            decisions: context.get("decisions").cloned()
-                .and_then(|value| serde_json::from_value(value).ok()).unwrap_or_default(),
+            decisions: context
+                .get("decisions")
+                .cloned()
+                .and_then(|value| serde_json::from_value(value).ok())
+                .unwrap_or_default(),
             context: Some(structured_context),
         };
         snapshot.validate()?;
@@ -256,6 +317,7 @@ impl HandoffSnapshot {
         append_list("Concluído", &self.completed_items);
         append_list("Pendente", &self.pending_items);
         append_list("Bloqueios", &self.blockers);
+        drop(append_list);
         if !self.evidence.is_empty() {
             output.push_str("\n## Evidências registradas\n");
             for item in &self.evidence {
@@ -270,7 +332,9 @@ impl HandoffSnapshot {
                     item.path,
                     item.before_sha256.as_deref().unwrap_or("não registrado"),
                     item.after_sha256.as_deref().unwrap_or("não registrado"),
-                    item.validation_status.as_deref().unwrap_or("não verificada")
+                    item.validation_status
+                        .as_deref()
+                        .unwrap_or("não verificada")
                 ));
             }
         }
@@ -281,7 +345,6 @@ impl HandoffSnapshot {
         }
         output
     }
-
 }
 
 fn db() -> rusqlite::Result<Connection> {
@@ -300,24 +363,31 @@ pub fn create_from_context(task_id: i64, context: Value) -> Result<Value, String
         return Err("task_id deve ser positivo.".into());
     }
     let mut conn = db().map_err(|error| error.to_string())?;
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
-    let created_at: String = tx.query_row(
-        "SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |row| row.get(0)
-    ).map_err(|error| error.to_string())?;
+    let created_at: String = tx
+        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |row| {
+            row.get(0)
+        })
+        .map_err(|error| error.to_string())?;
     let snapshot = HandoffSnapshot::from_context(&context, created_at)?;
     if snapshot.task.task_id != task_id {
         return Err("O task_id do contexto não corresponde à missão solicitada.".into());
     }
     let snapshot_json = serde_json::to_string(&snapshot).map_err(|error| error.to_string())?;
-    let version: i64 = tx.query_row(
-        "SELECT COALESCE(MAX(version),0)+1 FROM work_task_handoffs WHERE task_id=?1",
-        [task_id], |row| row.get(0)
-    ).map_err(|error| error.to_string())?;
+    let version: i64 = tx
+        .query_row(
+            "SELECT COALESCE(MAX(version),0)+1 FROM work_task_handoffs WHERE task_id=?1",
+            [task_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
     tx.execute(
         "INSERT INTO work_task_handoffs(task_id,version,snapshot_json) VALUES(?1,?2,?3)",
         params![task_id, version, snapshot_json],
-    ).map_err(|error| error.to_string())?;
+    )
+    .map_err(|error| error.to_string())?;
     let handoff_id = tx.last_insert_rowid();
     tx.commit().map_err(|error| error.to_string())?;
     let text_context = snapshot.render_text();
@@ -330,7 +400,6 @@ pub fn create_from_context(task_id: i64, context: Value) -> Result<Value, String
         "text_context": text_context
     }))
 }
-
 /// Lê snapshots novos e legados sem reinterpretar nem sobrescrever o histórico.
 pub fn list(task_id: i64) -> rusqlite::Result<Vec<Value>> {
     let conn = db()?;
