@@ -506,9 +506,8 @@ fn goal_terms(goal: &str) -> Vec<String> {
 /// Recupera apenas mapas já cadastrados e estado Git atual. Não varre nem modifica o projeto.
 fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
     let terms = goal_terms(goal);
-    let indexed_symbols =
-        crate::system::workspace::projects::search_symbols(workspace, &terms, 24)
-            .unwrap_or_else(|_| json!({"success":false,"symbols":[]}));
+    let indexed_symbols = crate::system::workspace::projects::search_symbols(workspace, &terms, 24)
+        .unwrap_or_else(|_| json!({"success":false,"symbols":[]}));
     let mut candidates: Vec<(usize, String, String)> = Vec::new();
     let tree_list = crate::system::tree::list().unwrap_or_else(|_| json!({"trees":[]}));
     if let Some(names) = tree_list["trees"].as_array() {
