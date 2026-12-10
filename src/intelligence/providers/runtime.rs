@@ -25,7 +25,8 @@ fn local_host(url: &reqwest::Url) -> bool {
         Ok(IpAddr::V6(ip)) => {
             ip.is_loopback()
                 || (ip.segments()[0] & 0xfe00) == 0xfc00
-                || ip.to_ipv4_mapped()
+                || ip
+                    .to_ipv4_mapped()
                     .is_some_and(|v4| v4.is_loopback() || v4.is_private())
         }
         Err(_) => false,
@@ -33,11 +34,9 @@ fn local_host(url: &reqwest::Url) -> bool {
 }
 
 fn local_http(url: &reqwest::Url, allow_private_lan: bool) -> bool {
-    url.scheme() == "http"
-        && (url
-            .host_str()
-            .is_some_and(|host| host.eq_ignore_ascii_case("localhost"))
-            || (allow_private_lan && local_host(url)))
+    url.scheme() == "http" && (url.host_str().is_some_and(|h| {
+        h.eq_ignore_ascii_case("localhost")
+    }) || (allow_private_lan && local_host(url)))
 }
 
 fn eligible(
@@ -119,10 +118,12 @@ pub async fn select() -> Result<Option<AgentConfig>, String> {
         .await
         .map_err(|_| "Falha ao consultar a seleção global de IAs.".to_string())?
         .map_err(|_| "Falha ao consultar a seleção global no SQLite.".to_string())?;
-    let records = tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections)
-        .await
-        .map_err(|_| "Falha ao consultar conexões cadastradas.".to_string())?
-        .map_err(|_| "Falha ao consultar conexões cadastradas no SQLite.".to_string())?;
+    let records = tokio::task::spawn_blocking(
+        crate::intelligence::providers::store::list_provider_connections,
+    )
+    .await
+    .map_err(|_| "Falha ao consultar conexões cadastradas.".to_string())?
+    .map_err(|_| "Falha ao consultar conexões cadastradas no SQLite.".to_string())?;
     let secrets = secrets().await?;
 
     let mut ordered_ids = Vec::new();
@@ -200,9 +201,7 @@ fn build_config(
     if !key.is_empty()
         && parsed
             .as_ref()
-            .is_some_and(|url| {
-                !url.scheme().eq("https") && !local_http(url, is_local)
-            })
+            .is_some_and(|url| !url.scheme().eq("https") && !local_http(url, is_local))
     {
         return Err("A credencial só pode ser usada com HTTPS ou loopback.".into());
     }
@@ -217,7 +216,6 @@ fn build_config(
 #[cfg(test)]
 mod tests {
     use super::*;
-
     fn record(
         kind: &str,
         tier: &str,
@@ -333,4 +331,10 @@ mod tests {
     #[test]
     fn conexao_local_aceita_ip_privado_da_lan_e_recusa_ip_publico() {
         assert!(eligible(
-            &record("local", "unknown", true, "model", "http://192.168.0.134:8080/v1"),
+            &record(
+                "local",
+                "unknown",
+                true,
+                "model",
+                "http://192.168.0.134:8080/v1",
+            ),
