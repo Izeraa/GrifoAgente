@@ -460,6 +460,54 @@ mod tests {
             .all(|path| !path.contains("outside-link")));
     }
     #[test]
+    fn reads_text_pages_with_line_numbers_and_limits() {
+        let tmp = TempRoot::new("read-page");
+        let root = PathBuf::from(tmp.workspace());
+        let file = root.join("page.txt");
+        std::fs::write(&file, "alpha\nbeta\ngamma\ndelta\n").unwrap();
+
+        let page = read_text_page(&root, "page.txt", 2, 2, MAX_FILE_BYTES).unwrap();
+        assert_eq!(page.start_line, 2);
+        assert_eq!(page.end_line, 3);
+        assert_eq!(page.total_lines, 4);
+        assert_eq!(page.content, "beta\ngamma");
+        assert!(page.truncated);
+
+        let last = read_text_page(&root, "page.txt", 4, 10, MAX_FILE_BYTES).unwrap();
+        assert_eq!(last.start_line, 4);
+        assert_eq!(last.end_line, 4);
+        assert_eq!(last.content, "delta");
+        assert!(!last.truncated);
+
+        let empty = read_text_page(&root, "page.txt", 99, 10, MAX_FILE_BYTES).unwrap();
+        assert_eq!(empty.start_line, 0);
+        assert_eq!(empty.end_line, 4);
+        assert_eq!(empty.content, "");
+        assert!(empty.truncated);
+    }
+
+    #[test]
+    fn text_page_rejects_outside_paths_large_files_and_invalid_utf8() {
+        let tmp = TempRoot::new("read-page-errors");
+        let root = PathBuf::from(tmp.workspace());
+        std::fs::write(root.join("large.txt"), "123456").unwrap();
+        std::fs::write(root.join("binary.txt"), [0xff, 0xfe]).unwrap();
+
+        assert_eq!(
+            read_text_page(&root, "../secret.txt", 1, 10, MAX_FILE_BYTES),
+            Err(PathError::OutsideRoot)
+        );
+        assert_eq!(
+            read_text_page(&root, "large.txt", 1, 10, 3),
+            Err(PathError::TooLarge { limit_bytes: 3 })
+        );
+        assert!(matches!(
+            read_text_page(&root, "binary.txt", 1, 10, MAX_FILE_BYTES),
+            Err(PathError::Io(message)) if message.contains("UTF-8")
+        ));
+    }
+
+    #[test]
     fn resolve_file_requires_a_regular_file_within_the_limit() {
         let tmp = TempRoot::new("file");
         let root = PathBuf::from(tmp.workspace());
