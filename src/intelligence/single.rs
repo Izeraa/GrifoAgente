@@ -206,6 +206,164 @@ impl AgentTool for SystemListFilesTool {
     }
 }
 
+
+/// Adaptador de leitura: arquivos textuais pequenos passam pelo Sistema.
+/// Imagens e arquivos grandes permanecem temporariamente com o Yoagent para
+/// preservar validação visual, paginação em streaming e cancelamento por blocos.
+struct SystemReadFileTool {
+    root: PathBuf,
+    legacy: ReadFileTool,
+    max_lines: usize,
+}
+
+#[async_trait]
+impl AgentTool for SystemReadFileTool {
+    fn name(&self) -> &str {
+        "read_file"
+    }
+
+    fn label(&self) -> &str {
+        "Read File"
+    }
+
+    fn description(&self) -> &str {
+        "Read text files with line numbers and optional offset/limit. Images (PNG, JPEG, WebP) and large files retain the Yoagent reader's specialized handling."
+    }
+
+    fn parameters_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "File path to read"
+                },
+                "offset": {
+                    "type": "integer",
+                    "description": "Starting line number (1-indexed, optional)"
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of lines to return (optional)"
+                }
+            },
+            "required": ["path"]
+        })
+    }
+
+    async fn execute(&self, params: Value, ctx: ToolContext) -> Result<ToolResult, ToolError> {
+        let requested = params["path"]
+            .as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("missing 'path' parameter".into()))?;
+
+        if ctx.cancel.is_cancelled() {
+            return Err(ToolError::Cancelled);
+        }
+
+        let root_text = self.root.to_string_lossy();
+        let resolved = filesystem::resolve_inside(&root_text, requested).map_err(|error| {
+            let message = error.to_string();
+            match error {
+                PathError::NotFound => ToolError::NotFound(message),
+                PathError::RootUnavailable | PathError::Io(_) => ToolError::Failed(message),
+                PathError::EmptyPath
+                | PathError::OutsideRoot
+                | PathError::NotRegularFile
+                | PathError::NotDirectory
+                | PathError::TooLarge { .. } => ToolError::InvalidArgs(message),
+            }
+        })?;
+
+        let metadata = std::fs::metadata(&resolved)
+            .map_err(|error| ToolError::Failed(format!("Cannot access {requested}: {error}")))?;
+        let extension = resolved
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let image_extension = matches!(
+            extension.as_str(),
+            "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "tif" | "tiff"
+                | "heic" | "heif" | "avif" | "ico" | "jxl"
+        );
+
+        // O leitor original continua responsável por imagens e arquivos que
+        // exigem paginação em streaming. Não reduzimos suas capacidades.
+        if !metadata.is_file() || metadata.len() > filesystem::MAX_FILE_BYTES || image_extension {
+            return self.legacy.execute(params, ctx).await;
+        }
+
+        let offset = params["offset"]
+            .as_u64()
+            .map(|value| value.max(1) as usize)
+            .unwrap_or(1);
+        let limit = params["limit"]
+            .as_u64()
+            .map(|value| usize::try_from(value).unwrap_or(usize::MAX))
+            .unwrap_or(self.max_lines);
+
+        let page = filesystem::read_text_page(
+            &self.root,
+            requested,
+            offset,
+            limit,
+            filesystem::MAX_FILE_BYTES,
+        )
+        .map_err(|error| {
+            let message = error.to_string();
+            match error {
+                PathError::NotFound => ToolError::NotFound(message),
+                PathError::RootUnavailable | PathError::Io(_) => ToolError::Failed(message),
+                PathError::EmptyPath
+                | PathError::OutsideRoot
+                | PathError::NotRegularFile
+                | PathError::NotDirectory
+                | PathError::TooLarge { .. } => ToolError::InvalidArgs(message),
+            }
+        })?;
+
+        if ctx.cancel.is_cancelled() {
+            return Err(ToolError::Cancelled);
+        }
+
+        let numbered = page
+            .content
+            .lines()
+            .enumerate()
+            .map(|(index, line)| format!("{:>4} | {}", page.start_line + index, line))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let header = if page.total_lines == 0 {
+            "[0 lines]".to_string()
+        } else if page.start_line == 0 {
+            format!("[No lines returned — file has {} lines]", page.total_lines)
+        } else if page.truncated {
+            format!(
+                "[Lines {}-{} of {} — use offset/limit to read the rest]",
+                page.start_line, page.end_line, page.total_lines
+            )
+        } else {
+            format!("[{} lines]", page.total_lines)
+        };
+        let output = if numbered.is_empty() {
+            header
+        } else {
+            format!("{header}\n{numbered}")
+        };
+
+        Ok(ToolResult {
+            content: vec![Content::Text { text: output }],
+            details: json!({
+                "path": page.path,
+                "start_line": page.start_line,
+                "end_line": page.end_line,
+                "total_lines": page.total_lines,
+                "truncated": page.truncated
+            }),
+        })
+    }
+}
+
 fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
     let allowed = vec![folder.to_string()];
 
