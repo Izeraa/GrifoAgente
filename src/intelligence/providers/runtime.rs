@@ -34,9 +34,11 @@ fn local_host(url: &reqwest::Url) -> bool {
 }
 
 fn local_http(url: &reqwest::Url, allow_private_lan: bool) -> bool {
-    url.scheme() == "http" && (url.host_str().is_some_and(|h| {
-        h.eq_ignore_ascii_case("localhost")
-    }) || (allow_private_lan && local_host(url)))
+    url.scheme() == "http"
+        && (url
+            .host_str()
+            .is_some_and(|h| h.eq_ignore_ascii_case("localhost"))
+            || (allow_private_lan && local_host(url)))
 }
 
 fn eligible(
