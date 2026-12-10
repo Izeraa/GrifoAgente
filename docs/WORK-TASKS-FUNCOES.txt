@@ -1,6 +1,6 @@
 GRIFO AGENT — WORK_TASKS.SQLITE3 — FUNÇÕES RUST
 Versão: 1
-Módulo proprietário: src/ant_hat.rs
+Módulos proprietários: src/ant_hat.rs (missões/ciclo de vida) e src/handoff.rs (snapshots/projeções)
 
 initialize() -> rusqlite::Result<()>
 Cria schema v1 somente em banco vazio; recusa versão ou objetos desconhecidos.
@@ -34,3 +34,14 @@ rusqlite: persistência/transações.
 serde/serde_json: serialização dos campos JSON.
 indices, knowledge, trees e history_memory: recuperação de contexto.
 sentinel: atualização de estado e continuidade via API.
+
+get_version(task_id, version) -> Result<Option<HandoffSnapshot>, String>
+Recupera uma versão canônica específica e valida formato, schema e identidade da missão.
+
+render_version(task_id, version, format) -> Result<Option<Value>, String>
+Projeta a versão para json, text ou messages. A projeção não altera o snapshot nem introduz
+instruções específicas de fornecedor.
+
+Rotas adicionais:
+GET /api/work-tasks/{id}/handoffs/{version}
+GET /api/work-tasks/{id}/handoffs/{version}/render/{format}

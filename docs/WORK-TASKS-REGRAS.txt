@@ -24,3 +24,17 @@ RELAÇÃO COM SENTINELA
 sentinel_missions.work_task_id e sentinel_artifacts.task_id são referências lógicas para IDs
 deste banco. Como os arquivos SQLite são separados, não existe FK física interbancos. A Sentinela
 valida a existência da tarefa pela API AntHAT.
+
+HANDOFF E CONTINUIDADE
+O módulo src/handoff.rs é responsável pelo contrato canônico, snapshots imutáveis,
+versionamento e projeções de transporte. O AntHAT continua proprietário do ciclo de vida
+da missão e solicita a criação do Handoff; não deve duplicar a lógica de serialização.
+A missão pertence ao Grifo, nunca ao executor que iniciou uma sessão.
+
+O snapshot JSON é a fonte de verdade. Projeções json, text e messages são formatos de
+transporte; não são prompts específicos de GPT, Qwen ou outro fornecedor. Uma troca de
+executor não pode exigir a conversa anterior.
+
+Snapshots são recuperados por task_id + version. Versões anteriores não são atualizadas
+durante leitura ou renderização. Registros legados que não correspondam ao schema canônico
+continuam preservados na listagem, mas não são reinterpretados como snapshots novos.

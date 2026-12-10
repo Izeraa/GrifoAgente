@@ -4,7 +4,7 @@
 //! O JSON é independente do executor; projeções textuais são adaptadores,
 //! não a fonte de verdade. O AntHAT continua responsável pelo ciclo de vida.
 
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -460,6 +460,58 @@ pub fn create_from_context(task_id: i64, context: Value) -> Result<Value, String
         "text_context": text_context
     }))
 }
+
+/// Recupera uma versão exata sem alterar o histórico persistido.
+pub fn get_version(task_id: i64, version: i64) -> Result<Option<HandoffSnapshot>, String> {
+    if task_id <= 0 || version <= 0 {
+        return Err("task_id e version devem ser positivos.".into());
+    }
+    let conn = db().map_err(|error| error.to_string())?;
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT snapshot_json FROM work_task_handoffs WHERE task_id=?1 AND version=?2",
+            params![task_id, version],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let snapshot: HandoffSnapshot = serde_json::from_str(&raw)
+        .map_err(|error| format!("Snapshot legado ou inválido; leitura canônica indisponível: {error}"))?;
+    snapshot.validate()?;
+    if snapshot.task.task_id != task_id {
+        return Err("O task_id do snapshot não corresponde ao registro.".into());
+    }
+    Ok(Some(snapshot))
+}
+
+/// Projeta um snapshot canônico para formatos comuns de transporte.
+/// O formato interno permanece inalterado e não contém instruções de fornecedor.
+pub fn render_version(task_id: i64, version: i64, format: &str) -> Result<Option<Value>, String> {
+    let Some(snapshot) = get_version(task_id, version)? else {
+        return Ok(None);
+    };
+    let normalized = format.trim().to_ascii_lowercase();
+    let content = match normalized.as_str() {
+        "json" => serde_json::to_value(&snapshot).map_err(|error| error.to_string())?,
+        "text" => json!(snapshot.render_text()),
+        "messages" => json!([{
+            "role": "user",
+            "content": snapshot.render_text()
+        }]),
+        _ => return Err("Formato de projeção desconhecido. Use json, text ou messages.".into()),
+    };
+    Ok(Some(json!({
+        "success": true,
+        "task_id": task_id,
+        "version": version,
+        "format": normalized,
+        "content": content
+    })))
+}
+
 /// Lê snapshots novos e legados sem reinterpretar nem sobrescrever o histórico.
 pub fn list(task_id: i64) -> rusqlite::Result<Vec<Value>> {
     let conn = db()?;
@@ -598,6 +650,19 @@ mod tests {
             serialized["context"]["project_context"]["files"][0],
             "src/handoff.rs"
         );
+    }
+
+
+    #[test]
+    fn neutral_projections_are_transport_formats_not_executor_prompts() {
+        let snapshot = sample();
+        let text = snapshot.render_text();
+        let messages = json!([{"role":"user","content":text}]);
+        assert_eq!(messages[0]["role"], "user");
+        assert!(messages[0]["content"].as_str().unwrap().contains("Proprietário: Grifo"));
+        let canonical = serde_json::to_value(&snapshot).unwrap();
+        assert_eq!(canonical["task"]["owner"], "grifo");
+        assert!(canonical.get("system_prompt").is_none());
     }
 
     #[test]
