@@ -206,7 +206,6 @@ impl AgentTool for SystemListFilesTool {
     }
 }
 
-
 /// Adaptador de leitura: arquivos textuais pequenos passam pelo Sistema.
 /// Imagens e arquivos grandes permanecem temporariamente com o Yoagent para
 /// preservar validação visual, paginação em streaming e cancelamento por blocos.
@@ -283,8 +282,19 @@ impl AgentTool for SystemReadFileTool {
             .to_ascii_lowercase();
         let image_extension = matches!(
             extension.as_str(),
-            "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "tif" | "tiff"
-                | "heic" | "heif" | "avif" | "ico" | "jxl"
+            "jpg"
+                | "jpeg"
+                | "png"
+                | "webp"
+                | "gif"
+                | "bmp"
+                | "tif"
+                | "tiff"
+                | "heic"
+                | "heif"
+                | "avif"
+                | "ico"
+                | "jxl"
         );
 
         // O leitor original continua responsável por imagens e arquivos que
