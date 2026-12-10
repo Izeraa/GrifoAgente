@@ -14,10 +14,11 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 use tower_http::services::ServeDir;
 
-use crate::config::AgentConfig;
+use crate::config::{AgentConfig, SystemConfig};
 use crate::tree;
 
 pub type SharedConfig = Arc<RwLock<Option<AgentConfig>>>;
+pub type SharedSystemConfig = Arc<RwLock<Option<SystemConfig>>>;
 
 #[derive(Debug, Deserialize)]
 struct SubmitTaskInput {
@@ -893,6 +894,7 @@ async fn save_orchestration_selection(Json(input): Json<OrchestrationSelectionIn
 
 pub fn create_router(
     config: SharedConfig,
+    system_config: SharedSystemConfig,
     scheduler: Arc<crate::core::scheduler::TaskScheduler>,
 ) -> Router {
     // Prefere ./web (a pasta do projeto onde o servidor roda); se não existir,
@@ -1025,11 +1027,13 @@ pub fn create_router(
         .route("/api/tree/manifest", get(tree_manifest))
         .route("/api/tree/functions", get(tree_functions))
         .fallback_service(ServeDir::new(web_directory).append_index_html_on_directories(true))
+        .layer(Extension(system_config))
         .with_state(config)
 }
 
 async fn save_config(
     State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Json(mut input): Json<AgentConfig>,
 ) -> impl IntoResponse {
     // Campo da chave vazio = manter a chave já salva (ela nunca volta para o navegador)
@@ -1040,6 +1044,30 @@ async fn save_config(
             }
         }
     }
+    // Se o formulário enviar uma pasta, ela é validada e salva no domínio Sistema.
+    // Se vier vazia, preserva a pasta já configurada sem exigir que exista uma IA.
+    if !input.agent_folder.trim().is_empty() {
+        let system_config = match (SystemConfig {
+            agent_folder: input.agent_folder.clone(),
+        }).validate() {
+            Ok(config) => config,
+            Err(error) => return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "success": false, "message": error })),
+            ),
+        };
+        if let Err(error) = persist_system_config(&system_config).await {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "success": false, "message": error })),
+            );
+        }
+        input.agent_folder = system_config.agent_folder.clone();
+        *system_state.write().await = Some(system_config);
+    } else if let Some(system_config) = system_state.read().await.as_ref() {
+        input.agent_folder = system_config.agent_folder.clone();
+    }
+
     let config = match input.validate() {
         Ok(config) => config,
         Err(error) => {
@@ -1053,7 +1081,7 @@ async fn save_config(
         }
     };
 
-    // Salvar configuração no arquivo local
+    // Salvar configuração da IA no arquivo legado, preservando compatibilidade.
     let serialized = match serde_json::to_string_pretty(&config) {
         Ok(data) => data,
         Err(_) => {
@@ -1105,99 +1133,83 @@ struct AgentFolderInput {
 
 /// Salva somente a pasta autorizada, sem validar nem alterar a configuração do provedor.
 async fn save_agent_folder(
-    State(state): State<SharedConfig>,
+    State(ai_state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Json(input): Json<AgentFolderInput>,
 ) -> impl IntoResponse {
-    let raw = input.agent_folder.trim();
-    if raw.is_empty() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "success": false, "message": "Informe o caminho da pasta." })),
-        );
-    }
-
-    let canonical = match std::path::Path::new(raw).canonicalize() {
-        Ok(path) if path.is_dir() => path,
-        Ok(_) => {
+    let system_config = match (SystemConfig {
+        agent_folder: input.agent_folder,
+    }).validate() {
+        Ok(config) => config,
+        Err(error) => {
             return (
                 StatusCode::BAD_REQUEST,
-                Json(
-                    json!({ "success": false, "message": "O caminho informado não é uma pasta." }),
-                ),
-            );
-        }
-        Err(_) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(
-                    json!({ "success": false, "message": "A pasta informada não existe ou não pode ser acessada." }),
-                ),
+                Json(json!({ "success": false, "message": error })),
             );
         }
     };
 
-    let mut guard = state.write().await;
-    let Some(current) = guard.as_ref() else {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(
-                json!({ "success": false, "message": "Configure e salve primeiro a conexão da Single I.A." }),
-            ),
-        );
-    };
-
-    let mut updated = current.clone();
-    updated.agent_folder = canonical.to_string_lossy().to_string();
-
-    let serialized = match serde_json::to_string_pretty(&updated) {
-        Ok(data) => data,
-        Err(_) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(
-                    json!({ "success": false, "message": "Erro ao preparar o caminho para salvar." }),
-                ),
-            );
-        }
-    };
-
-    let config_path = crate::storage::paths::data_file("grifo-config.json");
-    if let Err(error) = tokio::fs::write(&config_path, serialized).await {
+    if let Err(error) = persist_system_config(&system_config).await {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(
-                json!({ "success": false, "message": format!("Erro ao salvar a pasta: {}", error) }),
-            ),
+            Json(json!({ "success": false, "message": error })),
         );
     }
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ =
-            tokio::fs::set_permissions(&config_path, std::fs::Permissions::from_mode(0o600)).await;
+    // Compatibilidade temporária: consumidores ainda migrando para SystemConfig
+    // recebem o caminho atualizado quando uma configuração de IA já existe.
+    if let Some(ai) = ai_state.write().await.as_mut() {
+        ai.agent_folder = system_config.agent_folder.clone();
     }
+    *system_state.write().await = Some(system_config.clone());
 
-    *guard = Some(updated.clone());
     (
         StatusCode::OK,
         Json(json!({
             "success": true,
             "message": "Pasta autorizada salva.",
-            "config": updated.public()
+            "config": system_config.public()
         })),
     )
 }
 
-async fn get_config(State(state): State<SharedConfig>) -> impl IntoResponse {
+async fn persist_system_config(config: &SystemConfig) -> Result<(), String> {
+    let serialized = serde_json::to_vec_pretty(config)
+        .map_err(|_| "Erro ao serializar a configuração do Sistema.".to_string())?;
+    let path = crate::storage::paths::data_file("grifo-system-config.json");
+    tokio::fs::write(&path, serialized)
+        .await
+        .map_err(|error| format!("Erro ao salvar a configuração do Sistema: {error}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+            .await
+            .map_err(|_| "Não foi possível proteger a configuração do Sistema.".to_string())?;
+    }
+    Ok(())
+}
+
+async fn get_config(
+    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
+) -> impl IntoResponse {
+    let folder = system_state
+        .read()
+        .await
+        .as_ref()
+        .map(|config| config.agent_folder.clone())
+        .unwrap_or_default();
     match state.read().await.as_ref() {
-        Some(config) => Json(json!({
-            "success": true,
-            "config": config.public()
-        })),
+        Some(config) => {
+            let mut public = config.public();
+            public["agent_folder"] = json!(folder);
+            Json(json!({ "success": true, "config": public }))
+        }
         None => Json(json!({
             "success": false,
-            "message": "Nenhuma configuração carregada."
+            "message": "Nenhuma configuração de IA carregada.",
+            "system": { "agent_folder": folder }
         })),
     }
 }
