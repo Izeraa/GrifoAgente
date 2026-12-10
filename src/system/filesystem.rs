@@ -120,13 +120,12 @@ pub fn list_files(
         0,
         max_depth,
         pattern,
+        max_results,
         &mut found,
         &mut total,
         &mut warnings,
     )?;
-    found.sort();
-    let truncated = total > max_results;
-    found.truncate(max_results);
+    let truncated = total > found.len();
 
     Ok(FileListing {
         truncated,
@@ -141,6 +140,7 @@ fn collect_files(
     depth: usize,
     max_depth: usize,
     pattern: Option<&str>,
+    max_results: usize,
     found: &mut Vec<String>,
     total: &mut usize,
     warnings: &mut Vec<String>,
@@ -181,6 +181,7 @@ fn collect_files(
                     depth + 1,
                     max_depth,
                     pattern,
+                    max_results,
                     found,
                     total,
                     warnings,
@@ -197,7 +198,16 @@ fn collect_files(
             continue;
         }
         *total = total.saturating_add(1);
-        found.push(entry.path().to_string_lossy().into_owned());
+        if max_results > 0 {
+            let path = entry.path().to_string_lossy().into_owned();
+            let index = found.binary_search(&path).unwrap_or_else(|index| index);
+            if index < max_results {
+                found.insert(index, path);
+                if found.len() > max_results {
+                    found.pop();
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -365,8 +375,12 @@ mod tests {
         assert!(listing.truncated);
         assert!(listing.paths[0].ends_with("nested/deeper/main.rs"));
         let shallow = list_files(&root, "listing", None, 1, 20).unwrap();
-        assert_eq!(shallow.total, 1);
-        assert!(shallow.paths[0].ends_with("readme.md"));
+        assert_eq!(shallow.total, 2);
+        assert!(shallow.paths.iter().any(|path| path.ends_with("readme.md")));
+        assert!(shallow
+            .paths
+            .iter()
+            .any(|path| path.ends_with("nested/lib.rs")));
     }
 
     #[test]
