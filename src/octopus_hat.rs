@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 pub mod code_symbols;
 pub mod database_docs;
 pub mod database_inspection;
-pub mod git_impact;
 pub mod git_history_source;
+pub mod git_impact;
 pub mod logical_indices;
 pub mod workspace_trees;
 
@@ -86,7 +86,10 @@ impl KnowledgeItem {
             return Err("O ID do conhecimento deve ter entre 1 e 256 bytes.".into());
         }
         if self.subject.trim().is_empty() || self.subject.len() > 1024 {
-            return Err(format!("O assunto do item '{}' deve ter entre 1 e 1.024 bytes.", self.id));
+            return Err(format!(
+                "O assunto do item '{}' deve ter entre 1 e 1.024 bytes.",
+                self.id
+            ));
         }
         if self.content.trim().is_empty() {
             return Err(format!("O item '{}' não pode ter conteúdo vazio.", self.id));
@@ -94,20 +97,39 @@ impl KnowledgeItem {
         if self.content.len() > MAX_ITEM_CONTENT_BYTES {
             return Err(format!("O item '{}' excede 64 KiB.", self.id));
         }
-        if self.reference.reference_id.trim().is_empty()
-            || self.reference.reference_id.len() > 512
+        if self.reference.reference_id.trim().is_empty() || self.reference.reference_id.len() > 512
         {
-            return Err(format!("O item '{}' precisa de uma referência de origem válida.", self.id));
+            return Err(format!(
+                "O item '{}' precisa de uma referência de origem válida.",
+                self.id
+            ));
         }
-        if self.reference.path.as_ref().is_some_and(|value| value.len() > 4096)
-            || self.reference.revision.as_ref().is_some_and(|value| value.len() > 256)
+        if self
+            .reference
+            .path
+            .as_ref()
+            .is_some_and(|value| value.len() > 4096)
+            || self
+                .reference
+                .revision
+                .as_ref()
+                .is_some_and(|value| value.len() > 256)
         {
-            return Err(format!("A referência do item '{}' excede o limite permitido.", self.id));
+            return Err(format!(
+                "A referência do item '{}' excede o limite permitido.",
+                self.id
+            ));
         }
         if self.tags.len() > MAX_TAGS_PER_ITEM
-            || self.tags.iter().any(|tag| tag.trim().is_empty() || tag.len() > 128)
+            || self
+                .tags
+                .iter()
+                .any(|tag| tag.trim().is_empty() || tag.len() > 128)
         {
-            return Err(format!("As tags do item '{}' são inválidas ou excedem o limite.", self.id));
+            return Err(format!(
+                "As tags do item '{}' são inválidas ou excedem o limite.",
+                self.id
+            ));
         }
         Ok(())
     }
@@ -133,7 +155,10 @@ impl KnowledgeBundle {
             return Err(format!("O pacote excede {MAX_BUNDLE_ITEMS} itens."));
         }
         if self.omitted_reasons.len() > MAX_OMITTED_REASONS
-            || self.omitted_reasons.iter().any(|reason| reason.trim().is_empty() || reason.len() > 1024)
+            || self
+                .omitted_reasons
+                .iter()
+                .any(|reason| reason.trim().is_empty() || reason.len() > 1024)
         {
             return Err("As justificativas de omissão são inválidas ou excedem o limite.".into());
         }
@@ -141,7 +166,10 @@ impl KnowledgeBundle {
         let mut total_content_bytes = 0usize;
         for (index, item) in self.items.iter().enumerate() {
             item.validate()?;
-            if self.items[..index].iter().any(|previous| previous.id == item.id) {
+            if self.items[..index]
+                .iter()
+                .any(|previous| previous.id == item.id)
+            {
                 return Err(format!("ID de conhecimento duplicado: '{}'.", item.id));
             }
             total_content_bytes = total_content_bytes
@@ -161,9 +189,16 @@ impl KnowledgeBundle {
             return Err(format!("O pacote já contém o ID '{}'.", item.id));
         }
         if self.items.len() >= MAX_BUNDLE_ITEMS {
-            return Err(format!("O pacote já atingiu o limite de {} itens.", MAX_BUNDLE_ITEMS));
+            return Err(format!(
+                "O pacote já atingiu o limite de {} itens.",
+                MAX_BUNDLE_ITEMS
+            ));
         }
-        let current_bytes: usize = self.items.iter().map(|existing| existing.content.len()).sum();
+        let current_bytes: usize = self
+            .items
+            .iter()
+            .map(|existing| existing.content.len())
+            .sum();
         if current_bytes.saturating_add(item.content.len()) > MAX_BUNDLE_CONTENT_BYTES {
             return Err("O conteúdo agregado do pacote excederia 1 MiB.".into());
         }
@@ -178,7 +213,10 @@ impl KnowledgeBundle {
             return Err("A justificativa de omissão deve ter entre 1 e 1.024 bytes.".into());
         }
         if self.omitted_reasons.len() >= MAX_OMITTED_REASONS {
-            return Err(format!("O pacote já atingiu o limite de {} justificativas.", MAX_OMITTED_REASONS));
+            return Err(format!(
+                "O pacote já atingiu o limite de {} justificativas.",
+                MAX_OMITTED_REASONS
+            ));
         }
         self.omitted_reasons.push(reason);
         Ok(())
@@ -245,7 +283,9 @@ mod tests {
     #[test]
     fn records_omissions_explicitly() {
         let mut bundle = KnowledgeBundle::default();
-        bundle.record_omission("Árvore não consultada: limite de tempo").unwrap();
+        bundle
+            .record_omission("Árvore não consultada: limite de tempo")
+            .unwrap();
         assert_eq!(bundle.omitted_reasons.len(), 1);
         assert!(bundle.validate().is_ok());
     }

@@ -101,7 +101,11 @@ fn load_from_root(root: &Path, database_id: &str) -> Result<KnowledgeBundle, Str
             ))?;
             return Ok(bundle);
         }
-        Err(error) => return Err(format!("Não foi possível resolver o diretório de bancos: {error}")),
+        Err(error) => {
+            return Err(format!(
+                "Não foi possível resolver o diretório de bancos: {error}"
+            ))
+        }
     };
 
     let candidate = canonical_root.join(spec.file_name);
@@ -160,10 +164,7 @@ fn load_from_root(root: &Path, database_id: &str) -> Result<KnowledgeBundle, Str
             }
         }
         Err(error) => {
-            bundle.record_omission(format!(
-                "Inspeção de '{}' não concluída: {error}",
-                spec.id
-            ))?;
+            bundle.record_omission(format!("Inspeção de '{}' não concluída: {error}", spec.id))?;
         }
     }
 
@@ -199,8 +200,14 @@ mod tests {
 
         let bundle = load_from_root(&root, "grifo-core").unwrap();
         assert_eq!(bundle.items.len(), 1);
-        assert_eq!(bundle.items[0].reliability, KnowledgeReliability::Documented);
-        assert!(bundle.omitted_reasons.iter().any(|reason| reason.contains("quarentena")));
+        assert_eq!(
+            bundle.items[0].reliability,
+            KnowledgeReliability::Documented
+        );
+        assert!(bundle
+            .omitted_reasons
+            .iter()
+            .any(|reason| reason.contains("quarentena")));
         let _ = fs::remove_dir_all(root);
     }
 
@@ -212,7 +219,10 @@ mod tests {
 
         let bundle = load_from_root(&root, "conversation-memory").unwrap();
         assert_eq!(bundle.items.len(), 1);
-        assert!(bundle.omitted_reasons.iter().any(|reason| reason.contains("ausente")));
+        assert!(bundle
+            .omitted_reasons
+            .iter()
+            .any(|reason| reason.contains("ausente")));
         let _ = fs::remove_dir_all(root);
     }
 
@@ -223,17 +233,21 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         let path = root.join("memory.sqlite3");
         let connection = Connection::open(&path).unwrap();
-        connection.execute_batch(
-            "CREATE TABLE sample(id INTEGER PRIMARY KEY, value TEXT NOT NULL);
+        connection
+            .execute_batch(
+                "CREATE TABLE sample(id INTEGER PRIMARY KEY, value TEXT NOT NULL);
              PRAGMA user_version=1;",
-        ).unwrap();
+            )
+            .unwrap();
         drop(connection);
         let before = fs::read(&path).unwrap();
 
         let bundle = load_from_root(&root, "conversation-memory").unwrap();
-        let observed = bundle.items.iter().find(|item| {
-            item.reference.source == KnowledgeSource::DatabaseInspection
-        }).unwrap();
+        let observed = bundle
+            .items
+            .iter()
+            .find(|item| item.reference.source == KnowledgeSource::DatabaseInspection)
+            .unwrap();
 
         assert_eq!(observed.reliability, KnowledgeReliability::Observed);
         assert!(observed.content.contains("sample"));
@@ -247,6 +261,9 @@ mod tests {
         let root = temporary_root("workspace");
         let bundle = load_from_root(&root, "trees").unwrap();
         assert_eq!(bundle.items.len(), 1);
-        assert!(bundle.omitted_reasons.iter().any(|reason| reason.contains("workspace")));
+        assert!(bundle
+            .omitted_reasons
+            .iter()
+            .any(|reason| reason.contains("workspace")));
     }
 }

@@ -101,7 +101,10 @@ fn meets_requirements(model: &ModelCandidate, requirements: &TaskRequirements) -
             model.capabilities.structured_json,
         )
         && requirements.min_context_window.map_or(true, |minimum| {
-            model.capabilities.context_window.is_some_and(|size| size >= minimum)
+            model
+                .capabilities
+                .context_window
+                .is_some_and(|size| size >= minimum)
         })
 }
 
@@ -139,7 +142,9 @@ pub fn rank_candidates(
             match candidate.access_tier {
                 AccessTier::Free => reasons.push("acesso marcado como gratuito".to_string()),
                 AccessTier::Paid => reasons.push("acesso pago permitido pela política".to_string()),
-                AccessTier::Unknown => reasons.push("custo desconhecido permitido explicitamente".to_string()),
+                AccessTier::Unknown => {
+                    reasons.push("custo desconhecido permitido explicitamente".to_string())
+                }
             }
             match candidate.health {
                 Health::Healthy => reasons.push("provedor saudável".to_string()),
@@ -223,7 +228,10 @@ mod tests {
             candidate("paid", "model-paid", AccessTier::Paid, Health::Healthy),
             candidate("free", "model-free", AccessTier::Free, Health::Healthy),
         ];
-        let policy = RoutingPolicy { allow_paid: true, ..RoutingPolicy::default() };
+        let policy = RoutingPolicy {
+            allow_paid: true,
+            ..RoutingPolicy::default()
+        };
         let ranked = rank_candidates(&models, &TaskRequirements::default(), &policy);
         assert_eq!(ranked[0].candidate.provider_id, "free");
         assert_eq!(ranked[1].candidate.provider_id, "paid");
@@ -231,15 +239,28 @@ mod tests {
 
     #[test]
     fn pago_e_excluido_por_padrao() {
-        let models = vec![candidate("paid", "model", AccessTier::Paid, Health::Healthy)];
-        assert!(rank_candidates(&models, &TaskRequirements::default(), &RoutingPolicy::default()).is_empty());
+        let models = vec![candidate(
+            "paid",
+            "model",
+            AccessTier::Paid,
+            Health::Healthy,
+        )];
+        assert!(rank_candidates(
+            &models,
+            &TaskRequirements::default(),
+            &RoutingPolicy::default()
+        )
+        .is_empty());
     }
 
     #[test]
     fn capacidade_desconhecida_nao_satisfaz_requisito() {
         let mut model = candidate("provider", "model", AccessTier::Free, Health::Healthy);
         model.capabilities.tool_calling = None;
-        let requirements = TaskRequirements { tool_calling: true, ..TaskRequirements::default() };
+        let requirements = TaskRequirements {
+            tool_calling: true,
+            ..TaskRequirements::default()
+        };
         assert!(rank_candidates(&[model], &requirements, &RoutingPolicy::default()).is_empty());
     }
 
@@ -248,7 +269,12 @@ mod tests {
         let mut disabled = candidate("disabled", "model", AccessTier::Free, Health::Healthy);
         disabled.enabled = false;
         let unavailable = candidate("offline", "model", AccessTier::Free, Health::Unavailable);
-        assert!(rank_candidates(&[disabled, unavailable], &TaskRequirements::default(), &RoutingPolicy::default()).is_empty());
+        assert!(rank_candidates(
+            &[disabled, unavailable],
+            &TaskRequirements::default(),
+            &RoutingPolicy::default()
+        )
+        .is_empty());
     }
 
     #[test]
@@ -257,7 +283,11 @@ mod tests {
         slow.latency_ms = Some(900);
         let mut fast = candidate("fast", "model", AccessTier::Free, Health::Healthy);
         fast.latency_ms = Some(100);
-        let ranked = rank_candidates(&[slow, fast], &TaskRequirements::default(), &RoutingPolicy::default());
+        let ranked = rank_candidates(
+            &[slow, fast],
+            &TaskRequirements::default(),
+            &RoutingPolicy::default(),
+        );
         assert_eq!(ranked[0].candidate.provider_id, "fast");
     }
 }

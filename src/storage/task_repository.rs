@@ -52,9 +52,12 @@ fn validate_schema(conn: &Connection) -> rusqlite::Result<()> {
     for table in ["tasks", "task_evidence"] {
         let exists: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
-            [table], |row| row.get(0)
+            [table],
+            |row| row.get(0),
         )?;
-        if exists != 1 { return Err(rusqlite::Error::InvalidQuery); }
+        if exists != 1 {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
     }
     Ok(())
 }
@@ -67,13 +70,19 @@ pub fn initialize() -> rusqlite::Result<()> {
     if version == SCHEMA_VERSION {
         validate_schema(&conn)?;
     } else {
-        if version != 0 { return Err(rusqlite::Error::InvalidQuery); }
+        if version != 0 {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
         let objects: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND name NOT LIKE 'sqlite_%'",
             [], |row| row.get(0)
         )?;
-        if objects != 0 { return Err(rusqlite::Error::InvalidQuery); }
-        conn.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"))?;
+        if objects != 0 {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        conn.execute_batch(&format!(
+            "BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"
+        ))?;
         validate_schema(&conn)?;
     }
     conn.execute_batch("PRAGMA journal_mode=WAL;")?;
@@ -151,7 +160,11 @@ pub fn create_task(
 pub fn update_task(snapshot: &TaskSnapshot) -> rusqlite::Result<()> {
     let mut conn = connect()?;
     let tx = conn.transaction()?;
-    let result_json = snapshot.result.as_ref().map(serde_json::to_string).transpose()
+    let result_json = snapshot
+        .result
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     let changed = tx.execute(
         "UPDATE tasks SET status=?1, started_at=?2, finished_at=?3, result_json=?4, error=?5
@@ -197,22 +210,30 @@ pub fn load_recent(limit: usize) -> rusqlite::Result<Vec<StoredTask>> {
     let mut statement = conn.prepare(
         "SELECT id,kind,class,status,submitted_at,started_at,finished_at,
                 payload_json,result_json,error
-         FROM tasks ORDER BY id DESC LIMIT ?1"
+         FROM tasks ORDER BY id DESC LIMIT ?1",
     )?;
     let rows = statement.query_map([limit.clamp(1, 1000) as i64], |row| {
         let class: String = row.get(2)?;
         let status: String = row.get(3)?;
         let payload_json: String = row.get(7)?;
         let result_json: Option<String> = row.get(8)?;
-        let result = result_json.map(|value| serde_json::from_str(&value))
+        let result = result_json
+            .map(|value| serde_json::from_str(&value))
             .transpose()
-            .map_err(|error| rusqlite::Error::FromSqlConversionFailure(
-                8, rusqlite::types::Type::Text, Box::new(error)
-            ))?;
-        let payload = serde_json::from_str(&payload_json)
-            .map_err(|error| rusqlite::Error::FromSqlConversionFailure(
-                7, rusqlite::types::Type::Text, Box::new(error)
-            ))?;
+            .map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    8,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })?;
+        let payload = serde_json::from_str(&payload_json).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                7,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })?;
         Ok(StoredTask {
             snapshot: TaskSnapshot {
                 id: row.get::<_, i64>(0)? as u64,
@@ -235,35 +256,41 @@ pub fn load_recent(limit: usize) -> rusqlite::Result<Vec<StoredTask>> {
 
 pub fn get_task(id: u64) -> rusqlite::Result<Option<TaskSnapshot>> {
     let conn = connect()?;
-    let row = conn.query_row(
-        "SELECT id,kind,class,status,submitted_at,started_at,finished_at,result_json,error
+    let row = conn
+        .query_row(
+            "SELECT id,kind,class,status,submitted_at,started_at,finished_at,result_json,error
          FROM tasks WHERE id=?1",
-        [id as i64],
-        |row| {
-            let class: String = row.get(2)?;
-            let status: String = row.get(3)?;
-            let result_json: Option<String> = row.get(7)?;
-            let result = result_json.map(|value| serde_json::from_str(&value))
-                .transpose()
-                .map_err(|error| rusqlite::Error::FromSqlConversionFailure(
-                    7, rusqlite::types::Type::Text, Box::new(error)
-                ))?;
-            Ok(TaskSnapshot {
-                id: row.get::<_, i64>(0)? as u64,
-                kind: row.get(1)?,
-                class: parse_class(&class)?,
-                status: parse_status(&status)?,
-                submitted_at: row.get::<_, i64>(4)? as u64,
-                started_at: row.get::<_, Option<i64>>(5)?.map(|value| value as u64),
-                finished_at: row.get::<_, Option<i64>>(6)?.map(|value| value as u64),
-                result,
-                error: row.get(8)?,
-            })
-        }
-    ).optional()?;
+            [id as i64],
+            |row| {
+                let class: String = row.get(2)?;
+                let status: String = row.get(3)?;
+                let result_json: Option<String> = row.get(7)?;
+                let result = result_json
+                    .map(|value| serde_json::from_str(&value))
+                    .transpose()
+                    .map_err(|error| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            7,
+                            rusqlite::types::Type::Text,
+                            Box::new(error),
+                        )
+                    })?;
+                Ok(TaskSnapshot {
+                    id: row.get::<_, i64>(0)? as u64,
+                    kind: row.get(1)?,
+                    class: parse_class(&class)?,
+                    status: parse_status(&status)?,
+                    submitted_at: row.get::<_, i64>(4)? as u64,
+                    started_at: row.get::<_, Option<i64>>(5)?.map(|value| value as u64),
+                    finished_at: row.get::<_, Option<i64>>(6)?.map(|value| value as u64),
+                    result,
+                    error: row.get(8)?,
+                })
+            },
+        )
+        .optional()?;
     Ok(row)
 }
-
 
 #[cfg(test)]
 mod database_tests {
@@ -274,15 +301,25 @@ mod database_tests {
         let _dir = crate::storage::paths::TestDataDir::new("scheduler-schema");
         initialize().unwrap();
         let conn = open_connection().unwrap();
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         drop(conn);
-        let task = create_task("unit-test", TaskClass::Io, 10, &serde_json::json!({"ok":true})).unwrap();
+        let task = create_task(
+            "unit-test",
+            TaskClass::Io,
+            10,
+            &serde_json::json!({"ok":true}),
+        )
+        .unwrap();
         assert!(task.id > 0);
         let loaded = get_task(task.id).unwrap().unwrap();
         assert_eq!(loaded.kind, "unit-test");
         let conn = open_connection().unwrap();
-        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        let integrity: String = conn
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(integrity, "ok");
     }
 
@@ -294,7 +331,9 @@ mod database_tests {
         drop(conn);
         assert!(initialize().is_err());
         let conn = open_connection().unwrap();
-        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
+        let value: String = conn
+            .query_row("SELECT value FROM preserve_me", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(value, "keep");
     }
 }

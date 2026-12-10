@@ -530,7 +530,11 @@ mod tests {
 
     #[test]
     fn set_names_are_recognised_strictly() {
-        for good in ["20231114T221320Z", "20231114T221320Z-1", "20231114T221320Z-12"] {
+        for good in [
+            "20231114T221320Z",
+            "20231114T221320Z-1",
+            "20231114T221320Z-12",
+        ] {
             assert!(is_set_name(good), "{good}");
         }
         for bad in [
@@ -580,7 +584,11 @@ mod tests {
         assert!(set.join(MANIFEST).is_file());
         assert_eq!(count_rows(&set.join("main.db")), 50);
         assert!(report.total_bytes() > 0);
-        assert_eq!(fs::read(&source).unwrap(), before, "o original foi alterado");
+        assert_eq!(
+            fs::read(&source).unwrap(),
+            before,
+            "o original foi alterado"
+        );
     }
 
     #[test]
@@ -611,8 +619,15 @@ mod tests {
         let report = create_backup_set(&[entry("wal.db", &source)], &root, 5, NOON);
 
         assert!(report.is_complete(), "{}", report.summary());
-        assert_eq!(count_rows(&root.join("20231114T221320Z").join("wal.db")), 40);
-        assert_eq!(fs::read(&source).unwrap(), before, "o original foi alterado");
+        assert_eq!(
+            count_rows(&root.join("20231114T221320Z").join("wal.db")),
+            40
+        );
+        assert_eq!(
+            fs::read(&source).unwrap(),
+            before,
+            "o original foi alterado"
+        );
     }
 
     #[test]
@@ -696,8 +711,14 @@ mod tests {
         assert_eq!(report.pruned.len(), 2, "{}", report.summary());
         assert!(!root.join(&oldest).exists());
         assert!(!root.join(&middle).exists());
-        assert!(root.join(&newest).is_dir(), "o incompleto mais recente deve ficar");
-        assert!(root.join(&valid).is_dir(), "backup válido não pode ser tocado");
+        assert!(
+            root.join(&newest).is_dir(),
+            "o incompleto mais recente deve ficar"
+        );
+        assert!(
+            root.join(&valid).is_dir(),
+            "backup válido não pode ser tocado"
+        );
         assert!(root.join("notas").is_dir());
     }
 

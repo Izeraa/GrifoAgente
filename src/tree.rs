@@ -11,7 +11,14 @@ use std::time::Duration;
 
 const IGNORE: [&str; 4] = ["target", ".git", "__pycache__", "node_modules"];
 const MAX_NODES: usize = 2000;
-const ARROWS: [&str; 6] = ["contains", "includes", "calls", "depends_on", "coexists", "sibling"];
+const ARROWS: [&str; 6] = [
+    "contains",
+    "includes",
+    "calls",
+    "depends_on",
+    "coexists",
+    "sibling",
+];
 
 type R<T> = Result<T, String>;
 fn s<E: ToString>(e: E) -> String {
@@ -22,17 +29,34 @@ fn s<E: ToString>(e: E) -> String {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct NodeIn {
-    id: i64, name: String, path: Option<String>, node_type: String, emoji: String,
-    parent_id: Option<i64>, shape: String, x: f64, y: f64, w: f64, h: f64,
-    color: String, idx: Vec<String>, link: Option<String>,
-    status: String, percent: i64, note: String,
+    id: i64,
+    name: String,
+    path: Option<String>,
+    node_type: String,
+    emoji: String,
+    parent_id: Option<i64>,
+    shape: String,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    color: String,
+    idx: Vec<String>,
+    link: Option<String>,
+    status: String,
+    percent: i64,
+    note: String,
     /// Texto da layer Text: uma função por linha ("✗ " no começo = ainda falta)
     funcs: Option<String>,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct ArrowIn {
-    id: i64, from_node_id: i64, to_node_id: i64, arrow_type: String, label: Option<String>,
+    id: i64,
+    from_node_id: i64,
+    to_node_id: i64,
+    arrow_type: String,
+    label: Option<String>,
     arrow_style: String,
     vector_magnitude: Option<f64>,
     vector_direction: Option<f64>,
@@ -52,7 +76,8 @@ pub fn valid(name: &str) -> bool {
     !n.is_empty()
         && n.chars().count() <= 40
         && !n.starts_with('.')
-        && n.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ' '))
+        && n.chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ' '))
 }
 
 fn file(name: &str) -> R<PathBuf> {
@@ -115,12 +140,17 @@ CREATE INDEX idx_tree_nodes_parent ON tree_nodes(parent_id);
 
 fn validate_schema(c: &Connection) -> R<()> {
     for table in ["tree_nodes", "tree_arrows", "tree_functions", "tree_meta"] {
-        let exists: i64 = c.query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
-            [table], |r| r.get(0)
-        ).map_err(s)?;
+        let exists: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+                [table],
+                |r| r.get(0),
+            )
+            .map_err(s)?;
         if exists != 1 {
-            return Err(format!("Schema Tree.sqlite inválido: tabela {table} ausente."));
+            return Err(format!(
+                "Schema Tree.sqlite inválido: tabela {table} ausente."
+            ));
         }
     }
     Ok(())
@@ -138,7 +168,9 @@ fn open(name: &str, create: bool) -> R<Connection> {
     let c = Connection::open(&f).map_err(s)?;
     c.busy_timeout(Duration::from_secs(5)).map_err(s)?;
     c.execute_batch("PRAGMA foreign_keys=ON;").map_err(s)?;
-    let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(s)?;
+    let version: i64 = c
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(s)?;
     if create {
         let objects: i64 = c.query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND name NOT LIKE 'sqlite_%'",
@@ -147,7 +179,10 @@ fn open(name: &str, create: bool) -> R<Connection> {
         if version != 0 || objects != 0 {
             return Err("O novo arquivo Tree não está vazio; nenhum schema foi alterado.".into());
         }
-        c.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA}PRAGMA user_version={SCHEMA_VERSION};COMMIT;")).map_err(s)?;
+        c.execute_batch(&format!(
+            "BEGIN IMMEDIATE;{SCHEMA}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"
+        ))
+        .map_err(s)?;
         validate_schema(&c)?;
     } else {
         if version != SCHEMA_VERSION {
@@ -171,7 +206,9 @@ fn open_read_only(name: &str) -> R<Connection> {
     .map_err(s)?;
     c.busy_timeout(Duration::from_secs(5)).map_err(s)?;
     c.execute_batch("PRAGMA foreign_keys=ON;").map_err(s)?;
-    let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(s)?;
+    let version: i64 = c
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(s)?;
     if version != SCHEMA_VERSION {
         return Err(format!(
             "A árvore \"{}\" não usa o schema Tree v{SCHEMA_VERSION}; foi preservada sem migração.",
@@ -226,7 +263,8 @@ pub fn rename(from: &str, to: &str) -> R<Value> {
     }
     {
         let c = open(from, false)?;
-        c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").map_err(s)?;
+        c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(s)?;
         // Ao sair do escopo, a última conexão fecha e o SQLite gerencia os sidecars.
     }
     std::fs::rename(&a, &b).map_err(s)?;
@@ -298,7 +336,9 @@ pub fn load(name: &str) -> R<Value> {
         .map_err(s)?;
 
     let meta = c
-        .query_row("SELECT value FROM tree_meta WHERE key='meta'", [], |r| r.get::<_, String>(0))
+        .query_row("SELECT value FROM tree_meta WHERE key='meta'", [], |r| {
+            r.get::<_, String>(0)
+        })
         .ok()
         .and_then(|v| serde_json::from_str::<Value>(&v).ok())
         .unwrap_or_else(|| json!({}));
@@ -324,7 +364,8 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
     };
     for id in old {
         if !keep.contains(&id) {
-            tx.execute("DELETE FROM tree_nodes WHERE id=?1", [id]).map_err(s)?;
+            tx.execute("DELETE FROM tree_nodes WHERE id=?1", [id])
+                .map_err(s)?;
             tx.execute("DELETE FROM tree_meta WHERE key=?1", [fn_order_key(id)])
                 .map_err(s)?;
         }
@@ -333,12 +374,24 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
 
     for n in &g.nodes {
         let path = n.path.as_deref().filter(|p| !p.is_empty());
-        let kind = if n.node_type == "directory" { "directory" } else { "file" };
-        let shape = if n.shape.is_empty() { "Archives" } else { n.shape.as_str() };
+        let kind = if n.node_type == "directory" {
+            "directory"
+        } else {
+            "file"
+        };
+        let shape = if n.shape.is_empty() {
+            "Archives"
+        } else {
+            n.shape.as_str()
+        };
         let idx_values: Vec<String> = n.idx.iter().take(5).cloned().collect();
         let idx = serde_json::to_string(&idx_values).unwrap_or_else(|_| "[]".into());
         let link = n.link.as_deref().filter(|l| !l.is_empty());
-        let status = if n.status.trim() == "concluido" { "concluido" } else { "em andamento" };
+        let status = if n.status.trim() == "concluido" {
+            "concluido"
+        } else {
+            "em andamento"
+        };
         let percent = n.percent.clamp(0, 100);
         tx.execute(
             "INSERT INTO tree_nodes(id,name,path,node_type,emoji,parent_id,shape,x,y,w,h,color,idx,link,status,percent,note)
@@ -364,8 +417,14 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
         if !keep.contains(&a.from_node_id) || !keep.contains(&a.to_node_id) {
             continue;
         }
-        let t = if ARROWS.contains(&a.arrow_type.as_str()) { a.arrow_type.as_str() } else { "depends_on" };
-        if a.from_node_id == a.to_node_id { continue; }
+        let t = if ARROWS.contains(&a.arrow_type.as_str()) {
+            a.arrow_type.as_str()
+        } else {
+            "depends_on"
+        };
+        if a.from_node_id == a.to_node_id {
+            continue;
+        }
         // Coexistência é uma relação simétrica: armazenamos sempre o menor ID
         // como origem para impedir duplicatas A↔B / B↔A.
         let (from, to) = if matches!(t, "coexists" | "sibling") && a.from_node_id > a.to_node_id {
@@ -393,8 +452,11 @@ pub fn save(name: &str, g: &Graph) -> R<Value> {
             )
             .map_err(s)?;
     }
-    tx.execute("INSERT OR REPLACE INTO tree_meta(key,value) VALUES('meta',?1)", [g.meta.to_string()])
-        .map_err(s)?;
+    tx.execute(
+        "INSERT OR REPLACE INTO tree_meta(key,value) VALUES('meta',?1)",
+        [g.meta.to_string()],
+    )
+    .map_err(s)?;
     tx.commit().map_err(s)?;
     Ok(json!({ "nodes": g.nodes.len(), "arrows": total_arrows }))
 }
@@ -408,7 +470,13 @@ struct Decl {
 }
 
 fn lang_of(file: &str) -> &'static str {
-    match file.rsplit('.').next().unwrap_or("").to_lowercase().as_str() {
+    match file
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_lowercase()
+        .as_str()
+    {
         "rs" => "Rust",
         "c" | "h" => "C",
         "cpp" | "cc" | "hpp" | "cxx" => "C++",
@@ -432,7 +500,9 @@ fn parse_decl(line: &str) -> Option<Decl> {
             missing = true;
         }
     }
-    t = t.trim_start_matches(|c: char| c == '-' || c == '*' || c == '•').trim_start();
+    t = t
+        .trim_start_matches(|c: char| c == '-' || c == '*' || c == '•')
+        .trim_start();
     let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
     if digits > 0 {
         let rest = &t[digits..];
@@ -453,7 +523,10 @@ fn parse_decl(line: &str) -> Option<Decl> {
         None => (t, ""),
     };
     let head = left.split('(').next().unwrap_or(left).trim();
-    let token = head.rsplit(|c: char| c.is_whitespace()).next().unwrap_or("");
+    let token = head
+        .rsplit(|c: char| c.is_whitespace())
+        .next()
+        .unwrap_or("");
     let name = token
         .trim_matches(|c: char| c == '*' || c == '&' || c == '`')
         .split('<')
@@ -470,7 +543,12 @@ fn parse_decl(line: &str) -> Option<Decl> {
     {
         return None;
     }
-    Some(Decl { name, signature: left.to_string(), summary: right.to_string(), missing })
+    Some(Decl {
+        name,
+        signature: left.to_string(),
+        summary: right.to_string(),
+        missing,
+    })
 }
 
 fn fn_order_key(node_id: i64) -> String {
@@ -505,11 +583,7 @@ fn save_fn_order(tx: &Transaction, node_id: i64, order: &[String]) -> R<()> {
 }
 
 fn is_explicit_no_functions_marker(line: &str) -> bool {
-    let cleaned = line
-        .trim()
-        .trim_matches('`')
-        .trim()
-        .to_lowercase();
+    let cleaned = line.trim().trim_matches('`').trim().to_lowercase();
     matches!(
         cleaned.as_str(),
         "(nenhuma função)"
@@ -566,7 +640,9 @@ fn parse_analysis_response(answer: &str) -> R<Vec<Decl>> {
 /// Monta o texto da layer Text a partir da tabela tree_functions respeitando a ordem da layer Text.
 fn funcs_text(c: &Connection, node_id: i64) -> R<String> {
     let mut st = c
-        .prepare("SELECT name,signature,summary,status FROM tree_functions WHERE node_id=?1 ORDER BY id")
+        .prepare(
+            "SELECT name,signature,summary,status FROM tree_functions WHERE node_id=?1 ORDER BY id",
+        )
         .map_err(s)?;
     let rows = st
         .query_map([node_id], |r| {
@@ -587,7 +663,11 @@ fn funcs_text(c: &Connection, node_id: i64) -> R<String> {
         .enumerate()
         .map(|(i, name)| (name.as_str(), i))
         .collect();
-    let mut indexed: Vec<(usize, usize, (String, Option<String>, Option<String>, String))> = rows
+    let mut indexed: Vec<(
+        usize,
+        usize,
+        (String, Option<String>, Option<String>, String),
+    )> = rows
         .into_iter()
         .enumerate()
         .map(|(seq, row)| {
@@ -604,7 +684,11 @@ fn funcs_text(c: &Connection, node_id: i64) -> R<String> {
             if status == "missing" {
                 line.push_str("✗ ");
             }
-            line.push_str(sig.filter(|x| !x.trim().is_empty()).as_deref().unwrap_or(&name));
+            line.push_str(
+                sig.filter(|x| !x.trim().is_empty())
+                    .as_deref()
+                    .unwrap_or(&name),
+            );
             if let Some(sm) = sum.filter(|x| !x.trim().is_empty()) {
                 line.push_str(" — ");
                 line.push_str(&sm);
@@ -617,7 +701,8 @@ fn funcs_text(c: &Connection, node_id: i64) -> R<String> {
 
 /// A layer Text vira linhas em tree_functions (o texto é a fonte da verdade).
 fn replace_functions(tx: &Transaction, node_id: i64, text: &str, lang: &str) -> R<()> {
-    tx.execute("DELETE FROM tree_functions WHERE node_id=?1", [node_id]).map_err(s)?;
+    tx.execute("DELETE FROM tree_functions WHERE node_id=?1", [node_id])
+        .map_err(s)?;
     let mut order = Vec::new();
     let mut seen = HashSet::new();
     for d in text.lines().filter_map(parse_decl).take(300) {
@@ -628,7 +713,14 @@ fn replace_functions(tx: &Transaction, node_id: i64, text: &str, lang: &str) -> 
         tx.execute(
             "INSERT OR IGNORE INTO tree_functions(node_id,name,signature,language,status,summary)
              VALUES(?1,?2,?3,?4,?5,?6)",
-            params![node_id, d.name, d.signature, lang, if d.missing { "missing" } else { "exists" }, d.summary],
+            params![
+                node_id,
+                d.name,
+                d.signature,
+                lang,
+                if d.missing { "missing" } else { "exists" },
+                d.summary
+            ],
         )
         .map_err(s)?;
     }
@@ -644,7 +736,9 @@ pub fn apply_analysis(name: &str, node_id: i64, answer: &str) -> R<Value> {
     let mut c = open(name, false)?;
     let tx = c.transaction().map_err(s)?;
     let file: String = tx
-        .query_row("SELECT name FROM tree_nodes WHERE id=?1", [node_id], |r| r.get(0))
+        .query_row("SELECT name FROM tree_nodes WHERE id=?1", [node_id], |r| {
+            r.get(0)
+        })
         .map_err(|_| "Item não encontrado no banco (a árvore foi salva?).".to_string())?;
     let lang = lang_of(&file);
 
@@ -671,7 +765,11 @@ pub fn apply_analysis(name: &str, node_id: i64, answer: &str) -> R<Value> {
         collected.into_iter().collect()
     };
 
-    tx.execute("DELETE FROM tree_functions WHERE node_id=?1 AND status='exists'", [node_id]).map_err(s)?;
+    tx.execute(
+        "DELETE FROM tree_functions WHERE node_id=?1 AND status='exists'",
+        [node_id],
+    )
+    .map_err(s)?;
     for d in &found {
         tx.execute(
             "INSERT INTO tree_functions(node_id,name,signature,language,status,summary)
@@ -710,7 +808,11 @@ pub fn apply_analysis(name: &str, node_id: i64, answer: &str) -> R<Value> {
         .map_err(s)?;
     if missing > 0 {
         let pct = done * 100 / (done + missing);
-        let st = if pct >= 100 { "concluido" } else { "em andamento" };
+        let st = if pct >= 100 {
+            "concluido"
+        } else {
+            "em andamento"
+        };
         tx.execute(
             "UPDATE tree_nodes SET percent=?1, status=?2 WHERE id=?3",
             params![pct, st, node_id],
@@ -776,8 +878,11 @@ fn walk(
     let path = p.to_string_lossy().to_string();
     *cnt += 1;
 
-    let found: Option<i64> =
-        tx.query_row("SELECT id FROM tree_nodes WHERE path=?1", [&path], |r| r.get(0)).ok();
+    let found: Option<i64> = tx
+        .query_row("SELECT id FROM tree_nodes WHERE path=?1", [&path], |r| {
+            r.get(0)
+        })
+        .ok();
     let (shape, h) = if !dir {
         ("Archives", 105.0)
     } else if depth == 0 {
@@ -787,15 +892,27 @@ fn walk(
     };
     let id = match found {
         Some(i) => {
-            tx.execute("UPDATE tree_nodes SET parent_id=?1 WHERE id=?2", params![parent, i]).map_err(s)?;
+            tx.execute(
+                "UPDATE tree_nodes SET parent_id=?1 WHERE id=?2",
+                params![parent, i],
+            )
+            .map_err(s)?;
             i
         }
         None => {
             tx.execute(
                 "INSERT INTO tree_nodes(name,path,node_type,emoji,parent_id,shape,x,y,w,h)
                  VALUES(?1,?2,?3,?4,?5,?6,0,?7,220,?8)",
-                params![name, path, if dir { "directory" } else { "file" }, emoji(&name, dir),
-                        parent, shape, depth as f64 * 320.0, h],
+                params![
+                    name,
+                    path,
+                    if dir { "directory" } else { "file" },
+                    emoji(&name, dir),
+                    parent,
+                    shape,
+                    depth as f64 * 320.0,
+                    h
+                ],
             )
             .map_err(s)?;
             tx.last_insert_rowid()
@@ -819,13 +936,20 @@ fn walk(
                     .collect()
             })
             .unwrap_or_default();
-        kids.sort_by_key(|k| k.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default());
+        kids.sort_by_key(|k| {
+            k.file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default()
+        });
         let mut next_pos = 0usize;
         for k in kids {
             if *cnt >= MAX_NODES {
                 break;
             }
-            let n = k.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let n = k
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
             if IGNORE.contains(&n.as_str()) {
                 continue;
             }
@@ -842,7 +966,8 @@ fn walk(
         xs.iter().sum::<f64>() / xs.len() as f64
     };
     if found.is_none() {
-        tx.execute("UPDATE tree_nodes SET x=?1 WHERE id=?2", params![x, id]).map_err(s)?;
+        tx.execute("UPDATE tree_nodes SET x=?1 WHERE id=?2", params![x, id])
+            .map_err(s)?;
     }
     Ok((id, x))
 }
@@ -861,13 +986,39 @@ pub fn scan(name: &str, root: &Path) -> R<Value> {
 ///   § 002.1.1 : 📄 Creator/GLTF/Cargo.toml  [função_a, função_b(falta)]
 fn build_manifest(name: &str) -> R<Built> {
     let c = open_read_only(name)?;
-    type Row = (i64, String, Option<String>, String, Option<String>, String, Option<String>, String, i64, String);
+    type Row = (
+        i64,
+        String,
+        Option<String>,
+        String,
+        Option<String>,
+        String,
+        Option<String>,
+        String,
+        i64,
+        String,
+    );
     let rows: Vec<Row> = {
         let mut st = c
-            .prepare("SELECT id,name,path,node_type,emoji,idx,link,status,percent,note FROM tree_nodes")
+            .prepare(
+                "SELECT id,name,path,node_type,emoji,idx,link,status,percent,note FROM tree_nodes",
+            )
             .map_err(s)?;
         let v = st
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?)))
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                    r.get(9)?,
+                ))
+            })
             .map_err(s)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(s)?;
@@ -900,23 +1051,36 @@ fn build_manifest(name: &str) -> R<Built> {
             .filter(|x| !x.trim().is_empty())
             .collect();
         let key: Vec<u32> = code.iter().map(|x| x.parse().unwrap_or(0)).collect();
-        let code_txt = if code.is_empty() { "(sem §)".to_string() } else { code.join(".") };
+        let code_txt = if code.is_empty() {
+            "(sem §)".to_string()
+        } else {
+            code.join(".")
+        };
 
         let mut label = match (&r.2, &root) {
             (Some(p), Some(root)) => {
-                let rel = p.strip_prefix(root.as_str()).unwrap_or(p).trim_start_matches('/');
-                if rel.is_empty() { ".".to_string() } else { rel.to_string() }
+                let rel = p
+                    .strip_prefix(root.as_str())
+                    .unwrap_or(p)
+                    .trim_start_matches('/');
+                if rel.is_empty() {
+                    ".".to_string()
+                } else {
+                    rel.to_string()
+                }
             }
             _ => r.1.clone(),
         };
         if r.3 == "directory" && !label.ends_with('/') {
             label.push('/');
         }
-        let icon = r
-            .4
-            .clone()
-            .filter(|e| !e.is_empty())
-            .unwrap_or_else(|| if r.3 == "directory" { "📁".into() } else { "📄".into() });
+        let icon = r.4.clone().filter(|e| !e.is_empty()).unwrap_or_else(|| {
+            if r.3 == "directory" {
+                "📁".into()
+            } else {
+                "📄".into()
+            }
+        });
 
         let funcs: Vec<String> = {
             let mut st = c
@@ -925,19 +1089,51 @@ fn build_manifest(name: &str) -> R<Built> {
             let v = st
                 .query_map([r.0], |f| {
                     let (n, status): (String, String) = (f.get(0)?, f.get(1)?);
-                    Ok(if status == "missing" { format!("{}(falta)", n) } else { n })
+                    Ok(if status == "missing" {
+                        format!("{}(falta)", n)
+                    } else {
+                        n
+                    })
                 })
                 .map_err(s)?
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(s)?;
             v
         };
-        let funcs_txt = if funcs.is_empty() { "—".to_string() } else { funcs.join(", ") };
-        let link_txt = r.6.as_deref().filter(|l| !l.is_empty()).map(|l| format!("  → subprojeto \"{}\"", l)).unwrap_or_default();
-        let state = if r.7 == "concluido" { "concluído" } else { "em andamento" };
-        let note_txt: String = r.9.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(140).collect();
-        let note_txt = if note_txt.is_empty() { String::new() } else { format!(" — {}", note_txt) };
-        entries.push((key, format!("§ {} : {} {}{} | {} | {}% | [{}]{}", code_txt, icon, label, note_txt, state, r.8, funcs_txt, link_txt)));
+        let funcs_txt = if funcs.is_empty() {
+            "—".to_string()
+        } else {
+            funcs.join(", ")
+        };
+        let link_txt =
+            r.6.as_deref()
+                .filter(|l| !l.is_empty())
+                .map(|l| format!("  → subprojeto \"{}\"", l))
+                .unwrap_or_default();
+        let state = if r.7 == "concluido" {
+            "concluído"
+        } else {
+            "em andamento"
+        };
+        let note_txt: String =
+            r.9.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .chars()
+                .take(140)
+                .collect();
+        let note_txt = if note_txt.is_empty() {
+            String::new()
+        } else {
+            format!(" — {}", note_txt)
+        };
+        entries.push((
+            key,
+            format!(
+                "§ {} : {} {}{} | {} | {}% | [{}]{}",
+                code_txt, icon, label, note_txt, state, r.8, funcs_txt, link_txt
+            ),
+        ));
     }
     entries.sort_by(|a, b| match (a.0.is_empty(), b.0.is_empty()) {
         (true, false) => Ordering::Greater,
@@ -956,7 +1152,17 @@ fn build_manifest(name: &str) -> R<Built> {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(s)?;
-    Ok(Built { text, count: entries.len(), files, dirs, fn_done, fn_missing, pct_sum, pct_n, links })
+    Ok(Built {
+        text,
+        count: entries.len(),
+        files,
+        dirs,
+        fn_done,
+        fn_missing,
+        pct_sum,
+        pct_n,
+        links,
+    })
 }
 
 pub fn manifest(name: &str) -> R<Value> {
@@ -1028,7 +1234,10 @@ fn clip(text: &str, budget: &mut usize) -> String {
         }
     }
     *budget = 0;
-    out.push_str(&format!("… ({} linhas omitidas por limite de tamanho)\n", omitted));
+    out.push_str(&format!(
+        "… ({} linhas omitidas por limite de tamanho)\n",
+        omitted
+    ));
     out
 }
 
@@ -1037,9 +1246,19 @@ fn project_key(name: &str) -> String {
     let Ok(c) = open_read_only(name) else {
         return name.trim().to_string();
     };
-    let raw=c.query_row("SELECT value FROM tree_meta WHERE key='meta'",[],|r|r.get::<_,String>(0)).ok();
-    let meta=raw.and_then(|v|serde_json::from_str::<Value>(&v).ok()).unwrap_or_else(||json!({}));
-    meta["project"].as_str().or(meta["parent"].as_str()).unwrap_or(name).to_string()
+    let raw = c
+        .query_row("SELECT value FROM tree_meta WHERE key='meta'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .ok();
+    let meta = raw
+        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
+        .unwrap_or_else(|| json!({}));
+    meta["project"]
+        .as_str()
+        .or(meta["parent"].as_str())
+        .unwrap_or(name)
+        .to_string()
 }
 
 /// Monta o prompt que a IA recebe: contexto da árvore (+ subprojetos) e o objetivo.
@@ -1082,21 +1301,36 @@ pub fn prompt(name: &str, goal: &str, with_sub: bool) -> R<Value> {
         0
     };
 
-    let mut p = format!("# Contexto do projeto \"{}\"\n\n{}\n\n{}\n\n## Mapa do projeto\n", name.trim(), PROMPT_INTRO, PROMPT_HOW_TO_READ);
+    let mut p = format!(
+        "# Contexto do projeto \"{}\"\n\n{}\n\n{}\n\n## Mapa do projeto\n",
+        name.trim(),
+        PROMPT_INTRO,
+        PROMPT_HOW_TO_READ
+    );
     let project = project_key(name);
     if let Ok(catalog) = crate::indices::manifest(&project) {
         if catalog.lines().count() > 2 {
             p.push_str("\n## Catálogo independente de índices lógicos §\n");
-            let excerpt:String=catalog.chars().take(12_000).collect();
+            let excerpt: String = catalog.chars().take(12_000).collect();
             p.push_str(&excerpt);
-            if catalog.chars().count()>12_000 { p.push_str("\n… catálogo truncado pelo limite de contexto."); }
+            if catalog.chars().count() > 12_000 {
+                p.push_str("\n… catálogo truncado pelo limite de contexto.");
+            }
             p.push('\n');
         }
     }
     let mut budget = PROMPT_MAX_CHARS;
     for (i, (sub_name, b)) in sections.iter().enumerate() {
-        let title = if i == 0 { format!("Projeto \"{}\"", sub_name) } else { format!("Subprojeto \"{}\"", sub_name) };
-        p.push_str(&format!("\n### {}\n```\n{}```\n", title, clip(&b.text, &mut budget)));
+        let title = if i == 0 {
+            format!("Projeto \"{}\"", sub_name)
+        } else {
+            format!("Subprojeto \"{}\"", sub_name)
+        };
+        p.push_str(&format!(
+            "\n### {}\n```\n{}```\n",
+            title,
+            clip(&b.text, &mut budget)
+        ));
     }
     p.push_str(&format!(
         "\nResumo: {} arquivos, {} pastas, {} funções existentes, {} funções que faltam. Progresso geral estimado: {}%.\n\n",
@@ -1104,7 +1338,11 @@ pub fn prompt(name: &str, goal: &str, with_sub: bool) -> R<Value> {
     ));
     let goal = goal.trim();
     p.push_str("## Meu objetivo\n");
-    p.push_str(if goal.is_empty() { "Avaliar o estado atual do projeto e dizer o que falta para concluí-lo." } else { goal });
+    p.push_str(if goal.is_empty() {
+        "Avaliar o estado atual do projeto e dizer o que falta para concluí-lo."
+    } else {
+        goal
+    });
     p.push_str("\n\n");
     p.push_str(PROMPT_EXPECT);
     p.push('\n');
@@ -1112,7 +1350,6 @@ pub fn prompt(name: &str, goal: &str, with_sub: bool) -> R<Value> {
     let names: Vec<String> = sections.iter().map(|x| x.0.clone()).collect();
     Ok(json!({ "prompt": p, "chars": p.len(), "trees": names, "progress": progress }))
 }
-
 
 // ---------- Funções registradas de um arquivo ----------
 pub fn functions(name: &str, q: &str) -> R<Value> {
@@ -1265,7 +1502,6 @@ pub fn impact_for_file(root: &Path, changed_abs: &Path) -> Vec<Value> {
     linked
 }
 
-
 #[cfg(test)]
 mod schema_tests {
     use super::*;
@@ -1275,13 +1511,23 @@ mod schema_tests {
         let _dir = crate::storage::paths::TestDataDir::new("tree-schema");
         create("Projeto").unwrap();
         let conn = open("Projeto", false).unwrap();
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         let columns: Vec<String> = {
             let mut stmt = conn.prepare("PRAGMA table_info(tree_arrows)").unwrap();
-            stmt.query_map([], |r| r.get(1)).unwrap().collect::<Result<Vec<_>, _>>().unwrap()
+            stmt.query_map([], |r| r.get(1))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
         };
-        for name in ["arrow_style", "vector_magnitude", "vector_direction", "vector_sense"] {
+        for name in [
+            "arrow_style",
+            "vector_magnitude",
+            "vector_direction",
+            "vector_sense",
+        ] {
             assert!(columns.iter().any(|column| column == name));
         }
         let integrity: String = conn

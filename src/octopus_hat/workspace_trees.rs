@@ -10,8 +10,12 @@ use super::{
 use serde_json::Value;
 use std::path::PathBuf;
 
+fn tree_file_name(name: &str) -> String {
+    format!("{name}.{}", crate::storage::paths::TREE_EXTENSION)
+}
+
 fn tree_path(name: &str) -> PathBuf {
-    crate::storage::paths::trees_dir().join(format!("{name}.sqlite"))
+    crate::storage::paths::trees_dir().join(tree_file_name(name))
 }
 
 /// Carrega uma árvore específica usando exclusivamente a API read-only de tree.rs.
@@ -23,13 +27,23 @@ pub fn load_workspace_tree_knowledge(name: &str) -> Result<KnowledgeBundle, Stri
     // A API proprietária continua responsável pelo schema e pela consulta. Antes de
     // chamá-la, este adaptador garante que o arquivo não é um symlink para fora de trees/.
     let root = crate::storage::paths::trees_dir();
-    let canonical_root = root
-        .canonicalize()
-        .map_err(|error| format!("Diretório de árvores indisponível: {error}"))?;
-    let candidate = root.join(format!("{name}.sqlite"));
-    let canonical_file = candidate
-        .canonicalize()
-        .map_err(|error| format!("Árvore '{name}' indisponível: {error}"))?;
+    let canonical_root = match root.canonicalize() {
+        Ok(path) => path,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!(
+                "A árvore '{name}' não existe: nenhuma árvore foi criada ainda."
+            ));
+        }
+        Err(error) => return Err(format!("Diretório de árvores indisponível: {error}")),
+    };
+    let candidate = root.join(tree_file_name(name));
+    let canonical_file = match candidate.canonicalize() {
+        Ok(path) => path,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!("A árvore '{name}' não existe."));
+        }
+        Err(error) => return Err(format!("Árvore '{name}' indisponível: {error}")),
+    };
     if !canonical_file.starts_with(&canonical_root) || !canonical_file.is_file() {
         return Err("O caminho da árvore está fora do diretório autorizado.".into());
     }
@@ -53,7 +67,7 @@ pub fn load_workspace_tree_knowledge(name: &str) -> Result<KnowledgeBundle, Stri
         reliability: KnowledgeReliability::Observed,
         reference: KnowledgeReference {
             source: KnowledgeSource::ProjectTree,
-            reference_id: format!("Database/trees/{name}.sqlite"),
+            reference_id: format!("Database/trees/{}", tree_file_name(name)),
             path: Some(tree_path(name).display().to_string()),
             revision: None,
         },
@@ -106,9 +120,8 @@ pub fn load_all_workspace_tree_knowledge() -> Result<KnowledgeBundle, String> {
                 }
             }
             Err(error) => {
-                bundle.record_omission(format!(
-                    "Árvore '{name}' não pôde ser consultada: {error}"
-                ))?;
+                bundle
+                    .record_omission(format!("Árvore '{name}' não pôde ser consultada: {error}"))?;
             }
         }
     }
@@ -145,6 +158,6 @@ mod tests {
     fn reports_missing_tree_without_inventing_knowledge() {
         let _guard = crate::storage::paths::TestDataDir::new("octopus-tree-missing");
         let bundle = load_workspace_tree_knowledge("Projeto Ausente").unwrap_err();
-        assert!(bundle.contains("não existe"));
+        assert!(bundle.contains("não existe"), "{bundle}");
     }
 }

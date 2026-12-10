@@ -30,7 +30,9 @@ pub fn load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
         let repo_id = snapshot
             .get("repo_id")
             .and_then(Value::as_str)
-            .ok_or_else(|| "A API do histórico Git não informou a identidade do repositório.".to_string())?;
+            .ok_or_else(|| {
+                "A API do histórico Git não informou a identidade do repositório.".to_string()
+            })?;
         let workspace_path = snapshot
             .get("workspace")
             .and_then(Value::as_str)
@@ -39,7 +41,7 @@ pub fn load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
         if commits.is_empty() {
             if has_more {
                 bundle.record_omission(
-                    "A paginação do histórico Git informou continuidade sem retornar commits."
+                    "A paginação do histórico Git informou continuidade sem retornar commits.",
                 )?;
             }
             break;
@@ -69,9 +71,11 @@ pub fn load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
                 reference: KnowledgeReference {
                     source: KnowledgeSource::GitHistory,
                     reference_id: format!("Database/git.sqlite3#{repo_id}:{offset}"),
-                    path: Some(crate::storage::paths::data_file(
-                        crate::storage::paths::DB_GIT,
-                    ).display().to_string()),
+                    path: Some(
+                        crate::storage::paths::data_file(crate::storage::paths::DB_GIT)
+                            .display()
+                            .to_string(),
+                    ),
                     revision: None,
                 },
                 tags: vec![
@@ -110,7 +114,11 @@ mod tests {
         let guard = crate::storage::paths::TestDataDir::new("octopus-git-history");
         let workspace = guard.path().join("workspace");
         std::fs::create_dir_all(&workspace).unwrap();
-        let workspace_text = workspace.canonicalize().unwrap().to_string_lossy().into_owned();
+        let workspace_text = workspace
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
 
         crate::git_history::store_git_history(
             &workspace_text,
@@ -124,7 +132,8 @@ mod tests {
                 subject: "adapter test".into(),
                 files: vec!["src/lib.rs".into()],
             }],
-        ).unwrap();
+        )
+        .unwrap();
 
         let database = crate::storage::paths::data_file(crate::storage::paths::DB_GIT);
         let before = std::fs::read(&database).unwrap();
@@ -133,8 +142,14 @@ mod tests {
 
         assert_eq!(before, after);
         assert_eq!(bundle.items.len(), 1);
-        assert_eq!(bundle.items[0].reliability, KnowledgeReliability::HistoricalUnverified);
-        assert_eq!(bundle.items[0].reference.source, KnowledgeSource::GitHistory);
+        assert_eq!(
+            bundle.items[0].reliability,
+            KnowledgeReliability::HistoricalUnverified
+        );
+        assert_eq!(
+            bundle.items[0].reference.source,
+            KnowledgeSource::GitHistory
+        );
         assert!(bundle.items[0].content.contains("adapter test"));
         assert!(bundle.items[0].content.contains("src/lib.rs"));
         assert!(bundle.validate().is_ok());

@@ -57,12 +57,20 @@ impl AgentConfig {
     /// Nome do modelo enviado à API ("local" é o que o Llamafile espera).
     pub fn model_id(&self) -> String {
         let m = self.model.trim();
-        if m.is_empty() { "local".to_string() } else { m.to_string() }
+        if m.is_empty() {
+            "local".to_string()
+        } else {
+            m.to_string()
+        }
     }
 
     /// Chave usada nas chamadas (o Yoagent não aceita chave vazia).
     pub fn api_key_or_dummy(&self) -> String {
-        if self.api_key.trim().is_empty() { self.provider.clone() } else { self.api_key.trim().to_string() }
+        if self.api_key.trim().is_empty() {
+            self.provider.clone()
+        } else {
+            self.api_key.trim().to_string()
+        }
     }
 
     /// Versão segura para enviar ao navegador: a API Key nunca sai do servidor.

@@ -82,9 +82,13 @@ pub fn initialize() -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let conn = Connection::open(&path).map_err(|e| e.to_string())?;
-    conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
-    conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
-    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    conn.execute_batch("PRAGMA foreign_keys=ON;")
+        .map_err(|e| e.to_string())?;
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
     if version == SCHEMA_VERSION {
         return validate_schema(&conn);
     }
@@ -98,26 +102,35 @@ pub fn initialize() -> Result<(), String> {
     if objects != 0 {
         return Err("git.sqlite3 já contém objetos sem versão reconhecida. O banco foi preservado sem alterações.".into());
     }
-    conn.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"))
-        .map_err(|e| e.to_string())?;
+    conn.execute_batch(&format!(
+        "BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"
+    ))
+    .map_err(|e| e.to_string())?;
     validate_schema(&conn)
 }
 
 fn validate_schema(conn: &Connection) -> Result<(), String> {
     for table in ["git_repositories", "git_commits", "git_commit_files"] {
-        let exists: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
-            [table], |row| row.get(0)
-        ).map_err(|e| e.to_string())?;
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+                [table],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
         if exists != 1 {
-            return Err(format!("Schema git.sqlite3 inválido: tabela {table} ausente."));
+            return Err(format!(
+                "Schema git.sqlite3 inválido: tabela {table} ausente."
+            ));
         }
     }
     Ok(())
 }
 
 fn connect() -> rusqlite::Result<Connection> {
-    initialize().map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(error))))?;
+    initialize().map_err(|error| {
+        rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(error)))
+    })?;
     let conn = Connection::open(db_path())?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
@@ -146,7 +159,14 @@ pub fn store_git_history(
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT(repo_id, hash) DO UPDATE SET short_hash=excluded.short_hash,
              author=excluded.author, authored_at=excluded.authored_at, subject=excluded.subject",
-            params![repo_id, commit.hash, commit.short_hash, commit.author, commit.authored_at, commit.subject],
+            params![
+                repo_id,
+                commit.hash,
+                commit.short_hash,
+                commit.author,
+                commit.authored_at,
+                commit.subject
+            ],
         )?;
         tx.execute(
             "DELETE FROM git_commit_files WHERE repo_id=?1 AND commit_hash=?2",
@@ -180,24 +200,34 @@ pub fn search_git_history(
     )?;
     let rows = stmt.query_map(
         params![repo_id, query.trim(), pattern, limit.clamp(1, 100) as i64],
-        |row| Ok((
-            row.get::<_, String>(0)?,
-            row.get::<_, String>(1)?,
-            row.get::<_, String>(2)?,
-            row.get::<_, String>(3)?,
-            row.get::<_, String>(4)?,
-        )),
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+            ))
+        },
     )?;
     let records = rows.collect::<rusqlite::Result<Vec<_>>>()?;
     drop(stmt);
     let mut results = Vec::with_capacity(records.len());
     for (hash, short_hash, author, authored_at, subject) in records {
         let mut file_stmt = conn.prepare(
-            "SELECT path FROM git_commit_files WHERE repo_id=?1 AND commit_hash=?2 ORDER BY path"
+            "SELECT path FROM git_commit_files WHERE repo_id=?1 AND commit_hash=?2 ORDER BY path",
         )?;
-        let file_rows = file_stmt.query_map(params![repo_id, hash], |row| row.get::<_, String>(0))?;
+        let file_rows =
+            file_stmt.query_map(params![repo_id, hash], |row| row.get::<_, String>(0))?;
         let files = file_rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        results.push(StoredGitCommit { hash, short_hash, author, authored_at, subject, files });
+        results.push(StoredGitCommit {
+            hash,
+            short_hash,
+            author,
+            authored_at,
+            subject,
+            files,
+        });
     }
     Ok(results)
 }
@@ -215,17 +245,19 @@ pub fn search_changed_files(
          FROM git_commits c JOIN git_commit_files f
            ON f.repo_id=c.repo_id AND f.commit_hash=c.hash
          WHERE c.repo_id=?1 AND (?2='' OR c.subject LIKE ?3 OR f.path LIKE ?3)
-         ORDER BY c.authored_at DESC LIMIT ?4"
+         ORDER BY c.authored_at DESC LIMIT ?4",
     )?;
     let rows = stmt.query_map(
         params![repo_id, query.trim(), pattern, limit.clamp(1, 300) as i64],
-        |row| Ok(GitFileChange {
-            hash: row.get(0)?,
-            short_hash: row.get(1)?,
-            authored_at: row.get(2)?,
-            subject: row.get(3)?,
-            path: row.get(4)?,
-        }),
+        |row| {
+            Ok(GitFileChange {
+                hash: row.get(0)?,
+                short_hash: row.get(1)?,
+                authored_at: row.get(2)?,
+                subject: row.get(3)?,
+                path: row.get(4)?,
+            })
+        },
     )?;
     rows.collect()
 }
@@ -259,18 +291,24 @@ pub fn knowledge_snapshot(
         .canonicalize()
         .map_err(|error| format!("Banco git.sqlite3 indisponível: {error}"))?;
     if !canonical_db.starts_with(&data_dir) || !canonical_db.is_file() {
-        return Err("O banco Git não é um arquivo regular dentro do diretório de dados autorizado.".into());
+        return Err(
+            "O banco Git não é um arquivo regular dentro do diretório de dados autorizado.".into(),
+        );
     }
 
     let conn = Connection::open_with_flags(
         canonical_db,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ).map_err(|error| format!("Não foi possível abrir git.sqlite3 somente para leitura: {error}"))?;
+    )
+    .map_err(|error| format!("Não foi possível abrir git.sqlite3 somente para leitura: {error}"))?;
     conn.busy_timeout(std::time::Duration::from_secs(5))
         .map_err(|error| error.to_string())?;
 
-    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))
-        .map_err(|error| format!("Não foi possível verificar a versão do histórico Git: {error}"))?;
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|error| {
+            format!("Não foi possível verificar a versão do histórico Git: {error}")
+        })?;
     if version != SCHEMA_VERSION {
         return Err(format!(
             "git.sqlite3 possui user_version={version}; esperado {SCHEMA_VERSION}. O OctopusHAT não tentará inicializar ou migrar o banco."
@@ -278,33 +316,48 @@ pub fn knowledge_snapshot(
     }
     validate_schema(&conn)?;
 
-    let repository_exists: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM git_repositories WHERE id=?1 AND root_path=?2",
-        params![repo_id, root_text],
-        |row| row.get(0),
-    ).map_err(|error| format!("Não foi possível validar o repositório no histórico Git: {error}"))?;
+    let repository_exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM git_repositories WHERE id=?1 AND root_path=?2",
+            params![repo_id, root_text],
+            |row| row.get(0),
+        )
+        .map_err(|error| {
+            format!("Não foi possível validar o repositório no histórico Git: {error}")
+        })?;
     if repository_exists == 0 {
         return Err("O workspace ainda não possui histórico Git sincronizado.".into());
     }
 
     let page_limit = limit.clamp(1, 32);
     let query_limit = page_limit.saturating_add(1);
-    let mut stmt = conn.prepare(
-        "SELECT hash, short_hash, author, authored_at, subject
+    let mut stmt = conn
+        .prepare(
+            "SELECT hash, short_hash, author, authored_at, subject
          FROM git_commits WHERE repo_id=?1
-         ORDER BY authored_at DESC, hash DESC LIMIT ?2 OFFSET ?3"
-    ).map_err(|error| error.to_string())?;
-    let rows = stmt.query_map(
-        params![repo_id, query_limit as i64, offset.min(i64::MAX as usize) as i64],
-        |row| Ok((
-            row.get::<_, String>(0)?,
-            row.get::<_, String>(1)?,
-            row.get::<_, String>(2)?,
-            row.get::<_, String>(3)?,
-            row.get::<_, String>(4)?,
-        )),
-    ).map_err(|error| error.to_string())?;
-    let mut records = rows.collect::<rusqlite::Result<Vec<_>>>()
+         ORDER BY authored_at DESC, hash DESC LIMIT ?2 OFFSET ?3",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map(
+            params![
+                repo_id,
+                query_limit as i64,
+                offset.min(i64::MAX as usize) as i64
+            ],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                ))
+            },
+        )
+        .map_err(|error| error.to_string())?;
+    let mut records = rows
+        .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(|error| error.to_string())?;
     drop(stmt);
 
@@ -318,9 +371,11 @@ pub fn knowledge_snapshot(
         let mut file_stmt = conn.prepare(
             "SELECT path FROM git_commit_files WHERE repo_id=?1 AND commit_hash=?2 ORDER BY path"
         ).map_err(|error| error.to_string())?;
-        let file_rows = file_stmt.query_map(params![repo_id, hash], |row| row.get::<_, String>(0))
+        let file_rows = file_stmt
+            .query_map(params![repo_id, hash], |row| row.get::<_, String>(0))
             .map_err(|error| error.to_string())?;
-        let files = file_rows.collect::<rusqlite::Result<Vec<_>>>()
+        let files = file_rows
+            .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(|error| error.to_string())?;
         commits.push(json!({
             "hash": hash,
@@ -351,7 +406,9 @@ mod tests {
         let _dir = crate::storage::paths::TestDataDir::new("git-schema");
         initialize().unwrap();
         let conn = Connection::open(db_path()).unwrap();
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         drop(conn);
         let repo = "/workspace/demo";
@@ -371,7 +428,9 @@ mod tests {
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].path, "src/lib.rs");
         let conn = Connection::open(db_path()).unwrap();
-        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        let integrity: String = conn
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(integrity, "ok");
     }
 
@@ -383,7 +442,9 @@ mod tests {
         drop(conn);
         assert!(initialize().is_err());
         let conn = Connection::open(db_path()).unwrap();
-        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
+        let value: String = conn
+            .query_row("SELECT value FROM preserve_me", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(value, "keep");
     }
 
@@ -392,7 +453,11 @@ mod tests {
         let guard = crate::storage::paths::TestDataDir::new("git-knowledge-snapshot");
         let workspace = guard.path().join("workspace");
         std::fs::create_dir_all(&workspace).unwrap();
-        let workspace_text = workspace.canonicalize().unwrap().to_string_lossy().into_owned();
+        let workspace_text = workspace
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         let record = GitCommitRecord {
             hash: "abc123".into(),
             short_hash: "abc123".into(),
@@ -415,11 +480,14 @@ mod tests {
         let missing_guard = crate::storage::paths::TestDataDir::new("git-knowledge-missing");
         let missing_workspace = missing_guard.path().join("workspace");
         std::fs::create_dir_all(&missing_workspace).unwrap();
-        let missing_text = missing_workspace.canonicalize().unwrap().to_string_lossy().into_owned();
+        let missing_text = missing_workspace
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         let missing_db = crate::storage::paths::data_file(crate::storage::paths::DB_GIT);
         assert!(!missing_db.exists());
         assert!(knowledge_snapshot(&missing_text, 0, 16).is_err());
         assert!(!missing_db.exists());
     }
-
 }

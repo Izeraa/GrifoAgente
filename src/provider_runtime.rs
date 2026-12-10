@@ -7,14 +7,20 @@ use crate::config::AgentConfig;
 use std::collections::HashMap;
 
 fn loopback_host(url: &reqwest::Url) -> bool {
-    matches!(url.host_str(), Some("localhost") | Some("127.0.0.1") | Some("::1"))
+    matches!(
+        url.host_str(),
+        Some("localhost") | Some("127.0.0.1") | Some("::1")
+    )
 }
 
 fn local_http(url: &reqwest::Url) -> bool {
     url.scheme() == "http" && loopback_host(url)
 }
 
-fn eligible(record: &crate::provider_store::ProviderConnectionRecord, explicitly_selected: bool) -> bool {
+fn eligible(
+    record: &crate::provider_store::ProviderConnectionRecord,
+    explicitly_selected: bool,
+) -> bool {
     record.enabled
         && !record.model.trim().is_empty()
         && if record.kind == "local" {
@@ -27,7 +33,9 @@ fn eligible(record: &crate::provider_store::ProviderConnectionRecord, explicitly
 }
 
 fn safe_endpoint(raw: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(raw) else { return false };
+    let Ok(url) = reqwest::Url::parse(raw) else {
+        return false;
+    };
     (url.scheme() == "https" || local_http(&url))
         && url.username().is_empty()
         && url.password().is_none()
@@ -46,7 +54,10 @@ async fn secrets() -> Result<HashMap<String, String>, String> {
 
 /// Verifica a disponibilidade do endpoint antes de enviar o prompt.
 /// Isso permite usar a próxima alternativa quando a conexão está fora do ar.
-async fn probe(record: &crate::provider_store::ProviderConnectionRecord, config: &AgentConfig) -> Result<(), String> {
+async fn probe(
+    record: &crate::provider_store::ProviderConnectionRecord,
+    config: &AgentConfig,
+) -> Result<(), String> {
     let url = format!("{}/models", config.base_url.trim_end_matches('/'));
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(8))
@@ -61,10 +72,18 @@ async fn probe(record: &crate::provider_store::ProviderConnectionRecord, config:
                 .header("anthropic-version", "2023-06-01");
         }
     }
-    let response = request.send().await
-        .map_err(|_| format!("{} está indisponível ou não respondeu ao teste.", record.name))?;
+    let response = request.send().await.map_err(|_| {
+        format!(
+            "{} está indisponível ou não respondeu ao teste.",
+            record.name
+        )
+    })?;
     if !response.status().is_success() {
-        return Err(format!("{} respondeu com HTTP {}.", record.name, response.status()));
+        return Err(format!(
+            "{} respondeu com HTTP {}.",
+            record.name,
+            response.status()
+        ));
     }
     Ok(())
 }
@@ -88,7 +107,9 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
         ordered_ids.push(primary_id);
     }
     for id in &selection.alternative_ids {
-        if !ordered_ids.contains(id) { ordered_ids.push(*id); }
+        if !ordered_ids.contains(id) {
+            ordered_ids.push(*id);
+        }
     }
 
     if !ordered_ids.is_empty() {
@@ -99,12 +120,18 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
                 continue;
             };
             if !eligible(record, true) {
-                failures.push(format!("{} está desabilitada ou não atende aos requisitos de uso.", record.name));
+                failures.push(format!(
+                    "{} está desabilitada ou não atende aos requisitos de uso.",
+                    record.name
+                ));
                 continue;
             }
             let config = match build_config(record, &secrets, legacy) {
                 Ok(config) => config,
-                Err(error) => { failures.push(format!("{}: {error}", record.name)); continue; }
+                Err(error) => {
+                    failures.push(format!("{}: {error}", record.name));
+                    continue;
+                }
             };
             match probe(record, &config).await {
                 Ok(()) => {
@@ -116,7 +143,10 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
                 Err(error) => failures.push(error),
             }
         }
-        return Err(format!("Nenhuma IA selecionada está disponível. {}", failures.join(" ")));
+        return Err(format!(
+            "Nenhuma IA selecionada está disponível. {}",
+            failures.join(" ")
+        ));
     }
 
     // Sem seleção global, mantém o comportamento legado por prioridade,
@@ -144,7 +174,11 @@ fn build_config(
         return Err("A IA principal precisa de uma credencial cadastrada.".into());
     }
     let parsed = reqwest::Url::parse(&record.base_url).ok();
-    if !key.is_empty() && parsed.as_ref().is_some_and(|url| !url.scheme().eq("https") && !local_http(url)) {
+    if !key.is_empty()
+        && parsed
+            .as_ref()
+            .is_some_and(|url| !url.scheme().eq("https") && !local_http(url))
+    {
         return Err("A credencial só pode ser usada com HTTPS ou loopback.".into());
     }
     Ok(AgentConfig {
@@ -160,36 +194,103 @@ fn build_config(
 mod tests {
     use super::*;
 
-    fn record(kind: &str, tier: &str, enabled: bool, model: &str, base_url: &str) -> crate::provider_store::ProviderConnectionRecord {
+    fn record(
+        kind: &str,
+        tier: &str,
+        enabled: bool,
+        model: &str,
+        base_url: &str,
+    ) -> crate::provider_store::ProviderConnectionRecord {
         crate::provider_store::ProviderConnectionRecord {
-            id: 1, name: "teste".into(), provider: "ollama".into(), kind: kind.into(),
-            base_url: base_url.into(), model: model.into(),
-            access_tier: tier.into(), enabled, priority: 0, secret_ref: String::new(),
+            id: 1,
+            name: "teste".into(),
+            provider: "ollama".into(),
+            kind: kind.into(),
+            base_url: base_url.into(),
+            model: model.into(),
+            access_tier: tier.into(),
+            enabled,
+            priority: 0,
+            secret_ref: String::new(),
         }
     }
 
     #[test]
     fn conexao_local_elegivel_mesmo_com_custo_desconhecido() {
-        assert!(eligible(&record("local", "unknown", true, "qwen2.5:1.5b", "http://localhost:11434/v1"), false));
+        assert!(eligible(
+            &record(
+                "local",
+                "unknown",
+                true,
+                "qwen2.5:1.5b",
+                "http://localhost:11434/v1"
+            ),
+            false
+        ));
     }
 
     #[test]
     fn conexao_local_nao_pode_apontar_para_servidor_remoto() {
-        assert!(!eligible(&record("local", "free", true, "model", "https://api.example.com/v1"), false));
-        assert!(!eligible(&record("local", "free", true, "model", "http://192.168.1.20:11434/v1"), false));
+        assert!(!eligible(
+            &record("local", "free", true, "model", "https://api.example.com/v1"),
+            false
+        ));
+        assert!(!eligible(
+            &record(
+                "local",
+                "free",
+                true,
+                "model",
+                "http://192.168.1.20:11434/v1"
+            ),
+            false
+        ));
     }
 
     #[test]
     fn remoto_pago_ou_desconhecido_nao_e_automatico() {
-        assert!(!eligible(&record("direct", "paid", true, "model", "https://api.example.com/v1"), false));
-        assert!(!eligible(&record("direct", "unknown", true, "model", "https://api.example.com/v1"), false));
-        assert!(eligible(&record("direct", "free", true, "model", "https://api.example.com/v1"), false));
+        assert!(!eligible(
+            &record(
+                "direct",
+                "paid",
+                true,
+                "model",
+                "https://api.example.com/v1"
+            ),
+            false
+        ));
+        assert!(!eligible(
+            &record(
+                "direct",
+                "unknown",
+                true,
+                "model",
+                "https://api.example.com/v1"
+            ),
+            false
+        ));
+        assert!(eligible(
+            &record(
+                "direct",
+                "free",
+                true,
+                "model",
+                "https://api.example.com/v1"
+            ),
+            false
+        ));
     }
 
     #[test]
     fn conexao_desabilitada_ou_sem_modelo_e_ignorada() {
-        assert!(!eligible(&record("local", "free", false, "model", "http://localhost:11434/v1"), false));
-        assert!(!eligible(&record("local", "free", true, "", "http://localhost:11434/v1"), false));
+        assert!(!eligible(
+            &record("local", "free", false, "model", "http://localhost:11434/v1"),
+            false
+        ));
+        assert!(!eligible(
+            &record("local", "free", true, "", "http://localhost:11434/v1"),
+            false
+        ));
     }
 
     #[test]

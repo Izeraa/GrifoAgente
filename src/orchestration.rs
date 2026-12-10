@@ -31,7 +31,10 @@ pub fn load() -> rusqlite::Result<Selection> {
         [], |row| Ok((row.get(0)?, row.get(1)?))
     )?;
     let alternative_ids = serde_json::from_str::<Vec<i64>>(&alternatives).unwrap_or_default();
-    Ok(Selection { primary_id, alternative_ids })
+    Ok(Selection {
+        primary_id,
+        alternative_ids,
+    })
 }
 
 pub fn save(selection: &Selection) -> rusqlite::Result<()> {
@@ -39,7 +42,9 @@ pub fn save(selection: &Selection) -> rusqlite::Result<()> {
     let tx = conn.transaction()?;
     let mut unique = Vec::new();
     for id in &selection.alternative_ids {
-        if Some(*id) != selection.primary_id && !unique.contains(id) { unique.push(*id); }
+        if Some(*id) != selection.primary_id && !unique.contains(id) {
+            unique.push(*id);
+        }
     }
     let alternatives = serde_json::to_string(&unique)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;

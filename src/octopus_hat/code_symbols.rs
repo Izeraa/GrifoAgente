@@ -19,12 +19,8 @@ pub fn load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
     let mut call_offset = 0usize;
 
     loop {
-        let snapshot = crate::symbols::knowledge_snapshot(
-            workspace,
-            symbol_offset,
-            call_offset,
-            PAGE_SIZE,
-        )?;
+        let snapshot =
+            crate::symbols::knowledge_snapshot(workspace, symbol_offset, call_offset, PAGE_SIZE)?;
         let symbols = snapshot
             .get("symbols")
             .and_then(Value::as_array)
@@ -44,7 +40,9 @@ pub fn load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
         let repo_id = snapshot
             .get("repo_id")
             .and_then(Value::as_str)
-            .ok_or_else(|| "A API de símbolos não informou a identidade do workspace.".to_string())?;
+            .ok_or_else(|| {
+                "A API de símbolos não informou a identidade do workspace.".to_string()
+            })?;
         let workspace_path = snapshot
             .get("workspace")
             .and_then(Value::as_str)
@@ -53,7 +51,7 @@ pub fn load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
         if symbols.is_empty() && calls.is_empty() {
             if has_more_symbols || has_more_calls {
                 bundle.record_omission(
-                    "A paginação do índice técnico informou continuidade sem retornar registros."
+                    "A paginação do índice técnico informou continuidade sem retornar registros.",
                 )?;
             }
             break;
@@ -66,17 +64,16 @@ pub fn load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
             break;
         }
 
-        let page = serde_json::to_string_pretty(&snapshot)
-            .map_err(|error| format!("Não foi possível serializar a página do índice técnico: {error}"))?;
+        let page = serde_json::to_string_pretty(&snapshot).map_err(|error| {
+            format!("Não foi possível serializar a página do índice técnico: {error}")
+        })?;
         if page.len() > MAX_ITEM_CONTENT_BYTES {
             bundle.record_omission(format!(
                 "Página do índice técnico do workspace '{workspace_path}' excede 64 KiB e foi omitida integralmente."
             ))?;
         } else {
             let item = KnowledgeItem {
-                id: format!(
-                    "code-symbol-index:{repo_id}:s{symbol_offset}:c{call_offset}"
-                ),
+                id: format!("code-symbol-index:{repo_id}:s{symbol_offset}:c{call_offset}"),
                 subject: format!("Índice técnico de código — workspace {repo_id}"),
                 content: page,
                 reliability: KnowledgeReliability::Observed,
@@ -85,9 +82,11 @@ pub fn load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
                     reference_id: format!(
                         "Database/symbols.sqlite3#{repo_id}:s{symbol_offset}:c{call_offset}"
                     ),
-                    path: Some(crate::storage::paths::data_file(
-                        crate::storage::paths::DB_SYMBOLS,
-                    ).display().to_string()),
+                    path: Some(
+                        crate::storage::paths::data_file(crate::storage::paths::DB_SYMBOLS)
+                            .display()
+                            .to_string(),
+                    ),
                     revision: None,
                 },
                 tags: vec![
@@ -130,12 +129,11 @@ mod tests {
         std::fs::write(
             workspace.join("lib.rs"),
             "fn target() {}\nfn caller() { target(); }\nstruct Bird {}\n",
-        ).unwrap();
+        )
+        .unwrap();
 
         crate::symbols::index(workspace.to_str().unwrap()).unwrap();
-        let database = crate::storage::paths::data_file(
-            crate::storage::paths::DB_SYMBOLS,
-        );
+        let database = crate::storage::paths::data_file(crate::storage::paths::DB_SYMBOLS);
         let before = std::fs::read(&database).unwrap();
         let bundle = load_code_symbol_knowledge(workspace.to_str().unwrap()).unwrap();
         let after = std::fs::read(&database).unwrap();
@@ -146,7 +144,9 @@ mod tests {
             item.reliability == KnowledgeReliability::Observed
                 && item.reference.source == KnowledgeSource::CodeSymbolIndex
         }));
-        let content = bundle.items.iter()
+        let content = bundle
+            .items
+            .iter()
             .map(|item| item.content.as_str())
             .collect::<String>();
         assert!(content.contains("target"));
@@ -160,9 +160,7 @@ mod tests {
         let guard = crate::storage::paths::TestDataDir::new("octopus-symbol-index-missing");
         let workspace = guard.path().join("workspace");
         std::fs::create_dir_all(&workspace).unwrap();
-        let database = crate::storage::paths::data_file(
-            crate::storage::paths::DB_SYMBOLS,
-        );
+        let database = crate::storage::paths::data_file(crate::storage::paths::DB_SYMBOLS);
 
         assert!(!database.exists());
         assert!(load_code_symbol_knowledge(workspace.to_str().unwrap()).is_err());

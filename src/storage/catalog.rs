@@ -45,7 +45,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
         lifecycle: Lifecycle::Active,
         rebuildable: true,
         writer: "modules/workspace/projects.rs",
-        reader: "Workspace Manager e task_intelligence.rs",
+        reader: "Workspace Manager e ant_hat.rs",
     },
     DatabaseSpec {
         id: "scheduler",
@@ -65,7 +65,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
         lifecycle: Lifecycle::PerWorkspace,
         rebuildable: false,
         writer: "tree.rs e editor web/grifo",
-        reader: "tree.rs, octopus_hat::git_impact e task_intelligence.rs",
+        reader: "tree.rs, octopus_hat::git_impact e ant_hat.rs",
     },
     DatabaseSpec {
         id: "conversation-memory",
@@ -105,7 +105,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
         lifecycle: Lifecycle::Active,
         rebuildable: false,
         writer: "indices.rs — catálogo, associações e relações §.",
-        reader: "indices.rs, octopus_hat::git_impact e task_intelligence.rs por API proprietária.",
+        reader: "indices.rs, octopus_hat::git_impact e ant_hat.rs por API proprietária.",
     },
     DatabaseSpec {
         id: "code-symbols",
@@ -124,8 +124,8 @@ pub const DATABASES: &[DatabaseSpec] = &[
         owns: "work_tasks, work_task_status_history e work_task_handoffs.",
         lifecycle: Lifecycle::Active,
         rebuildable: false,
-        writer: "task_intelligence.rs — criação, estados e handoffs.",
-        reader: "task_intelligence.rs e sentinel.rs por API proprietária.",
+        writer: "ant_hat.rs — criação, estados e handoffs.",
+        reader: "ant_hat.rs e sentinel.rs por API proprietária.",
     },
     DatabaseSpec {
         id: "sentinel",
@@ -204,17 +204,26 @@ mod tests {
     #[test]
     fn catalog_has_unique_ids_and_files() {
         for (i, left) in DATABASES.iter().enumerate() {
-            assert!(DATABASES.iter().skip(i + 1).all(|right| left.id != right.id));
+            assert!(DATABASES
+                .iter()
+                .skip(i + 1)
+                .all(|right| left.id != right.id));
         }
-        assert!(DATABASES.iter().any(|db| db.id == "trees" && db.lifecycle == Lifecycle::PerWorkspace));
-        assert!(DATABASES.iter().any(|db| db.id == "code-symbols" && db.rebuildable));
+        assert!(DATABASES
+            .iter()
+            .any(|db| db.id == "trees" && db.lifecycle == Lifecycle::PerWorkspace));
+        assert!(DATABASES
+            .iter()
+            .any(|db| db.id == "code-symbols" && db.rebuildable));
     }
 
     #[test]
     fn registry_marks_active_and_planned_databases_honestly() {
         let registry = render_registry();
         assert!(registry.contains("memory.sqlite3") && registry.contains("ATIVO"));
-        assert!(!DATABASES.iter().any(|db| db.lifecycle == Lifecycle::Planned));
+        assert!(!DATABASES
+            .iter()
+            .any(|db| db.lifecycle == Lifecycle::Planned));
         assert!(registry.contains("logical_indices.sqlite3"));
         assert!(registry.contains("Não mover, renomear, apagar"));
     }

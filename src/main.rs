@@ -1,5 +1,3 @@
-mod octopus_hat;
-mod handoff;
 mod ant_hat;
 mod config;
 mod core;
@@ -7,19 +5,21 @@ mod database;
 mod database_intelligence;
 mod git;
 mod git_history;
+mod handoff;
 mod history_memory;
 mod indices;
-mod llm;
 mod llama_runtime;
+mod llm;
 mod modules;
+mod octopus_hat;
 mod orchestration;
 mod provider_catalog;
 mod provider_runtime;
 mod provider_store;
 mod providers;
 mod runner;
-mod server;
 mod sentinel;
+mod server;
 mod storage;
 mod symbols;
 mod tree;
@@ -52,25 +52,26 @@ async fn main() {
         return;
     }
 
-    let saved_config = match tokio::fs::read_to_string(storage::paths::data_file("grifo-config.json")).await {
-        Ok(data) => match serde_json::from_str::<AgentConfig>(&data) {
-            Ok(config) => match config.validate() {
-                Ok(config) => {
-                    println!("Configuração anterior carregada.");
-                    Some(config)
-                }
+    let saved_config =
+        match tokio::fs::read_to_string(storage::paths::data_file("grifo-config.json")).await {
+            Ok(data) => match serde_json::from_str::<AgentConfig>(&data) {
+                Ok(config) => match config.validate() {
+                    Ok(config) => {
+                        println!("Configuração anterior carregada.");
+                        Some(config)
+                    }
+                    Err(error) => {
+                        eprintln!("Configuração anterior inválida: {error}");
+                        None
+                    }
+                },
                 Err(error) => {
-                    eprintln!("Configuração anterior inválida: {error}");
+                    eprintln!("grifo-config.json ilegível: {error}");
                     None
                 }
             },
-            Err(error) => {
-                eprintln!("grifo-config.json ilegível: {error}");
-                None
-            }
-        },
-        Err(_) => None,
-    };
+            Err(_) => None,
+        };
 
     if startup.degraded() {
         eprintln!(
@@ -110,7 +111,9 @@ async fn main() {
         }
         match database_intelligence::initialize() {
             Ok(count) => println!("Database Intelligence: {count} banco(s) documentado(s)."),
-            Err(error) => eprintln!("Database Intelligence não conseguiu atualizar os TXT: {error}"),
+            Err(error) => {
+                eprintln!("Database Intelligence não conseguiu atualizar os TXT: {error}")
+            }
         }
     }
 
@@ -133,7 +136,10 @@ async fn main() {
 
     println!(
         "Executor modular iniciado: {} workers (I/O {}, CPU {}, rede {}).",
-        budget.total_workers(), budget.io_workers, budget.cpu_workers, budget.network_workers
+        budget.total_workers(),
+        budget.io_workers,
+        budget.cpu_workers,
+        budget.network_workers
     );
 
     let app = create_router(state, scheduler);

@@ -67,7 +67,10 @@ impl MissionStatus {
         use self::MissionStatus::*;
         match self {
             Prepared => matches!(next, Running | Cancelled | NeedsUser),
-            Running => matches!(next, Partial | Blocked | Completed | Failed | Cancelled | NeedsUser),
+            Running => matches!(
+                next,
+                Partial | Blocked | Completed | Failed | Cancelled | NeedsUser
+            ),
             Partial => matches!(next, Running | Blocked | Completed | Cancelled | NeedsUser),
             Blocked => matches!(next, Running | Cancelled | NeedsUser),
             Failed => matches!(next, Running | Cancelled),
@@ -141,7 +144,6 @@ impl MissionControl {
     }
 }
 
-
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -184,7 +186,9 @@ CREATE INDEX idx_work_task_handoffs_task ON work_task_handoffs(task_id,version);
 ";
 
 fn db() -> rusqlite::Result<Connection> {
-    let conn = Connection::open(crate::storage::paths::data_file(crate::storage::paths::DB_WORK_TASKS))?;
+    let conn = Connection::open(crate::storage::paths::data_file(
+        crate::storage::paths::DB_WORK_TASKS,
+    ))?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.execute_batch("PRAGMA foreign_keys=ON;")?;
     Ok(conn)
@@ -206,15 +210,22 @@ pub fn initialize() -> rusqlite::Result<()> {
     if objects != 0 {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    conn.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"))?;
+    conn.execute_batch(&format!(
+        "BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"
+    ))?;
     validate_schema(&conn)
 }
 
 fn validate_schema(conn: &Connection) -> rusqlite::Result<()> {
-    for table in ["work_tasks", "work_task_status_history", "work_task_handoffs"] {
+    for table in [
+        "work_tasks",
+        "work_task_status_history",
+        "work_task_handoffs",
+    ] {
         let exists: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
-            [table], |row| row.get(0)
+            [table],
+            |row| row.get(0),
         )?;
         if exists != 1 {
             return Err(rusqlite::Error::InvalidQuery);
@@ -238,7 +249,9 @@ pub struct CreateWorkTask {
     pub required_checks: Vec<String>,
 }
 
-fn default_mode() -> String { "guided".to_string() }
+fn default_mode() -> String {
+    "guided".to_string()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkTask {
@@ -261,7 +274,9 @@ fn clean_list(items: &[String], field: &str) -> Result<Vec<String>, String> {
     let mut clean = Vec::new();
     for item in items {
         let value = item.trim();
-        if value.is_empty() { continue; }
+        if value.is_empty() {
+            continue;
+        }
         if value.len() > 500 {
             return Err(format!("Um item de '{field}' ultrapassa 500 caracteres."));
         }
@@ -306,9 +321,18 @@ pub fn create(input: CreateWorkTask) -> Result<WorkTask, String> {
     conn.execute(
         "INSERT INTO work_tasks(goal,mode,scope_json,non_goals_json,acceptance_json,checks_json)
          VALUES(?1,?2,?3,?4,?5,?6)",
-        params![goal, mode, scope_json, non_goals_json, acceptance_json, checks_json],
-    ).map_err(|e| e.to_string())?;
-    get(conn.last_insert_rowid()).map_err(|e| e.to_string())?
+        params![
+            goal,
+            mode,
+            scope_json,
+            non_goals_json,
+            acceptance_json,
+            checks_json
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    get(conn.last_insert_rowid())
+        .map_err(|e| e.to_string())?
         .ok_or_else(|| "A tarefa foi salva, mas não pôde ser recuperada.".to_string())
 }
 
@@ -330,7 +354,9 @@ fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkTask> {
 const SELECT_TASK: &str = "SELECT id,goal,mode,scope_json,non_goals_json,acceptance_json,checks_json,status,created_at,updated_at FROM work_tasks";
 
 pub fn get(id: i64) -> rusqlite::Result<Option<WorkTask>> {
-    db()?.query_row(&format!("{SELECT_TASK} WHERE id=?1"), [id], from_row).optional()
+    db()?
+        .query_row(&format!("{SELECT_TASK} WHERE id=?1"), [id], from_row)
+        .optional()
 }
 
 pub fn list() -> rusqlite::Result<Vec<WorkTask>> {
@@ -339,7 +365,6 @@ pub fn list() -> rusqlite::Result<Vec<WorkTask>> {
     let rows = stmt.query_map([], from_row)?;
     rows.collect()
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateWorkTaskStatus {
@@ -359,42 +384,86 @@ pub fn set_status(id: i64, status: &str, note: &str) -> Result<WorkTask, String>
     set_status_with_source(id, status, note, "user")
 }
 
-pub fn set_status_with_source(id: i64, status: &str, note: &str, source: &str) -> Result<WorkTask, String> {
-    const VALID: &[&str] = &["prepared", "running", "partial", "blocked", "completed", "failed", "cancelled", "needs_user"];
-    if !matches!(source, "user" | "sentinel") { return Err("Origem de transição inválida.".into()); }
+pub fn set_status_with_source(
+    id: i64,
+    status: &str,
+    note: &str,
+    source: &str,
+) -> Result<WorkTask, String> {
+    const VALID: &[&str] = &[
+        "prepared",
+        "running",
+        "partial",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled",
+        "needs_user",
+    ];
+    if !matches!(source, "user" | "sentinel") {
+        return Err("Origem de transição inválida.".into());
+    }
     let next = status.trim().to_ascii_lowercase();
-    if !VALID.contains(&next.as_str()) { return Err("Estado inválido.".into()); }
+    if !VALID.contains(&next.as_str()) {
+        return Err("Estado inválido.".into());
+    }
     let note = note.trim();
-    if note.len() > 2000 { return Err("A observação aceita no máximo 2.000 caracteres.".into()); }
+    if note.len() > 2000 {
+        return Err("A observação aceita no máximo 2.000 caracteres.".into());
+    }
     let mut conn = db().map_err(|e| e.to_string())?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
-    let current: Option<String> = tx.query_row("SELECT status FROM work_tasks WHERE id=?1", [id], |row| row.get(0)).optional().map_err(|e| e.to_string())?;
+    let current: Option<String> = tx
+        .query_row("SELECT status FROM work_tasks WHERE id=?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(|e| e.to_string())?;
     let current = current.ok_or_else(|| "Tarefa não encontrada.".to_string())?;
-    if !status_transition_allowed(&current, &next) { return Err(format!("Transição de '{}' para '{}' não permitida.", current, next)); }
-    tx.execute("UPDATE work_tasks SET status=?1, updated_at=datetime('now') WHERE id=?2", params![next, id]).map_err(|e| e.to_string())?;
+    if !status_transition_allowed(&current, &next) {
+        return Err(format!(
+            "Transição de '{}' para '{}' não permitida.",
+            current, next
+        ));
+    }
+    tx.execute(
+        "UPDATE work_tasks SET status=?1, updated_at=datetime('now') WHERE id=?2",
+        params![next, id],
+    )
+    .map_err(|e| e.to_string())?;
     tx.execute("INSERT INTO work_task_status_history(task_id,from_status,to_status,note,source) VALUES(?1,?2,?3,?4,?5)", params![id, current, next, note, source]).map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
-    get(id).map_err(|e| e.to_string())?.ok_or_else(|| "Tarefa atualizada, mas não pôde ser recuperada.".into())
+    get(id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Tarefa atualizada, mas não pôde ser recuperada.".into())
 }
 pub fn status_history(id: i64) -> rusqlite::Result<Vec<Value>> {
     let conn = db()?;
     let mut stmt = conn.prepare(
         "SELECT from_status,to_status,note,source,created_at FROM work_task_status_history WHERE task_id=?1 ORDER BY id"
     )?;
-    let rows = stmt.query_map([id], |row| Ok(json!({
-        "from": row.get::<_, String>(0)?,
-        "to": row.get::<_, String>(1)?,
-        "note": row.get::<_, String>(2)?,
-        "source": row.get::<_, String>(3)?,
-        "created_at": row.get::<_, String>(4)?
-    })))?;
+    let rows = stmt.query_map([id], |row| {
+        Ok(json!({
+            "from": row.get::<_, String>(0)?,
+            "to": row.get::<_, String>(1)?,
+            "note": row.get::<_, String>(2)?,
+            "source": row.get::<_, String>(3)?,
+            "created_at": row.get::<_, String>(4)?
+        }))
+    })?;
     rows.collect()
 }
 
 fn render_packet(task: &WorkTask) -> String {
     let bullets = |items: &[String], empty: &str| {
-        if items.is_empty() { format!("- {empty}\n") }
-        else { items.iter().map(|item| format!("- {item}\n")).collect::<String>() }
+        if items.is_empty() {
+            format!("- {empty}\n")
+        } else {
+            items
+                .iter()
+                .map(|item| format!("- {item}\n"))
+                .collect::<String>()
+        }
     };
     let mode_instruction = if task.mode == "free" {
         "Você tem liberdade para escolher a estratégia e a ordem das ferramentas. Preserve o objetivo e o escopo."
@@ -416,9 +485,9 @@ fn render_packet(task: &WorkTask) -> String {
 
 fn goal_terms(goal: &str) -> Vec<String> {
     const STOPWORDS: &[&str] = &[
-        "para", "como", "com", "que", "mais", "menos", "sobre", "pelo", "pela",
-        "pelos", "pelas", "dos", "das", "uma", "uns", "nas", "nos", "por",
-        "entre", "este", "esta", "isso", "essa", "esse", "ainda", "onde",
+        "para", "como", "com", "que", "mais", "menos", "sobre", "pelo", "pela", "pelos", "pelas",
+        "dos", "das", "uma", "uns", "nas", "nos", "por", "entre", "este", "esta", "isso", "essa",
+        "esse", "ainda", "onde",
     ];
     let mut terms = Vec::new();
     for raw in goal.split(|c: char| !c.is_alphanumeric() && c != '_') {
@@ -437,8 +506,9 @@ fn goal_terms(goal: &str) -> Vec<String> {
 /// Recupera apenas mapas já cadastrados e estado Git atual. Não varre nem modifica o projeto.
 fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
     let terms = goal_terms(goal);
-    let indexed_symbols = crate::modules::workspace::projects::search_symbols(workspace, &terms, 24)
-        .unwrap_or_else(|_| json!({"success":false,"symbols":[]}));
+    let indexed_symbols =
+        crate::modules::workspace::projects::search_symbols(workspace, &terms, 24)
+            .unwrap_or_else(|_| json!({"success":false,"symbols":[]}));
     let mut candidates: Vec<(usize, String, String)> = Vec::new();
     let tree_list = crate::tree::list().unwrap_or_else(|_| json!({"trees":[]}));
     if let Some(names) = tree_list["trees"].as_array() {
@@ -446,7 +516,10 @@ fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
             if let Ok(manifest) = crate::tree::manifest(name) {
                 let text = manifest["manifest"].as_str().unwrap_or("").to_string();
                 let haystack = format!("{} {}", name, text).to_lowercase();
-                let score = terms.iter().filter(|term| haystack.contains(term.as_str())).count();
+                let score = terms
+                    .iter()
+                    .filter(|term| haystack.contains(term.as_str()))
+                    .count();
                 candidates.push((score, name.to_string(), text));
             }
         }
@@ -455,10 +528,14 @@ fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
     let mut sections = Vec::new();
     let mut remaining = 10_000usize;
     for (score, name, manifest) in candidates.into_iter().filter(|item| item.0 > 0).take(3) {
-        if remaining == 0 { break; }
+        if remaining == 0 {
+            break;
+        }
         let mut excerpt = String::new();
         for line in manifest.lines() {
-            if excerpt.len() + line.len() + 1 > remaining { break; }
+            if excerpt.len() + line.len() + 1 > remaining {
+                break;
+            }
             excerpt.push_str(line);
             excerpt.push('\n');
         }
@@ -493,13 +570,20 @@ fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
 }
 
 pub fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result<Value, String> {
-    let task = get(id).map_err(|e| e.to_string())?
+    let task = get(id)
+        .map_err(|e| e.to_string())?
         .ok_or_else(|| "Tarefa não encontrada.".to_string())?;
     let history = status_history(id).map_err(|e| e.to_string())?;
     let continuity = crate::sentinel::task_continuity(id).map_err(|e| e.to_string())?;
     let mut content = render_packet(&task);
-    let artifacts = continuity["artifacts"].as_array().cloned().unwrap_or_default();
-    let missions = continuity["missions"].as_array().cloned().unwrap_or_default();
+    let artifacts = continuity["artifacts"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let missions = continuity["missions"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let events = continuity["events"].as_array().cloned().unwrap_or_default();
     if !history.is_empty() || !artifacts.is_empty() || !missions.is_empty() || !events.is_empty() {
         content.push_str("\n## Estado e histórico da tarefa\n");
@@ -519,21 +603,31 @@ pub fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result
                 artifact["operation"].as_str().unwrap_or("operação"),
                 artifact["before_sha256"].as_str().unwrap_or("ausente"),
                 artifact["after_sha256"].as_str().unwrap_or("ausente"),
-                artifact["validation_status"].as_str().unwrap_or("não verificado")
+                artifact["validation_status"]
+                    .as_str()
+                    .unwrap_or("não verificado")
             ));
         }
         for mission in missions.iter().take(10) {
             content.push_str(&format!(
                 "- Missão #{}: {} · {} · eventos: {} · executor: {}/{}\n",
-                mission["id"], mission["status"], mission["started_at"], mission["event_count"],
-                mission["executor_provider"], mission["executor_model"]
+                mission["id"],
+                mission["status"],
+                mission["started_at"],
+                mission["event_count"],
+                mission["executor_provider"],
+                mission["executor_model"]
             ));
         }
         content.push_str("\n## Eventos observados\n");
         for event in events.iter().take(40) {
             content.push_str(&format!(
                 "- Evento #{} · ferramenta: {} · estado: {} · {} · resultado com {} caracteres\n",
-                event["id"], event["tool"], event["status"], event["created_at"], event["result_chars"]
+                event["id"],
+                event["tool"],
+                event["status"],
+                event["created_at"],
+                event["result_chars"]
             ));
         }
     }
@@ -546,10 +640,11 @@ pub fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result
     } else {
         content.push_str("\n## Contexto adicional do projeto\nNão foi possível recuperar a pasta de trabalho nesta chamada; não presuma que mapas, Git ou índices foram consultados.\n");
     }
-    let historical_context = workspace.map(|root| {
-        crate::history_memory::search_conversations(root, &goal_terms(&task.goal))
-    });
-    let context_audit = if let (Some(root), Some(historical)) = (workspace, historical_context.as_ref()) {
+    let historical_context = workspace
+        .map(|root| crate::history_memory::search_conversations(root, &goal_terms(&task.goal)));
+    let context_audit = if let (Some(root), Some(historical)) =
+        (workspace, historical_context.as_ref())
+    {
         match crate::history_memory::record_context_audit(root, id, &task.goal, historical) {
             Ok(record) => Some(json!({
                 "historical_memory": historical,
@@ -561,9 +656,11 @@ pub fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result
                 "historical_memory": historical,
                 "audit_recorded": false,
                 "audit_error": error
-            }))
+            })),
         }
-    } else { None };
+    } else {
+        None
+    };
     if let Some(historical) = &historical_context {
         content.push_str("\n## Memória histórica consultada (não verificada)\n");
         content.push_str("O conteúdo abaixo vem de conversas antigas. Ele registra afirmações e decisões passadas, não fatos automaticamente confirmados. Decisões antigas podem ter sido abandonadas; valide-as no projeto atual.\n");
@@ -571,7 +668,9 @@ pub fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result
         content.push('\n');
         content.push_str("Se uma informação histórica importante estiver ausente, solicite ao Grifo a expansão do contexto em vez de presumir que ela não existe.\n");
     }
-    Ok(json!({"success":true,"task":task,"packet":content,"history":history,"continuity":continuity,"project_context":project_context,"historical_context":historical_context,"context_audit":context_audit}))
+    Ok(
+        json!({"success":true,"task":task,"packet":content,"history":history,"continuity":continuity,"project_context":project_context,"historical_context":historical_context,"context_audit":context_audit}),
+    )
 }
 
 pub fn context_packet(id: i64) -> Result<Value, String> {
@@ -587,17 +686,23 @@ pub fn create_handoff_with_workspace(id: i64, workspace: Option<&str>) -> Result
     let snapshot = serde_json::to_string(&context).map_err(|e| e.to_string())?;
     let conn = db().map_err(|e| e.to_string())?;
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    let version: i64 = tx.query_row(
-        "SELECT COALESCE(MAX(version),0)+1 FROM work_task_handoffs WHERE task_id=?1",
-        [id], |row| row.get(0)
-    ).map_err(|e| e.to_string())?;
+    let version: i64 = tx
+        .query_row(
+            "SELECT COALESCE(MAX(version),0)+1 FROM work_task_handoffs WHERE task_id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
     tx.execute(
         "INSERT INTO work_task_handoffs(task_id,version,snapshot_json) VALUES(?1,?2,?3)",
-        params![id,version,snapshot]
-    ).map_err(|e| e.to_string())?;
+        params![id, version, snapshot],
+    )
+    .map_err(|e| e.to_string())?;
     let handoff_id = tx.last_insert_rowid();
     tx.commit().map_err(|e| e.to_string())?;
-    Ok(json!({"success":true,"handoff_id":handoff_id,"task_id":id,"version":version,"snapshot":context}))
+    Ok(
+        json!({"success":true,"handoff_id":handoff_id,"task_id":id,"version":version,"snapshot":context}),
+    )
 }
 
 pub fn list_handoffs(id: i64) -> rusqlite::Result<Vec<Value>> {
@@ -633,10 +738,16 @@ mod tests {
     #[test]
     fn task_packet_keeps_goal_and_selected_mode() {
         let task = WorkTask {
-            id: 7, goal: "Implementar o módulo".into(), mode: "free".into(),
-            scope: vec!["src/".into()], non_goals: vec!["Não refatorar o restante".into()],
-            acceptance_criteria: vec!["cargo test passa".into()], required_checks: vec![],
-            status: "prepared".into(), created_at: "now".into(), updated_at: "now".into(),
+            id: 7,
+            goal: "Implementar o módulo".into(),
+            mode: "free".into(),
+            scope: vec!["src/".into()],
+            non_goals: vec!["Não refatorar o restante".into()],
+            acceptance_criteria: vec!["cargo test passa".into()],
+            required_checks: vec![],
+            status: "prepared".into(),
+            created_at: "now".into(),
+            updated_at: "now".into(),
         };
         let packet = render_packet(&task);
         assert!(packet.contains("Implementar o módulo"));
@@ -659,13 +770,23 @@ mod tests {
     #[test]
     fn rejects_empty_goal_and_unknown_mode() {
         assert!(create(CreateWorkTask {
-            goal: " ".into(), mode: "guided".into(), scope: vec![], non_goals: vec![],
-            acceptance_criteria: vec![], required_checks: vec![]
-        }).is_err());
+            goal: " ".into(),
+            mode: "guided".into(),
+            scope: vec![],
+            non_goals: vec![],
+            acceptance_criteria: vec![],
+            required_checks: vec![]
+        })
+        .is_err());
         assert!(create(CreateWorkTask {
-            goal: "implementar".into(), mode: "automatic".into(), scope: vec![], non_goals: vec![],
-            acceptance_criteria: vec![], required_checks: vec![]
-        }).is_err());
+            goal: "implementar".into(),
+            mode: "automatic".into(),
+            scope: vec![],
+            non_goals: vec![],
+            acceptance_criteria: vec![],
+            required_checks: vec![]
+        })
+        .is_err());
     }
 
     #[test]
@@ -673,7 +794,9 @@ mod tests {
         let _dir = crate::storage::paths::TestDataDir::new("work-tasks-schema");
         initialize().unwrap();
         let conn = db().unwrap();
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         drop(conn);
         let task = create(CreateWorkTask {
@@ -683,10 +806,13 @@ mod tests {
             non_goals: vec![],
             acceptance_criteria: vec!["testes passam".into()],
             required_checks: vec![],
-        }).unwrap();
+        })
+        .unwrap();
         assert_eq!(task.goal, "Validar banco de tarefas");
         let conn = db().unwrap();
-        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        let integrity: String = conn
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(integrity, "ok");
     }
 
@@ -698,8 +824,9 @@ mod tests {
         drop(conn);
         assert!(initialize().is_err());
         let conn = db().unwrap();
-        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
+        let value: String = conn
+            .query_row("SELECT value FROM preserve_me", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(value, "keep");
     }
-
 }

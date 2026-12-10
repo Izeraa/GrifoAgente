@@ -14,6 +14,7 @@
 //! ferramenta `bash` do Yoagent NÃO é usada de propósito: ela roda comandos
 //! livres no seu computador.
 
+use async_trait::async_trait;
 use axum::{
     extract::State,
     http::StatusCode,
@@ -25,13 +26,12 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
-use sha2::{Digest, Sha256};
-use yoagent::types::{ToolError, ToolResult};
-use async_trait::async_trait;
 use tokio::sync::mpsc;
 use tokio_stream::{wrappers::UnboundedReceiverStream, StreamExt};
+use yoagent::types::{ToolError, ToolResult};
 
 use yoagent::provider::ModelConfig;
 use yoagent::tools::{EditFileTool, ListFilesTool, ReadFileTool, SearchTool, WriteFileTool};
@@ -81,10 +81,16 @@ pub struct ChatRequest {
     #[serde(default = "default_chat_mode")]
     pub mode: String,
 }
-fn default_chat_mode() -> String { "guided".to_string() }
+fn default_chat_mode() -> String {
+    "guided".to_string()
+}
 
 fn json_error(status: StatusCode, message: &str) -> Response {
-    (status, Json(json!({ "success": false, "message": message }))).into_response()
+    (
+        status,
+        Json(json!({ "success": false, "message": message })),
+    )
+        .into_response()
 }
 
 fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
@@ -92,9 +98,7 @@ fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
 
     let mut tools: Vec<Box<dyn AgentTool>> = vec![
         Box::new(ListFilesTool::default().with_allowed_paths(allowed.clone())),
-        Box::new(
-            ReadFileTool::default().with_allowed_paths(allowed.clone()),
-        ),
+        Box::new(ReadFileTool::default().with_allowed_paths(allowed.clone())),
         Box::new(
             SearchTool::default()
                 .with_root(folder.to_string())
@@ -102,17 +106,35 @@ fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
         ),
     ];
 
-    tools.push(Box::new(ReadRangeTool { root: PathBuf::from(folder) }));
-    tools.push(Box::new(GitInspectTool { root: PathBuf::from(folder) }));
-    tools.push(Box::new(GitSyncTool { root: PathBuf::from(folder) }));
-    tools.push(Box::new(GitHistorySearchTool { root: PathBuf::from(folder) }));
-    tools.push(Box::new(GitTreeImpactTool { root: PathBuf::from(folder) }));
-    tools.push(Box::new(SymbolIndexTool { root: PathBuf::from(folder) }));
-    tools.push(Box::new(SymbolImpactTool { root: PathBuf::from(folder) }));
-    tools.push(Box::new(ChangedSymbolsTool { root: PathBuf::from(folder) }));
+    tools.push(Box::new(ReadRangeTool {
+        root: PathBuf::from(folder),
+    }));
+    tools.push(Box::new(GitInspectTool {
+        root: PathBuf::from(folder),
+    }));
+    tools.push(Box::new(GitSyncTool {
+        root: PathBuf::from(folder),
+    }));
+    tools.push(Box::new(GitHistorySearchTool {
+        root: PathBuf::from(folder),
+    }));
+    tools.push(Box::new(GitTreeImpactTool {
+        root: PathBuf::from(folder),
+    }));
+    tools.push(Box::new(SymbolIndexTool {
+        root: PathBuf::from(folder),
+    }));
+    tools.push(Box::new(SymbolImpactTool {
+        root: PathBuf::from(folder),
+    }));
+    tools.push(Box::new(ChangedSymbolsTool {
+        root: PathBuf::from(folder),
+    }));
 
     if write {
-        tools.push(Box::new(PatchFileTool { root: PathBuf::from(folder) }));
+        tools.push(Box::new(PatchFileTool {
+            root: PathBuf::from(folder),
+        }));
         tools.push(Box::new(
             WriteFileTool::new().with_allowed_paths(allowed.clone()),
         ));
@@ -125,40 +147,59 @@ fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
 const MAX_WORKSPACE_FILE_BYTES: u64 = 200_000;
 
 fn resolve_workspace_file(root: &Path, requested: &str) -> Result<PathBuf, ToolError> {
-    let canonical_root = root.canonicalize()
+    let canonical_root = root
+        .canonicalize()
         .map_err(|e| ToolError::Failed(format!("Pasta autorizada indisponível: {e}")))?;
     let requested_path = Path::new(requested.trim());
     if requested.trim().is_empty() {
-        return Err(ToolError::InvalidArgs("Informe o caminho do arquivo.".into()));
+        return Err(ToolError::InvalidArgs(
+            "Informe o caminho do arquivo.".into(),
+        ));
     }
     let candidate = if requested_path.is_absolute() {
         requested_path.to_path_buf()
     } else {
         canonical_root.join(requested_path)
     };
-    let canonical = candidate.canonicalize()
+    let canonical = candidate
+        .canonicalize()
         .map_err(|e| ToolError::NotFound(format!("Arquivo não encontrado: {e}")))?;
     if !canonical.starts_with(&canonical_root) {
-        return Err(ToolError::InvalidArgs("Caminho fora da pasta autorizada.".into()));
+        return Err(ToolError::InvalidArgs(
+            "Caminho fora da pasta autorizada.".into(),
+        ));
     }
     let metadata = std::fs::metadata(&canonical)
         .map_err(|e| ToolError::Failed(format!("Não foi possível consultar o arquivo: {e}")))?;
     if !metadata.is_file() {
-        return Err(ToolError::InvalidArgs("O caminho não é um arquivo regular.".into()));
+        return Err(ToolError::InvalidArgs(
+            "O caminho não é um arquivo regular.".into(),
+        ));
     }
     if metadata.len() > MAX_WORKSPACE_FILE_BYTES {
-        return Err(ToolError::InvalidArgs("Arquivo excede o limite de 200 KB.".into()));
+        return Err(ToolError::InvalidArgs(
+            "Arquivo excede o limite de 200 KB.".into(),
+        ));
     }
     Ok(canonical)
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
-fn apply_unique_patch(original: &str, expected: &str, replacement: &str) -> Result<String, ToolError> {
+fn apply_unique_patch(
+    original: &str,
+    expected: &str,
+    replacement: &str,
+) -> Result<String, ToolError> {
     if expected.is_empty() {
-        return Err(ToolError::InvalidArgs("O trecho esperado não pode ser vazio.".into()));
+        return Err(ToolError::InvalidArgs(
+            "O trecho esperado não pode ser vazio.".into(),
+        ));
     }
     let count = original.matches(expected).count();
     if count != 1 {
@@ -168,7 +209,9 @@ fn apply_unique_patch(original: &str, expected: &str, replacement: &str) -> Resu
     }
     let updated = original.replacen(expected, replacement, 1);
     if updated.len() as u64 > MAX_WORKSPACE_FILE_BYTES {
-        return Err(ToolError::InvalidArgs("O resultado ultrapassa 200 KB.".into()));
+        return Err(ToolError::InvalidArgs(
+            "O resultado ultrapassa 200 KB.".into(),
+        ));
     }
     Ok(updated)
 }
@@ -182,17 +225,27 @@ fn line_excerpt(content: &str, start: usize, end: usize) -> Result<(String, usiz
             "Intervalo inválido: informe até 501 linhas.".into(),
         ));
     }
-    let excerpt = content.lines().skip(start - 1).take(end - start + 1)
-        .collect::<Vec<_>>().join("\n");
+    let excerpt = content
+        .lines()
+        .skip(start - 1)
+        .take(end - start + 1)
+        .collect::<Vec<_>>()
+        .join("\n");
     Ok((excerpt, total))
 }
 
-struct ReadRangeTool { root: PathBuf }
+struct ReadRangeTool {
+    root: PathBuf,
+}
 
 #[async_trait]
 impl AgentTool for ReadRangeTool {
-    fn name(&self) -> &str { "read_range" }
-    fn label(&self) -> &str { "Ler trecho de arquivo" }
+    fn name(&self) -> &str {
+        "read_range"
+    }
+    fn label(&self) -> &str {
+        "Ler trecho de arquivo"
+    }
     fn description(&self) -> &str {
         "Lê um intervalo de até 501 linhas de um arquivo textual dentro da pasta autorizada. Prefira esta ferramenta para inspecionar partes de arquivos grandes."
     }
@@ -208,13 +261,19 @@ impl AgentTool for ReadRangeTool {
         })
     }
     async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
-        let path = params["path"].as_str()
+        let path = params["path"]
+            .as_str()
             .ok_or_else(|| ToolError::InvalidArgs("Parâmetro 'path' obrigatório.".into()))?;
         let start = params["start"].as_u64().unwrap_or(1) as usize;
-        let end = params["end"].as_u64().unwrap_or(start.saturating_add(79) as u64) as usize;
+        let end = params["end"]
+            .as_u64()
+            .unwrap_or(start.saturating_add(79) as u64) as usize;
         let file = resolve_workspace_file(&self.root, path)?;
-        let content = tokio::fs::read_to_string(&file).await
-            .map_err(|e| ToolError::Failed(format!("Arquivo não é texto UTF-8 ou não pôde ser lido: {e}")))?;
+        let content = tokio::fs::read_to_string(&file).await.map_err(|e| {
+            ToolError::Failed(format!(
+                "Arquivo não é texto UTF-8 ou não pôde ser lido: {e}"
+            ))
+        })?;
         let (excerpt, total) = line_excerpt(&content, start, end)?;
         let output = json!({
             "path": file.to_string_lossy(),
@@ -225,18 +284,26 @@ impl AgentTool for ReadRangeTool {
             "content": excerpt
         });
         Ok(ToolResult {
-            content: vec![Content::Text { text: output.to_string() }],
+            content: vec![Content::Text {
+                text: output.to_string(),
+            }],
             details: output,
         })
     }
 }
 
-struct PatchFileTool { root: PathBuf }
+struct PatchFileTool {
+    root: PathBuf,
+}
 
 #[async_trait]
 impl AgentTool for PatchFileTool {
-    fn name(&self) -> &str { "patch_file" }
-    fn label(&self) -> &str { "Aplicar patch seguro" }
+    fn name(&self) -> &str {
+        "patch_file"
+    }
+    fn label(&self) -> &str {
+        "Aplicar patch seguro"
+    }
     fn description(&self) -> &str {
         "Altera um trecho literal único de um arquivo existente. Exige SHA-256 atual do arquivo (obtido lendo o conteúdo), cria backup, recusa trechos ausentes/duplicados e verifica novamente a versão antes de substituir. Só funciona dentro da pasta autorizada."
     }
@@ -253,32 +320,42 @@ impl AgentTool for PatchFileTool {
         })
     }
     async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
-        let path = params["path"].as_str()
+        let path = params["path"]
+            .as_str()
             .ok_or_else(|| ToolError::InvalidArgs("Parâmetro 'path' obrigatório.".into()))?;
-        let expected_hash = params["expected_hash"].as_str()
-            .ok_or_else(|| ToolError::InvalidArgs("Informe expected_hash (SHA-256 atual).".into()))?;
-        let expected = params["expected"].as_str()
+        let expected_hash = params["expected_hash"].as_str().ok_or_else(|| {
+            ToolError::InvalidArgs("Informe expected_hash (SHA-256 atual).".into())
+        })?;
+        let expected = params["expected"]
+            .as_str()
             .ok_or_else(|| ToolError::InvalidArgs("Parâmetro 'expected' obrigatório.".into()))?;
-        let replacement = params["replacement"].as_str()
+        let replacement = params["replacement"]
+            .as_str()
             .ok_or_else(|| ToolError::InvalidArgs("Parâmetro 'replacement' obrigatório.".into()))?;
         if expected.len() > 100_000 || replacement.len() > 100_000 {
             return Err(ToolError::InvalidArgs("Trechos limitados a 100 KB.".into()));
         }
         let file = resolve_workspace_file(&self.root, path)?;
-        let metadata = tokio::fs::metadata(&file).await
+        let metadata = tokio::fs::metadata(&file)
+            .await
             .map_err(|e| ToolError::Failed(format!("Falha ao consultar arquivo: {e}")))?;
-        let original = tokio::fs::read_to_string(&file).await
+        let original = tokio::fs::read_to_string(&file)
+            .await
             .map_err(|e| ToolError::Failed(format!("Arquivo não é texto UTF-8: {e}")))?;
         if sha256_hex(original.as_bytes()) != expected_hash {
             return Err(ToolError::Failed("Conflito: o arquivo mudou desde a leitura. Leia novamente antes de tentar o patch.".into()));
         }
         let updated = apply_unique_patch(&original, expected, replacement)?;
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos()).unwrap_or(0);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
         let backup = PathBuf::from(format!("{}.bak.{}", file.to_string_lossy(), stamp));
-        tokio::fs::copy(&file, &backup).await
+        tokio::fs::copy(&file, &backup)
+            .await
             .map_err(|e| ToolError::Failed(format!("Falha ao criar backup: {e}")))?;
-        let current = tokio::fs::read(&file).await
+        let current = tokio::fs::read(&file)
+            .await
             .map_err(|e| ToolError::Failed(format!("Falha ao revalidar arquivo: {e}")))?;
         if sha256_hex(&current) != expected_hash {
             return Err(ToolError::Failed(format!(
@@ -288,18 +365,25 @@ impl AgentTool for PatchFileTool {
         }
         let temp = file.with_file_name(format!(
             ".grifo-{}-{}.tmp",
-            file.file_name().and_then(|n| n.to_str()).unwrap_or("workspace"),
+            file.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("workspace"),
             stamp
         ));
-        tokio::fs::write(&temp, updated.as_bytes()).await
+        tokio::fs::write(&temp, updated.as_bytes())
+            .await
             .map_err(|e| ToolError::Failed(format!("Falha ao preparar arquivo temporário: {e}")))?;
         if let Err(e) = tokio::fs::set_permissions(&temp, metadata.permissions()).await {
             let _ = tokio::fs::remove_file(&temp).await;
-            return Err(ToolError::Failed(format!("Falha ao preservar permissões: {e}")));
+            return Err(ToolError::Failed(format!(
+                "Falha ao preservar permissões: {e}"
+            )));
         }
         if let Err(e) = tokio::fs::rename(&temp, &file).await {
             let _ = tokio::fs::remove_file(&temp).await;
-            return Err(ToolError::Failed(format!("Falha ao substituir arquivo: {e}")));
+            return Err(ToolError::Failed(format!(
+                "Falha ao substituir arquivo: {e}"
+            )));
         }
         let result = json!({
             "success":true,
@@ -310,19 +394,26 @@ impl AgentTool for PatchFileTool {
             "replacements":1
         });
         Ok(ToolResult {
-            content: vec![Content::Text { text: result.to_string() }],
+            content: vec![Content::Text {
+                text: result.to_string(),
+            }],
             details: result,
         })
     }
 }
 
-
-struct GitSyncTool { root: PathBuf }
+struct GitSyncTool {
+    root: PathBuf,
+}
 
 #[async_trait]
 impl AgentTool for GitSyncTool {
-    fn name(&self) -> &str { "git_sync_history" }
-    fn label(&self) -> &str { "Sincronizar memória Git" }
+    fn name(&self) -> &str {
+        "git_sync_history"
+    }
+    fn label(&self) -> &str {
+        "Sincronizar memória Git"
+    }
     fn description(&self) -> &str {
         "Importa até 100 commits recentes do repositório autorizado para o SQLite do Grifo, relacionando cada commit aos arquivos alterados. Atualiza somente a memória/indexação do Grifo; não modifica arquivos, branches ou commits Git."
     }
@@ -336,33 +427,60 @@ impl AgentTool for GitSyncTool {
     async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
         let limit = params["limit"].as_u64().unwrap_or(30).clamp(1, 100) as usize;
         let result = git::sync_history_async(self.root.to_string_lossy().to_string(), limit)
-            .await.map_err(ToolError::Failed)?;
-        Ok(ToolResult { content: vec![Content::Text { text: result.to_string() }], details: result })
+            .await
+            .map_err(ToolError::Failed)?;
+        Ok(ToolResult {
+            content: vec![Content::Text {
+                text: result.to_string(),
+            }],
+            details: result,
+        })
     }
 }
 
-struct SymbolIndexTool { root: PathBuf }
+struct SymbolIndexTool {
+    root: PathBuf,
+}
 
 #[async_trait]
 impl AgentTool for SymbolIndexTool {
-    fn name(&self) -> &str { "symbol_index" }
-    fn label(&self) -> &str { "Indexar símbolos e chamadas Rust" }
+    fn name(&self) -> &str {
+        "symbol_index"
+    }
+    fn label(&self) -> &str {
+        "Indexar símbolos e chamadas Rust"
+    }
     fn description(&self) -> &str {
         "Varre arquivos .rs dentro da pasta autorizada e atualiza no SQLite o índice de funções, structs, enums, traits, módulos, tipos, constantes e referências de chamadas. Use antes de consultar impacto ou após mudanças no código. A análise é lexical e somente leitura; não compila nem executa o projeto."
     }
-    fn parameters_schema(&self) -> Value { json!({"type":"object","properties":{},"required":[]}) }
+    fn parameters_schema(&self) -> Value {
+        json!({"type":"object","properties":{},"required":[]})
+    }
     async fn execute(&self, _params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
-        let result=crate::symbols::index_async(self.root.to_string_lossy().to_string()).await.map_err(ToolError::Failed)?;
-        Ok(ToolResult { content:vec![Content::Text{text:result.to_string()}],details:result })
+        let result = crate::symbols::index_async(self.root.to_string_lossy().to_string())
+            .await
+            .map_err(ToolError::Failed)?;
+        Ok(ToolResult {
+            content: vec![Content::Text {
+                text: result.to_string(),
+            }],
+            details: result,
+        })
     }
 }
 
-struct ChangedSymbolsTool { root: PathBuf }
+struct ChangedSymbolsTool {
+    root: PathBuf,
+}
 
 #[async_trait]
 impl AgentTool for ChangedSymbolsTool {
-    fn name(&self) -> &str { "git_changed_symbols" }
-    fn label(&self) -> &str { "Identificar símbolos alterados no último commit" }
+    fn name(&self) -> &str {
+        "git_changed_symbols"
+    }
+    fn label(&self) -> &str {
+        "Identificar símbolos alterados no último commit"
+    }
     fn description(&self) -> &str {
         "Cruza os hunks de linhas adicionadas/modificadas no diff HEAD^..HEAD com o índice de símbolos Rust atual e mostra quais funções/declarações sobrepõem as mudanças. Requer symbol_index atualizado no HEAD. Analisa somente o último commit e não inclui símbolos removidos."
     }
@@ -370,18 +488,36 @@ impl AgentTool for ChangedSymbolsTool {
         json!({"type":"object","properties":{"path":{"type":"string","description":"Caminho de arquivo .rs dentro da pasta autorizada."}},"required":["path"]})
     }
     async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
-        let path=params["path"].as_str().ok_or_else(||ToolError::InvalidArgs("Informe path.".into()))?;
-        let result=crate::symbols::changed_symbols_async(self.root.to_string_lossy().to_string(),path.to_string()).await.map_err(ToolError::Failed)?;
-        Ok(ToolResult { content:vec![Content::Text{text:result.to_string()}],details:result })
+        let path = params["path"]
+            .as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Informe path.".into()))?;
+        let result = crate::symbols::changed_symbols_async(
+            self.root.to_string_lossy().to_string(),
+            path.to_string(),
+        )
+        .await
+        .map_err(ToolError::Failed)?;
+        Ok(ToolResult {
+            content: vec![Content::Text {
+                text: result.to_string(),
+            }],
+            details: result,
+        })
     }
 }
 
-struct SymbolImpactTool { root: PathBuf }
+struct SymbolImpactTool {
+    root: PathBuf,
+}
 
 #[async_trait]
 impl AgentTool for SymbolImpactTool {
-    fn name(&self) -> &str { "symbol_impact" }
-    fn label(&self) -> &str { "Analisar impacto de símbolos" }
+    fn name(&self) -> &str {
+        "symbol_impact"
+    }
+    fn label(&self) -> &str {
+        "Analisar impacto de símbolos"
+    }
     fn description(&self) -> &str {
         "Consulta os símbolos e funções de um arquivo Rust indexado e encontra referências de chamadas em outros arquivos. Use symbol_index primeiro ou após alterações. Referências por nome podem ser ambíguas e devem ser confirmadas antes de editar."
     }
@@ -389,18 +525,34 @@ impl AgentTool for SymbolImpactTool {
         json!({"type":"object","properties":{"path":{"type":"string","description":"Caminho absoluto ou relativo de um arquivo .rs dentro da pasta autorizada."}},"required":["path"]})
     }
     async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
-        let path=params["path"].as_str().ok_or_else(||ToolError::InvalidArgs("Informe path.".into()))?;
-        let result=crate::symbols::impact_async(self.root.to_string_lossy().to_string(),path.to_string()).await.map_err(ToolError::Failed)?;
-        Ok(ToolResult { content:vec![Content::Text{text:result.to_string()}],details:result })
+        let path = params["path"]
+            .as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Informe path.".into()))?;
+        let result =
+            crate::symbols::impact_async(self.root.to_string_lossy().to_string(), path.to_string())
+                .await
+                .map_err(ToolError::Failed)?;
+        Ok(ToolResult {
+            content: vec![Content::Text {
+                text: result.to_string(),
+            }],
+            details: result,
+        })
     }
 }
 
-struct GitTreeImpactTool { root: PathBuf }
+struct GitTreeImpactTool {
+    root: PathBuf,
+}
 
 #[async_trait]
 impl AgentTool for GitTreeImpactTool {
-    fn name(&self) -> &str { "git_tree_impact" }
-    fn label(&self) -> &str { "Analisar impacto Git na Árvore" }
+    fn name(&self) -> &str {
+        "git_tree_impact"
+    }
+    fn label(&self) -> &str {
+        "Analisar impacto Git na Árvore"
+    }
     fn description(&self) -> &str {
         "Cruza commits e arquivos alterados já sincronizados com os nós, funções e relações de entrada/saída cadastrados nas árvores SQLite. Use para descobrir quais partes conhecidas do projeto correspondem a arquivos modificados. É somente leitura; não inventa dependências e não modifica os bancos."
     }
@@ -412,19 +564,35 @@ impl AgentTool for GitTreeImpactTool {
     }
     async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
         let query = params["query"].as_str().unwrap_or("").to_string();
-        let limit = params["limit"].as_u64().unwrap_or(10).clamp(1,30) as usize;
-        let result = crate::knowledge::impact_map_async(self.root.to_string_lossy().to_string(), query, limit)
-            .await.map_err(ToolError::Failed)?;
-        Ok(ToolResult { content: vec![Content::Text { text: result.to_string() }], details: result })
+        let limit = params["limit"].as_u64().unwrap_or(10).clamp(1, 30) as usize;
+        let result = crate::octopus_hat::git_impact::impact_map_async(
+            self.root.to_string_lossy().to_string(),
+            query,
+            limit,
+        )
+        .await
+        .map_err(ToolError::Failed)?;
+        Ok(ToolResult {
+            content: vec![Content::Text {
+                text: result.to_string(),
+            }],
+            details: result,
+        })
     }
 }
 
-struct GitHistorySearchTool { root: PathBuf }
+struct GitHistorySearchTool {
+    root: PathBuf,
+}
 
 #[async_trait]
 impl AgentTool for GitHistorySearchTool {
-    fn name(&self) -> &str { "git_history_search" }
-    fn label(&self) -> &str { "Pesquisar memória Git" }
+    fn name(&self) -> &str {
+        "git_history_search"
+    }
+    fn label(&self) -> &str {
+        "Pesquisar memória Git"
+    }
     fn description(&self) -> &str {
         "Pesquisa no SQLite commits já sincronizados por assunto, autor ou caminho de arquivo. Use query vazia para listar commits recentes. Se a memória estiver vazia ou desatualizada, execute git_sync_history primeiro."
     }
@@ -439,21 +607,38 @@ impl AgentTool for GitHistorySearchTool {
         })
     }
     async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
-        let query = params["query"].as_str()
+        let query = params["query"]
+            .as_str()
             .ok_or_else(|| ToolError::InvalidArgs("Informe query.".into()))?;
         let limit = params["limit"].as_u64().unwrap_or(20).clamp(1, 100) as usize;
-        let result = git::search_history_async(self.root.to_string_lossy().to_string(), query.to_string(), limit)
-            .await.map_err(ToolError::Failed)?;
-        Ok(ToolResult { content: vec![Content::Text { text: result.to_string() }], details: result })
+        let result = git::search_history_async(
+            self.root.to_string_lossy().to_string(),
+            query.to_string(),
+            limit,
+        )
+        .await
+        .map_err(ToolError::Failed)?;
+        Ok(ToolResult {
+            content: vec![Content::Text {
+                text: result.to_string(),
+            }],
+            details: result,
+        })
     }
 }
 
-struct GitInspectTool { root: PathBuf }
+struct GitInspectTool {
+    root: PathBuf,
+}
 
 #[async_trait]
 impl AgentTool for GitInspectTool {
-    fn name(&self) -> &str { "git_inspect" }
-    fn label(&self) -> &str { "Inspecionar Git" }
+    fn name(&self) -> &str {
+        "git_inspect"
+    }
+    fn label(&self) -> &str {
+        "Inspecionar Git"
+    }
     fn description(&self) -> &str {
         "Consulta somente leitura o repositório Git da pasta autorizada. Operações: status, diff (resumo), diff_full (patch), diff_staged (patch staged), log (histórico) e branches. Não altera arquivos nem executa comandos arbitrários."
     }
@@ -468,13 +653,21 @@ impl AgentTool for GitInspectTool {
         })
     }
     async fn execute(&self, params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
-        let operation = params["operation"].as_str()
+        let operation = params["operation"]
+            .as_str()
             .ok_or_else(|| ToolError::InvalidArgs("Informe operation.".into()))?;
         let limit = params["limit"].as_u64().unwrap_or(10).clamp(1, 30) as usize;
-        let result = git::inspect_async(self.root.to_string_lossy().to_string(), operation.to_string(), limit)
-            .await.map_err(ToolError::Failed)?;
+        let result = git::inspect_async(
+            self.root.to_string_lossy().to_string(),
+            operation.to_string(),
+            limit,
+        )
+        .await
+        .map_err(ToolError::Failed)?;
         Ok(ToolResult {
-            content: vec![Content::Text { text: result.to_string() }],
+            content: vec![Content::Text {
+                text: result.to_string(),
+            }],
             details: result,
         })
     }
@@ -575,85 +768,153 @@ fn parse_tool_call(text: &str, known: &[String]) -> Option<(String, Value)> {
     Some((name, args))
 }
 
-fn snapshot_tool_paths(root:&Path,args:&Value)->Vec<Value>{
- let root=match root.canonicalize(){Ok(p)=>p,Err(_)=>return Vec::new()};
- let mut requested=Vec::new();
- for key in ["path","file_path","file"] {
-  if let Some(path)=args.get(key).and_then(Value::as_str){requested.push(path.to_string());}
- }
- if let Some(paths)=args.get("paths").and_then(Value::as_array){
-  for path in paths.iter().filter_map(Value::as_str){requested.push(path.to_string());}
- }
- let mut snapshots=Vec::new();
- for raw in requested {
-  let input=Path::new(raw.trim());
-  if raw.trim().is_empty(){continue;}
-  let candidate=if input.is_absolute(){input.to_path_buf()}else{root.join(input)};
-  let (path,exists)=if let Ok(canonical)=candidate.canonicalize(){
-   if !canonical.starts_with(&root){continue;}
-   (canonical,true)
-  }else{
-   let Some(parent)=candidate.parent() else{continue};
-   let Ok(parent)=parent.canonicalize() else{continue};
-   if !parent.starts_with(&root){continue;}
-   let Some(name)=candidate.file_name() else{continue};
-   (parent.join(name),false)
-  };
-  let Ok(relative)=path.strip_prefix(&root) else{continue};
-  let relative=relative.to_string_lossy().replace('\\', "/");
-  let mut hash=Value::Null;
-  let mut size=Value::Null;
-  if exists {
-   if let Ok(metadata)=std::fs::metadata(&path){
-    if metadata.is_file() && metadata.len()<=2_000_000 {
-     if let Ok(bytes)=std::fs::read(&path){
-      let digest=Sha256::digest(&bytes).iter().map(|b|format!("{b:02x}")).collect::<String>();
-      hash=json!(digest);size=json!(metadata.len() as i64);
-     }
+fn snapshot_tool_paths(root: &Path, args: &Value) -> Vec<Value> {
+    let root = match root.canonicalize() {
+        Ok(p) => p,
+        Err(_) => return Vec::new(),
+    };
+    let mut requested = Vec::new();
+    for key in ["path", "file_path", "file"] {
+        if let Some(path) = args.get(key).and_then(Value::as_str) {
+            requested.push(path.to_string());
+        }
     }
-   }
-  }
-  snapshots.push(json!({"path":relative,"exists":exists,"sha256":hash,"size_bytes":size}));
- }
- snapshots
+    if let Some(paths) = args.get("paths").and_then(Value::as_array) {
+        for path in paths.iter().filter_map(Value::as_str) {
+            requested.push(path.to_string());
+        }
+    }
+    let mut snapshots = Vec::new();
+    for raw in requested {
+        let input = Path::new(raw.trim());
+        if raw.trim().is_empty() {
+            continue;
+        }
+        let candidate = if input.is_absolute() {
+            input.to_path_buf()
+        } else {
+            root.join(input)
+        };
+        let (path, exists) = if let Ok(canonical) = candidate.canonicalize() {
+            if !canonical.starts_with(&root) {
+                continue;
+            }
+            (canonical, true)
+        } else {
+            let Some(parent) = candidate.parent() else {
+                continue;
+            };
+            let Ok(parent) = parent.canonicalize() else {
+                continue;
+            };
+            if !parent.starts_with(&root) {
+                continue;
+            }
+            let Some(name) = candidate.file_name() else {
+                continue;
+            };
+            (parent.join(name), false)
+        };
+        let Ok(relative) = path.strip_prefix(&root) else {
+            continue;
+        };
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        let mut hash = Value::Null;
+        let mut size = Value::Null;
+        if exists {
+            if let Ok(metadata) = std::fs::metadata(&path) {
+                if metadata.is_file() && metadata.len() <= 2_000_000 {
+                    if let Ok(bytes) = std::fs::read(&path) {
+                        let digest = Sha256::digest(&bytes)
+                            .iter()
+                            .map(|b| format!("{b:02x}"))
+                            .collect::<String>();
+                        hash = json!(digest);
+                        size = json!(metadata.len() as i64);
+                    }
+                }
+            }
+        }
+        snapshots.push(json!({"path":relative,"exists":exists,"sha256":hash,"size_bytes":size}));
+    }
+    snapshots
 }
 
-fn changed_artifacts(before:&[Value],after:&[Value])->Vec<Value>{
- let mut changed=Vec::new();
- for current in after {
-  let path=current["path"].as_str().unwrap_or("");
-  let previous=before.iter().find(|v|v["path"].as_str()==Some(path));
-  let before_exists=previous.map(|v|v["exists"].as_bool().unwrap_or(false)).unwrap_or(false);
-  let after_exists=current["exists"].as_bool().unwrap_or(false);
-  let before_hash=previous.and_then(|v|v["sha256"].as_str());
-  let after_hash=current["sha256"].as_str();
-  if before_exists==after_exists && before_hash==after_hash {continue;}
-  let state=if !before_exists&&after_exists{"created"}else if before_exists&&!after_exists{"deleted"}else{"modified"};
-  changed.push(json!({
-   "path":path,"before_sha256":before_hash,"after_sha256":after_hash,
-   "size_bytes":current["size_bytes"].as_i64(),"state":state
-  }));
- }
- changed
+fn changed_artifacts(before: &[Value], after: &[Value]) -> Vec<Value> {
+    let mut changed = Vec::new();
+    for current in after {
+        let path = current["path"].as_str().unwrap_or("");
+        let previous = before.iter().find(|v| v["path"].as_str() == Some(path));
+        let before_exists = previous
+            .map(|v| v["exists"].as_bool().unwrap_or(false))
+            .unwrap_or(false);
+        let after_exists = current["exists"].as_bool().unwrap_or(false);
+        let before_hash = previous.and_then(|v| v["sha256"].as_str());
+        let after_hash = current["sha256"].as_str();
+        if before_exists == after_exists && before_hash == after_hash {
+            continue;
+        }
+        let state = if !before_exists && after_exists {
+            "created"
+        } else if before_exists && !after_exists {
+            "deleted"
+        } else {
+            "modified"
+        };
+        changed.push(json!({
+         "path":path,"before_sha256":before_hash,"after_sha256":after_hash,
+         "size_bytes":current["size_bytes"].as_i64(),"state":state
+        }));
+    }
+    changed
 }
 
 /// Executa uma ferramenta do Yoagent. Devolve (texto, deu_erro).
-async fn run_tool(tools:&[Box<dyn AgentTool>],name:&str,args:Value,mission_id:Option<i64>,max_chars:usize,workspace:&str)->(String,bool){
- let Some(tool)=tools.iter().find(|t|t.name()==name)else{return("Ferramenta desconhecida.".into(),true)};
- let observed=args.clone();
- let root=PathBuf::from(workspace);
- let before=snapshot_tool_paths(&root,&observed);
- let(output,failed)=match tool.execute(args,ToolContext::new("call",name)).await{
-  Ok(result)=>{let text=result.content.iter().filter_map(|p|match p{Content::Text{text}=>Some(text.as_str()),_=>None}).collect::<Vec<_>>().join("\n");let clipped:String=text.chars().take(max_chars).collect();if clipped.len()<text.len(){(format!("{}\n[resultado cortado]",clipped),false)}else{(clipped,false)}},
-  Err(e)=>(format!("Erro: {}",e),true)
- };
- if let Some(id)=mission_id{
-  let after=snapshot_tool_paths(&root,&observed);
-  let artifacts=changed_artifacts(&before,&after);
-  let n=name.to_string();let recorded=output.clone();
-  let _=tokio::task::spawn_blocking(move||crate::sentinel::record_tool_event(id,&n,observed,&recorded,failed,artifacts)).await;
- }
- (output,failed)
+async fn run_tool(
+    tools: &[Box<dyn AgentTool>],
+    name: &str,
+    args: Value,
+    mission_id: Option<i64>,
+    max_chars: usize,
+    workspace: &str,
+) -> (String, bool) {
+    let Some(tool) = tools.iter().find(|t| t.name() == name) else {
+        return ("Ferramenta desconhecida.".into(), true);
+    };
+    let observed = args.clone();
+    let root = PathBuf::from(workspace);
+    let before = snapshot_tool_paths(&root, &observed);
+    let (output, failed) = match tool.execute(args, ToolContext::new("call", name)).await {
+        Ok(result) => {
+            let text = result
+                .content
+                .iter()
+                .filter_map(|p| match p {
+                    Content::Text { text } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            let clipped: String = text.chars().take(max_chars).collect();
+            if clipped.len() < text.len() {
+                (format!("{}\n[resultado cortado]", clipped), false)
+            } else {
+                (clipped, false)
+            }
+        }
+        Err(e) => (format!("Erro: {}", e), true),
+    };
+    if let Some(id) = mission_id {
+        let after = snapshot_tool_paths(&root, &observed);
+        let artifacts = changed_artifacts(&before, &after);
+        let n = name.to_string();
+        let recorded = output.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            crate::sentinel::record_tool_event(id, &n, observed, &recorded, failed, artifacts)
+        })
+        .await;
+    }
+    (output, failed)
 }
 /// Resumo curto do argumento principal de uma ferramenta, para mostrar na tela.
 fn tool_detail(args: &Value) -> String {
@@ -667,20 +928,21 @@ fn tool_detail(args: &Value) -> String {
 
 fn extract_work_task_id(packet: &str) -> Option<i64> {
     let first_line = packet.lines().next()?.trim();
-    let id = first_line.strip_prefix("# Tarefa Grifo #")?.trim().parse::<i64>().ok()?;
+    let id = first_line
+        .strip_prefix("# Tarefa Grifo #")?
+        .trim()
+        .parse::<i64>()
+        .ok()?;
     (id > 0).then_some(id)
 }
 async fn mark_mission_interrupted(mission_id: Option<i64>) {
     if let Some(id) = mission_id {
-        let _ = tokio::task::spawn_blocking(move || {
-            crate::sentinel::finish_mission(id, "interrupted")
-        }).await;
+        let _ =
+            tokio::task::spawn_blocking(move || crate::sentinel::finish_mission(id, "interrupted"))
+                .await;
     }
 }
-pub async fn chat(
-    State(state): State<SharedConfig>,
-    Json(input): Json<ChatRequest>,
-) -> Response {
+pub async fn chat(State(state): State<SharedConfig>, Json(input): Json<ChatRequest>) -> Response {
     let config: AgentConfig = match state.read().await.clone() {
         Some(config) => config,
         None => {
@@ -740,13 +1002,19 @@ pub async fn chat(
     let folder = config.agent_folder.clone();
     let api_key = config.api_key_or_dummy();
 
-    let mission_task_id=extract_work_task_id(&last.content);
-    let sentinel_enabled=tokio::task::spawn_blocking(crate::sentinel::is_enabled).await.unwrap_or(false);
+    let mission_task_id = extract_work_task_id(&last.content);
+    let sentinel_enabled = tokio::task::spawn_blocking(crate::sentinel::is_enabled)
+        .await
+        .unwrap_or(false);
     if use_tools && sentinel_enabled {
-        if let Some(task_id)=mission_task_id {
-            let workspace=folder.clone();
-            if let Ok(Ok(report))=tokio::task::spawn_blocking(move||crate::sentinel::revalidate_task_artifacts(task_id,&workspace)).await {
-                let changed=report["changed_or_missing"].as_u64().unwrap_or(0);
+        if let Some(task_id) = mission_task_id {
+            let workspace = folder.clone();
+            if let Ok(Ok(report)) = tokio::task::spawn_blocking(move || {
+                crate::sentinel::revalidate_task_artifacts(task_id, &workspace)
+            })
+            .await
+            {
+                let changed = report["changed_or_missing"].as_u64().unwrap_or(0);
                 last.content.push_str(&format!(
                     "\n\n## Pré-verificação de continuidade\nO Grifo conferiu {} artefato(s) registrados. {} estão diferentes, ausentes ou indisponíveis. Confira os caminhos e hashes antes de editar; não sobrescreva mudanças posteriores sem entender a divergência.\n{}",
                     report["checked"], changed, report["artifacts"]
@@ -754,10 +1022,33 @@ pub async fn chat(
             }
         }
     }
-    let mission_goal=last.content.clone();
-    let executor_provider=config.provider.clone();
-    let executor_model=config.model_id();
-    let mission_id=if use_tools && sentinel_enabled{match tokio::task::spawn_blocking(move||crate::sentinel::start_mission(&mission_goal,mission_task_id,&executor_provider,&executor_model)).await{Ok(Ok(id))=>Some(id),Ok(Err(e))=>{eprintln!("Sentinela: {}",e);None},Err(e)=>{eprintln!("Sentinela: {}",e);None}}}else{None};
+    let mission_goal = last.content.clone();
+    let executor_provider = config.provider.clone();
+    let executor_model = config.model_id();
+    let mission_id = if use_tools && sentinel_enabled {
+        match tokio::task::spawn_blocking(move || {
+            crate::sentinel::start_mission(
+                &mission_goal,
+                mission_task_id,
+                &executor_provider,
+                &executor_model,
+            )
+        })
+        .await
+        {
+            Ok(Ok(id)) => Some(id),
+            Ok(Err(e)) => {
+                eprintln!("Sentinela: {}", e);
+                None
+            }
+            Err(e) => {
+                eprintln!("Sentinela: {}", e);
+                None
+            }
+        }
+    } else {
+        None
+    };
     let (tx, rx) = mpsc::unbounded_channel::<String>();
 
     tokio::spawn(async move {
@@ -912,7 +1203,8 @@ pub async fn chat(
                         return;
                     }
 
-                    let (output, failed) = run_tool(&tools, &name, args, mission_id, max_tool_chars, &folder).await;
+                    let (output, failed) =
+                        run_tool(&tools, &name, args, mission_id, max_tool_chars, &folder).await;
                     mission_had_tool_error |= failed;
 
                     if !send(json!({ "type": "tool_end", "name": name, "error": failed })) {
@@ -948,12 +1240,25 @@ pub async fn chat(
             break;
         }
 
-        let mission_failed=last_error.is_some();
+        let mission_failed = last_error.is_some();
         if !got_text {
             let message = last_error.unwrap_or_else(|| "O modelo não devolveu texto.".into());
             let _ = send(json!({ "type": "error", "message": message }));
         }
-        if let Some(id)=mission_id{let status=if mission_interrupted{"interrupted"}else if mission_failed{"failed"}else if mission_had_tool_error{"partial"}else{"completed"};let _=tokio::task::spawn_blocking(move||crate::sentinel::finish_mission(id,status)).await;}
+        if let Some(id) = mission_id {
+            let status = if mission_interrupted {
+                "interrupted"
+            } else if mission_failed {
+                "failed"
+            } else if mission_had_tool_error {
+                "partial"
+            } else {
+                "completed"
+            };
+            let _ =
+                tokio::task::spawn_blocking(move || crate::sentinel::finish_mission(id, status))
+                    .await;
+        }
         let _ = send(json!({ "type": "done" }));
     });
 
@@ -965,15 +1270,20 @@ pub async fn chat(
         .into_response()
 }
 
-
 #[cfg(test)]
 mod workspace_tool_tests {
+    use super::{
+        apply_unique_patch, changed_artifacts, default_chat_mode, extract_work_task_id,
+        line_excerpt, sha256_hex, snapshot_tool_paths, system_prompt,
+    };
     use serde_json::json;
-    use super::{apply_unique_patch, changed_artifacts, default_chat_mode, extract_work_task_id, line_excerpt, sha256_hex, snapshot_tool_paths, system_prompt};
 
     #[test]
     fn extracts_task_id_only_from_task_packet_header() {
-        assert_eq!(extract_work_task_id("# Tarefa Grifo #42\n\nObjetivo"), Some(42));
+        assert_eq!(
+            extract_work_task_id("# Tarefa Grifo #42\n\nObjetivo"),
+            Some(42)
+        );
         assert_eq!(extract_work_task_id("Tarefa #42"), None);
         assert_eq!(extract_work_task_id("# Tarefa Grifo #0\n"), None);
     }
@@ -982,7 +1292,10 @@ mod workspace_tool_tests {
         let unique = format!(
             "grifo-sentinel-test-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         );
         let root = std::env::temp_dir().join(unique);
         std::fs::create_dir_all(&root).unwrap();

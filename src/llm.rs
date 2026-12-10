@@ -41,8 +41,15 @@ pub async fn complete(
         .await
         .map_err(|_| format!("Resposta inválida de {} (HTTP {}).", config.label(), status))?;
     if !status.is_success() {
-        let msg = data["error"]["message"].as_str().unwrap_or("erro desconhecido");
-        return Err(format!("{} respondeu HTTP {}: {}", config.label(), status, msg));
+        let msg = data["error"]["message"]
+            .as_str()
+            .unwrap_or("erro desconhecido");
+        return Err(format!(
+            "{} respondeu HTTP {}: {}",
+            config.label(),
+            status,
+            msg
+        ));
     }
     data["choices"][0]["message"]["content"]
         .as_str()

@@ -1,6 +1,6 @@
 //! Prova que os módulos que usam SQLite leem e gravam no MESMO diretório de dados.
 //!
-//! Regressão de A1: `knowledge` usava caminhos relativos antigos; o índice técnico de símbolos
+//! Regressão de A1: `git_impact` (antigo `knowledge`) usava caminhos relativos antigos; o índice técnico de símbolos
 //! agora possui arquivo próprio. Este teste garante que cada módulo grava no diretório de dados
 //! centralizado e que o histórico de conversas não volta a ser criado dentro de grifo.sqlite3.
 //!
@@ -15,8 +15,9 @@
 //! de `paths.rs` esteja no inventário, então este arquivo usa as constantes de `storage::paths`.
 use crate::database;
 use crate::git_history::{self, GitCommitRecord};
+use crate::octopus_hat::git_impact;
 use crate::storage::paths::{self, TestDataDir};
-use crate::{indices, knowledge, modules, provider_store, sentinel, symbols, task_intelligence, tree};
+use crate::{ant_hat, indices, modules, provider_store, sentinel, symbols, tree};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -87,7 +88,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
     git_history::initialize().unwrap();
     provider_store::initialize().unwrap();
     indices::initialize().unwrap();
-    task_intelligence::initialize().unwrap();
+    ant_hat::initialize().unwrap();
     sentinel::initialize().unwrap();
     modules::workspace::projects::initialize().unwrap();
     crate::storage::task_repository::initialize().unwrap();
@@ -119,7 +120,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
     );
     drop(symbols_db);
 
-    // `database` grava o histórico Git; `tree` grava a árvore; `knowledge` precisa ler os dois.
+    // `database` grava o histórico Git; `tree` grava a árvore; `git_impact` precisa ler os dois.
     git_history::store_git_history(
         &root_text,
         "main",
@@ -137,7 +138,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
     tree::create(TREE_NAME).unwrap();
     tree::scan(TREE_NAME, &root).unwrap();
 
-    let impact: Value = knowledge::impact_map(&root_text, "", 10).unwrap();
+    let impact: Value = git_impact::impact_map(&root_text, "", 10).unwrap();
     assert_eq!(impact["commits_with_tree_matches"], 1, "{impact}");
     assert_eq!(
         impact["matches"][0]["tree_matches"][0]["tree"], TREE_NAME,
@@ -163,7 +164,17 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
         inventoried, on_disk,
         "há banco SQLite fora do inventário (ou inventário com arquivo inexistente)"
     );
-    for expected in [paths::DB_MEMORY, paths::DB_PROJECTS, paths::DB_TASKS, paths::DB_SYMBOLS, paths::DB_GIT, paths::DB_PROVIDERS, paths::DB_LOGICAL_INDICES, paths::DB_WORK_TASKS, paths::DB_SENTINEL] {
+    for expected in [
+        paths::DB_MEMORY,
+        paths::DB_PROJECTS,
+        paths::DB_TASKS,
+        paths::DB_SYMBOLS,
+        paths::DB_GIT,
+        paths::DB_PROVIDERS,
+        paths::DB_LOGICAL_INDICES,
+        paths::DB_WORK_TASKS,
+        paths::DB_SENTINEL,
+    ] {
         assert!(
             on_disk.iter().any(|label| label == expected),
             "{expected} deveria existir após a inicialização: {on_disk:?}"

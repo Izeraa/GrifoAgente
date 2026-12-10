@@ -75,7 +75,10 @@ impl TaskScheduler {
         if !self.queues.contains_key(&class) {
             return Err("Não há workers configurados para essa classe de tarefa.".into());
         }
-        let mut handlers = self.handlers.write().map_err(|_| "Registro de tarefas indisponível.")?;
+        let mut handlers = self
+            .handlers
+            .write()
+            .map_err(|_| "Registro de tarefas indisponível.")?;
         if handlers.contains_key(&kind) {
             return Err(format!("A tarefa '{kind}' já está registrada."));
         }
@@ -86,12 +89,11 @@ impl TaskScheduler {
     /// Restaura o histórico recente e recoloca tarefas interrompidas na fila.
     /// O payload é persistido, portanto a retomada não depende do cliente reenviá-lo.
     pub async fn restore(&self) -> Result<usize, String> {
-        let stored = tokio::task::spawn_blocking(|| {
-            crate::storage::task_repository::load_recent(256)
-        })
-        .await
-        .map_err(|error| format!("Falha ao carregar tarefas: {error}"))?
-        .map_err(|error| format!("Falha ao carregar tarefas: {error}"))?;
+        let stored =
+            tokio::task::spawn_blocking(|| crate::storage::task_repository::load_recent(256))
+                .await
+                .map_err(|error| format!("Falha ao carregar tarefas: {error}"))?
+                .map_err(|error| format!("Falha ao carregar tarefas: {error}"))?;
 
         let mut restored = 0;
         for record in stored {
@@ -102,13 +104,17 @@ impl TaskScheduler {
                 persist_snapshot(snapshot.clone()).await?;
             }
 
-            self.tasks.write().await.insert(snapshot.id, snapshot.clone());
+            self.tasks
+                .write()
+                .await
+                .insert(snapshot.id, snapshot.clone());
 
             if snapshot.status != TaskStatus::Queued {
                 continue;
             }
 
-            let entry = self.handlers
+            let entry = self
+                .handlers
                 .read()
                 .map_err(|_| "Registro de tarefas indisponível.")?
                 .get(&snapshot.kind)
@@ -117,8 +123,12 @@ impl TaskScheduler {
             let Some(entry) = entry else {
                 snapshot.status = TaskStatus::Failed;
                 snapshot.finished_at = Some(unix_timestamp());
-                snapshot.error = Some("Tarefa interrompida: handler não registrado nesta versão.".into());
-                self.tasks.write().await.insert(snapshot.id, snapshot.clone());
+                snapshot.error =
+                    Some("Tarefa interrompida: handler não registrado nesta versão.".into());
+                self.tasks
+                    .write()
+                    .await
+                    .insert(snapshot.id, snapshot.clone());
                 persist_snapshot(snapshot).await?;
                 continue;
             };
@@ -127,20 +137,30 @@ impl TaskScheduler {
                 snapshot.status = TaskStatus::Failed;
                 snapshot.finished_at = Some(unix_timestamp());
                 snapshot.error = Some("Tarefa interrompida: classe sem worker disponível.".into());
-                self.tasks.write().await.insert(snapshot.id, snapshot.clone());
+                self.tasks
+                    .write()
+                    .await
+                    .insert(snapshot.id, snapshot.clone());
                 persist_snapshot(snapshot).await?;
                 continue;
             };
 
-            if sender.send(Job {
-                id: snapshot.id,
-                payload: record.payload,
-                handler: entry.handler,
-            }).await.is_err() {
+            if sender
+                .send(Job {
+                    id: snapshot.id,
+                    payload: record.payload,
+                    handler: entry.handler,
+                })
+                .await
+                .is_err()
+            {
                 snapshot.status = TaskStatus::Failed;
                 snapshot.finished_at = Some(unix_timestamp());
                 snapshot.error = Some("Não foi possível restaurar a tarefa na fila.".into());
-                self.tasks.write().await.insert(snapshot.id, snapshot.clone());
+                self.tasks
+                    .write()
+                    .await
+                    .insert(snapshot.id, snapshot.clone());
                 persist_snapshot(snapshot).await?;
             } else {
                 restored += 1;
@@ -150,7 +170,8 @@ impl TaskScheduler {
     }
 
     pub async fn submit(&self, kind: &str, payload: Value) -> Result<TaskSnapshot, String> {
-        let entry = self.handlers
+        let entry = self
+            .handlers
             .read()
             .map_err(|_| "Registro de tarefas indisponível.")?
             .get(kind)
@@ -176,11 +197,15 @@ impl TaskScheduler {
         self.cache_task(snapshot.clone()).await;
 
         let sender = self.queues.get(&entry.class).ok_or("Fila indisponível.")?;
-        if sender.send(Job {
-            id: snapshot.id,
-            payload,
-            handler: entry.handler,
-        }).await.is_err() {
+        if sender
+            .send(Job {
+                id: snapshot.id,
+                payload,
+                handler: entry.handler,
+            })
+            .await
+            .is_err()
+        {
             let mut failed = snapshot.clone();
             failed.status = TaskStatus::Failed;
             failed.finished_at = Some(unix_timestamp());
@@ -195,8 +220,11 @@ impl TaskScheduler {
     async fn cache_task(&self, snapshot: TaskSnapshot) {
         let mut tasks = self.tasks.write().await;
         if tasks.len() >= 256 {
-            let mut finished: Vec<u64> = tasks.iter()
-                .filter(|(_, task)| matches!(task.status, TaskStatus::Succeeded | TaskStatus::Failed))
+            let mut finished: Vec<u64> = tasks
+                .iter()
+                .filter(|(_, task)| {
+                    matches!(task.status, TaskStatus::Succeeded | TaskStatus::Failed)
+                })
                 .map(|(id, _)| *id)
                 .collect();
             finished.sort_unstable();
@@ -212,7 +240,9 @@ impl TaskScheduler {
             return Some(task);
         }
         tokio::task::spawn_blocking(move || crate::storage::task_repository::get_task(id))
-            .await.ok()?.ok()?
+            .await
+            .ok()?
+            .ok()?
     }
 
     pub async fn list(&self) -> Vec<TaskSnapshot> {
@@ -225,12 +255,10 @@ impl TaskScheduler {
 }
 
 async fn persist_snapshot(snapshot: TaskSnapshot) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        crate::storage::task_repository::update_task(&snapshot)
-    })
-    .await
-    .map_err(|error| format!("Falha ao persistir estado da tarefa: {error}"))?
-    .map_err(|error| format!("Falha ao persistir estado da tarefa: {error}"))
+    tokio::task::spawn_blocking(move || crate::storage::task_repository::update_task(&snapshot))
+        .await
+        .map_err(|error| format!("Falha ao persistir estado da tarefa: {error}"))?
+        .map_err(|error| format!("Falha ao persistir estado da tarefa: {error}"))
 }
 
 async fn worker_loop(
@@ -288,7 +316,9 @@ async fn worker_loop(
                     eprintln!("{error}");
                     let mut failed = snapshot;
                     failed.status = TaskStatus::Failed;
-                    failed.error = Some(format!("Não foi possível persistir o resultado da tarefa: {error}"));
+                    failed.error = Some(format!(
+                        "Não foi possível persistir o resultado da tarefa: {error}"
+                    ));
                     tasks.write().await.insert(failed.id, failed);
                 }
             }
@@ -303,7 +333,9 @@ mod tests {
 
     fn init_task_db() {
         static INIT: std::sync::Once = std::sync::Once::new();
-        INIT.call_once(|| crate::storage::task_repository::initialize().expect("task DB initializes"));
+        INIT.call_once(|| {
+            crate::storage::task_repository::initialize().expect("task DB initializes")
+        });
     }
 
     struct Echo;
@@ -318,9 +350,14 @@ mod tests {
     async fn task_is_queued_and_completed() {
         init_task_db();
         let scheduler = TaskScheduler::new(ResourceBudget {
-            io_workers: 1, cpu_workers: 1, network_workers: 1, queue_capacity: 4,
+            io_workers: 1,
+            cpu_workers: 1,
+            network_workers: 1,
+            queue_capacity: 4,
         });
-        scheduler.register("echo", TaskClass::Io, Arc::new(Echo)).unwrap();
+        scheduler
+            .register("echo", TaskClass::Io, Arc::new(Echo))
+            .unwrap();
         let submitted = scheduler.submit("echo", json!({"ok":true})).await.unwrap();
         assert_eq!(submitted.status, TaskStatus::Queued);
 
@@ -336,9 +373,12 @@ mod tests {
         }
         let task = completed.expect("worker should finish the task");
         assert_eq!(task.result, Some(json!({"ok":true})));
-        let persisted = tokio::task::spawn_blocking(move || {
-            crate::storage::task_repository::get_task(task.id)
-        }).await.unwrap().unwrap().expect("task should survive in SQLite");
+        let persisted =
+            tokio::task::spawn_blocking(move || crate::storage::task_repository::get_task(task.id))
+                .await
+                .unwrap()
+                .unwrap()
+                .expect("task should survive in SQLite");
         assert_eq!(persisted.status, TaskStatus::Succeeded);
         assert_eq!(persisted.result, Some(json!({"ok":true})));
     }
@@ -357,11 +397,26 @@ mod tests {
     async fn independent_resource_classes_run_in_parallel() {
         init_task_db();
         let scheduler = TaskScheduler::new(ResourceBudget {
-            io_workers: 1, cpu_workers: 1, network_workers: 1, queue_capacity: 4,
+            io_workers: 1,
+            cpu_workers: 1,
+            network_workers: 1,
+            queue_capacity: 4,
         });
         let barrier = Arc::new(tokio::sync::Barrier::new(2));
-        scheduler.register("io_gate", TaskClass::Io, Arc::new(BarrierHandler(barrier.clone()))).unwrap();
-        scheduler.register("network_gate", TaskClass::Network, Arc::new(BarrierHandler(barrier))).unwrap();
+        scheduler
+            .register(
+                "io_gate",
+                TaskClass::Io,
+                Arc::new(BarrierHandler(barrier.clone())),
+            )
+            .unwrap();
+        scheduler
+            .register(
+                "network_gate",
+                TaskClass::Network,
+                Arc::new(BarrierHandler(barrier)),
+            )
+            .unwrap();
 
         let (io, network) = tokio::join!(
             scheduler.submit("io_gate", json!({})),

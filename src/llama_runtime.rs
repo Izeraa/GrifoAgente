@@ -1,32 +1,55 @@
 //! Runtime local da Sentinela: prioriza llamafile empacotado e aceita llama-server como fallback.
 use std::{path::PathBuf, process::Stdio, sync::OnceLock, time::Duration};
-use tokio::{process::{Child, Command}, sync::Mutex};
+use tokio::{
+    process::{Child, Command},
+    sync::Mutex,
+};
 
 static SERVER: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
 const DEFAULT_PORT: u16 = 8081;
 
-fn server() -> &'static Mutex<Option<Child>> { SERVER.get_or_init(|| Mutex::new(None)) }
+fn server() -> &'static Mutex<Option<Child>> {
+    SERVER.get_or_init(|| Mutex::new(None))
+}
 
 #[derive(Clone, Copy)]
-enum RuntimeKind { Llamafile, LlamaServer }
+enum RuntimeKind {
+    Llamafile,
+    LlamaServer,
+}
 
-struct RuntimeCandidate { kind: RuntimeKind, path: PathBuf }
+struct RuntimeCandidate {
+    kind: RuntimeKind,
+    path: PathBuf,
+}
 
-fn home_dir() -> Option<PathBuf> { std::env::var_os("HOME").map(PathBuf::from) }
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
 
 fn first_model_in(dirs: &[PathBuf], extension: &str) -> Option<PathBuf> {
     let mut files = Vec::new();
     for dir in dirs {
-        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case(extension)) {
+            if path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case(extension))
+            {
                 files.push(path);
             }
         }
     }
     files.sort_by_key(|path| {
-        let name = path.file_name().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase();
         (!name.contains("qwen2.5-0.5b"), name)
     });
     files.into_iter().next()
@@ -36,7 +59,10 @@ fn runtime_candidate() -> Option<RuntimeCandidate> {
     if let Some(explicit) = std::env::var_os("GRIFO_SENTINEL_LLAMAFILE") {
         let path = PathBuf::from(explicit);
         if path.is_file() {
-            return Some(RuntimeCandidate { kind: RuntimeKind::Llamafile, path });
+            return Some(RuntimeCandidate {
+                kind: RuntimeKind::Llamafile,
+                path,
+            });
         }
     }
     let mut llamafile_dirs = vec![PathBuf::from("guf")];
@@ -45,32 +71,63 @@ fn runtime_candidate() -> Option<RuntimeCandidate> {
         llamafile_dirs.push(home.join("Aplicativos/llamafile"));
     }
     if let Some(path) = first_model_in(&llamafile_dirs, "llamafile") {
-        return Some(RuntimeCandidate { kind: RuntimeKind::Llamafile, path });
+        return Some(RuntimeCandidate {
+            kind: RuntimeKind::Llamafile,
+            path,
+        });
     }
     let gguf_dirs = vec![PathBuf::from("guf")];
-    first_model_in(&gguf_dirs, "gguf").map(|path| RuntimeCandidate { kind: RuntimeKind::LlamaServer, path })
+    first_model_in(&gguf_dirs, "gguf").map(|path| RuntimeCandidate {
+        kind: RuntimeKind::LlamaServer,
+        path,
+    })
 }
 
 fn configured_endpoint() -> (String, String, u16) {
     let settings = crate::sentinel::load_settings().ok();
-    let raw = settings.as_ref().map(|s| s.base_url.as_str()).unwrap_or("http://127.0.0.1:8081/v1");
+    let raw = settings
+        .as_ref()
+        .map(|s| s.base_url.as_str())
+        .unwrap_or("http://127.0.0.1:8081/v1");
     let parsed = reqwest::Url::parse(raw).ok();
-    let scheme = parsed.as_ref().map(|u| u.scheme()).unwrap_or("http").to_string();
-    let host = parsed.as_ref().and_then(|u| u.host_str()).unwrap_or("127.0.0.1").to_string();
-    let port = parsed.as_ref().and_then(|u| u.port_or_known_default()).unwrap_or(DEFAULT_PORT);
+    let scheme = parsed
+        .as_ref()
+        .map(|u| u.scheme())
+        .unwrap_or("http")
+        .to_string();
+    let host = parsed
+        .as_ref()
+        .and_then(|u| u.host_str())
+        .unwrap_or("127.0.0.1")
+        .to_string();
+    let port = parsed
+        .as_ref()
+        .and_then(|u| u.port_or_known_default())
+        .unwrap_or(DEFAULT_PORT);
     (scheme, host, port)
 }
 
 async fn healthy() -> bool {
     let (scheme, host, port) = configured_endpoint();
-    let authority_host = if host.contains(':') { format!("[{host}]") } else { host };
+    let authority_host = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host
+    };
     let url = format!("{scheme}://{authority_host}:{port}/health");
-    reqwest::Client::new().get(url).timeout(Duration::from_secs(2)).send().await
+    reqwest::Client::new()
+        .get(url)
+        .timeout(Duration::from_secs(2))
+        .send()
+        .await
         .is_ok_and(|r| r.status().is_success())
 }
 
 fn runtime_name(kind: RuntimeKind) -> &'static str {
-    match kind { RuntimeKind::Llamafile => "llamafile", RuntimeKind::LlamaServer => "llama-server" }
+    match kind {
+        RuntimeKind::Llamafile => "llamafile",
+        RuntimeKind::LlamaServer => "llama-server",
+    }
 }
 
 pub async fn status() -> serde_json::Value {
@@ -78,11 +135,16 @@ pub async fn status() -> serde_json::Value {
     let mut guard = server().lock().await;
     let owned = if let Some(child) = guard.as_mut() {
         match child.try_wait() {
-            Ok(Some(_)) => { *guard = None; false }
+            Ok(Some(_)) => {
+                *guard = None;
+                false
+            }
             Ok(None) => true,
             Err(_) => false,
         }
-    } else { false };
+    } else {
+        false
+    };
     let (_, host, port) = configured_endpoint();
     serde_json::json!({
         "success": true,
@@ -114,7 +176,9 @@ pub async fn start() -> Result<serde_json::Value, String> {
         return Err("A Sentinela só pode iniciar em endereço local (loopback).".into());
     }
     if scheme != "http" {
-        return Err("O runtime local da Sentinela usa HTTP; configure http://127.0.0.1:PORTA/v1.".into());
+        return Err(
+            "O runtime local da Sentinela usa HTTP; configure http://127.0.0.1:PORTA/v1.".into(),
+        );
     }
 
     let mut guard = server().lock().await;
@@ -126,24 +190,37 @@ pub async fn start() -> Result<serde_json::Value, String> {
         *guard = None;
     }
 
-    let model_name = candidate.path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let model_name = candidate
+        .path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
     let mut command = match candidate.kind {
         RuntimeKind::Llamafile => {
             // Os arquivos gerados pelo gerenciador usam três pontos em .args para repassar
             // --server, --host e --port ao runtime. APE deve ser iniciado via sh.
             let mut cmd = Command::new("sh");
-            cmd.arg(&candidate.path).arg("--server")
-                .arg("--host").arg(&host)
-                .arg("--port").arg(port.to_string());
+            cmd.arg(&candidate.path)
+                .arg("--server")
+                .arg("--host")
+                .arg(&host)
+                .arg("--port")
+                .arg(port.to_string());
             cmd
         }
         RuntimeKind::LlamaServer => {
             let mut cmd = Command::new("llama-server");
-            cmd.arg("-m").arg(&candidate.path)
-                .arg("--host").arg(&host)
-                .arg("--port").arg(port.to_string())
-                .arg("--ctx-size").arg("2048")
-                .arg("--alias").arg(&model_name);
+            cmd.arg("-m")
+                .arg(&candidate.path)
+                .arg("--host")
+                .arg(&host)
+                .arg("--port")
+                .arg(port.to_string())
+                .arg("--ctx-size")
+                .arg("2048")
+                .arg("--alias")
+                .arg(&model_name);
             cmd
         }
     };
@@ -172,13 +249,19 @@ pub async fn start() -> Result<serde_json::Value, String> {
         }
     }
     let mut guard = server().lock().await;
-    if let Some(mut child) = guard.take() { let _ = child.kill().await; let _ = child.wait().await; }
+    if let Some(mut child) = guard.take() {
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+    }
     Err("Tempo esgotado aguardando o runtime da Sentinela. O modelo pode ser grande para a memória disponível ou a porta pode estar ocupada.".into())
 }
 
 pub async fn stop() -> Result<serde_json::Value, String> {
     let mut guard = server().lock().await;
-    if let Some(mut child) = guard.take() { let _ = child.kill().await; let _ = child.wait().await; }
+    if let Some(mut child) = guard.take() {
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+    }
     drop(guard);
     let mut settings = crate::sentinel::load_settings().map_err(|e| e.to_string())?;
     settings.enabled = false;

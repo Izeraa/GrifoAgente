@@ -13,7 +13,9 @@ impl ResourceBudget {
     /// Perfil econômico: poucos workers assíncronos e filas limitadas.
     /// CPU fica em um worker por padrão para evitar competir com o modelo local.
     pub fn low_memory() -> Self {
-        let cores = thread::available_parallelism().map(usize::from).unwrap_or(1);
+        let cores = thread::available_parallelism()
+            .map(usize::from)
+            .unwrap_or(1);
         Self {
             io_workers: 2.min(cores.max(1)),
             cpu_workers: 1,

@@ -47,8 +47,11 @@ pub fn initialize() -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let conn = Connection::open(&path).map_err(|e| e.to_string())?;
-    conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
-    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
     if version == SCHEMA_VERSION {
         return validate_schema(&conn);
     }
@@ -62,24 +65,33 @@ pub fn initialize() -> Result<(), String> {
     if objects != 0 {
         return Err("providers.sqlite3 já contém objetos sem versão reconhecida. O banco foi preservado sem alterações.".into());
     }
-    conn.execute_batch(&format!("BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"))
-        .map_err(|e| e.to_string())?;
+    conn.execute_batch(&format!(
+        "BEGIN IMMEDIATE;{SCHEMA_SQL}PRAGMA user_version={SCHEMA_VERSION};COMMIT;"
+    ))
+    .map_err(|e| e.to_string())?;
     validate_schema(&conn)
 }
 
 fn validate_schema(conn: &Connection) -> Result<(), String> {
-    let exists: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='provider_connections'",
-        [], |row| row.get(0)
-    ).map_err(|e| e.to_string())?;
+    let exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='provider_connections'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
     if exists != 1 {
-        return Err("Schema providers.sqlite3 inválido: tabela provider_connections ausente.".into());
+        return Err(
+            "Schema providers.sqlite3 inválido: tabela provider_connections ausente.".into(),
+        );
     }
     Ok(())
 }
 
 fn connect() -> rusqlite::Result<Connection> {
-    initialize().map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(error))))?;
+    initialize().map_err(|error| {
+        rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(error)))
+    })?;
     let conn = Connection::open(db_path())?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
@@ -92,18 +104,20 @@ pub fn list_provider_connections() -> rusqlite::Result<Vec<ProviderConnectionRec
         "SELECT id, name, provider, kind, base_url, model, access_tier, enabled, priority, secret_ref
          FROM provider_connections ORDER BY priority DESC, id ASC"
     )?;
-    let rows = stmt.query_map([], |row| Ok(ProviderConnectionRecord {
-        id: row.get(0)?,
-        name: row.get(1)?,
-        provider: row.get(2)?,
-        kind: row.get(3)?,
-        base_url: row.get(4)?,
-        model: row.get(5)?,
-        access_tier: row.get(6)?,
-        enabled: row.get::<_, i64>(7)? != 0,
-        priority: row.get(8)?,
-        secret_ref: row.get(9)?,
-    }))?;
+    let rows = stmt.query_map([], |row| {
+        Ok(ProviderConnectionRecord {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            provider: row.get(2)?,
+            kind: row.get(3)?,
+            base_url: row.get(4)?,
+            model: row.get(5)?,
+            access_tier: row.get(6)?,
+            enabled: row.get::<_, i64>(7)? != 0,
+            priority: row.get(8)?,
+            secret_ref: row.get(9)?,
+        })
+    })?;
     rows.collect()
 }
 
@@ -125,7 +139,18 @@ pub fn save_provider_connection(
             "UPDATE provider_connections SET name=?1, provider=?2, kind=?3, base_url=?4,
              model=?5, access_tier=?6, enabled=?7, priority=?8, secret_ref=?9,
              updated_at=datetime('now') WHERE id=?10",
-            params![name, provider, kind, base_url, model, access_tier, enabled as i64, priority, secret_ref, id],
+            params![
+                name,
+                provider,
+                kind,
+                base_url,
+                model,
+                access_tier,
+                enabled as i64,
+                priority,
+                secret_ref,
+                id
+            ],
         )?;
         if changed == 0 {
             return Err(rusqlite::Error::QueryReturnedNoRows);
@@ -167,17 +192,33 @@ mod tests {
         let _dir = crate::storage::paths::TestDataDir::new("providers-schema");
         initialize().unwrap();
         let conn = Connection::open(db_path()).unwrap();
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         drop(conn);
-        let id = save_provider_connection(None, "Local", "llamafile", "local", "http://127.0.0.1:8080", "model", "unknown", true, 1, "secret:local").unwrap();
+        let id = save_provider_connection(
+            None,
+            "Local",
+            "llamafile",
+            "local",
+            "http://127.0.0.1:8080",
+            "model",
+            "unknown",
+            true,
+            1,
+            "secret:local",
+        )
+        .unwrap();
         let rows = list_provider_connections().unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, id);
         assert_eq!(rows[0].secret_ref, "secret:local");
         assert!(delete_provider_connection(id).unwrap());
         let conn = Connection::open(db_path()).unwrap();
-        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        let integrity: String = conn
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(integrity, "ok");
     }
 
@@ -189,7 +230,9 @@ mod tests {
         drop(conn);
         assert!(initialize().is_err());
         let conn = Connection::open(db_path()).unwrap();
-        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |row| row.get(0)).unwrap();
+        let value: String = conn
+            .query_row("SELECT value FROM preserve_me", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(value, "keep");
     }
 }

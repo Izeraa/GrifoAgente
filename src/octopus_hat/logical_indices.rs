@@ -40,8 +40,9 @@ pub fn load_logical_index_knowledge() -> Result<KnowledgeBundle, String> {
             let project = index.get("project").and_then(Value::as_str).unwrap_or("?");
             let code = index.get("code").and_then(Value::as_str).unwrap_or("?");
             let name = index.get("name").and_then(Value::as_str).unwrap_or("?");
-            let content = serde_json::to_string_pretty(index)
-                .map_err(|error| format!("Não foi possível serializar o índice § {code}: {error}"))?;
+            let content = serde_json::to_string_pretty(index).map_err(|error| {
+                format!("Não foi possível serializar o índice § {code}: {error}")
+            })?;
 
             if content.len() > MAX_ITEM_CONTENT_BYTES {
                 bundle.record_omission(format!(
@@ -59,9 +60,11 @@ pub fn load_logical_index_knowledge() -> Result<KnowledgeBundle, String> {
                 reference: KnowledgeReference {
                     source: KnowledgeSource::LogicalIndex,
                     reference_id: format!("Database/logical_indices.sqlite3#{project}:{code}"),
-                    path: Some(crate::storage::paths::data_file(
-                        crate::storage::paths::DB_LOGICAL_INDICES,
-                    ).display().to_string()),
+                    path: Some(
+                        crate::storage::paths::data_file(crate::storage::paths::DB_LOGICAL_INDICES)
+                            .display()
+                            .to_string(),
+                    ),
                     revision: None,
                 },
                 tags: vec![
@@ -100,7 +103,7 @@ pub fn load_logical_index_knowledge() -> Result<KnowledgeBundle, String> {
         offset = offset.saturating_add(indices.len());
         if indices.is_empty() {
             bundle.record_omission(
-                "A paginação dos índices lógicos informou continuidade sem retornar registros."
+                "A paginação dos índices lógicos informou continuidade sem retornar registros.",
             )?;
             break;
         }
@@ -124,7 +127,8 @@ mod tests {
             name: "Creator".into(),
             classification: "system".into(),
             description: "Área de criação".into(),
-        }).unwrap();
+        })
+        .unwrap();
 
         let path = crate::storage::paths::data_file(crate::storage::paths::DB_LOGICAL_INDICES);
         let before = std::fs::read(&path).unwrap();

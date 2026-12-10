@@ -6,7 +6,12 @@ use crate::{
 };
 use async_trait::async_trait;
 use serde_json::{json, Value};
-use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::Arc};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 pub struct InventoryHandler {
     config: SharedConfig,
@@ -21,9 +26,11 @@ impl InventoryHandler {
 #[async_trait]
 impl TaskHandler for InventoryHandler {
     async fn execute(&self, _payload: Value) -> Result<Value, String> {
-        let config: AgentConfig = self.config.read().await.clone()
-            .ok_or_else(|| "Configure a pasta de trabalho antes de solicitar o inventário.".to_string())?;
-        let root = PathBuf::from(config.agent_folder).canonicalize()
+        let config: AgentConfig = self.config.read().await.clone().ok_or_else(|| {
+            "Configure a pasta de trabalho antes de solicitar o inventário.".to_string()
+        })?;
+        let root = PathBuf::from(config.agent_folder)
+            .canonicalize()
             .map_err(|_| "A pasta de trabalho não está disponível.".to_string())?;
         tokio::task::spawn_blocking(move || scan_workspace(root))
             .await
@@ -45,21 +52,35 @@ fn scan_workspace(root: PathBuf) -> Result<Value, String> {
         if depth > MAX_DEPTH || files >= MAX_FILES {
             continue;
         }
-        let entries = fs::read_dir(&dir).map_err(|_| "Não foi possível ler uma pasta do projeto.".to_string())?;
+        let entries = fs::read_dir(&dir)
+            .map_err(|_| "Não foi possível ler uma pasta do projeto.".to_string())?;
         for entry in entries.flatten() {
-            if files >= MAX_FILES { break; }
+            if files >= MAX_FILES {
+                break;
+            }
             let name = entry.file_name().to_string_lossy().to_string();
-            if skipped.contains(&name.as_str()) { continue; }
-            let file_type = match entry.file_type() { Ok(value) => value, Err(_) => continue };
-            if file_type.is_symlink() { continue; }
+            if skipped.contains(&name.as_str()) {
+                continue;
+            }
+            let file_type = match entry.file_type() {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            if file_type.is_symlink() {
+                continue;
+            }
             if file_type.is_dir() {
                 directories += 1;
                 pending.push((entry.path(), depth + 1));
             } else if file_type.is_file() {
                 files += 1;
-                total_bytes = total_bytes.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
-                let extension = Path::new(&name).extension()
-                    .and_then(|value| value.to_str()).unwrap_or("[sem extensão]").to_lowercase();
+                total_bytes =
+                    total_bytes.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+                let extension = Path::new(&name)
+                    .extension()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or("[sem extensão]")
+                    .to_lowercase();
                 *extensions.entry(extension).or_insert(0) += 1;
             }
         }

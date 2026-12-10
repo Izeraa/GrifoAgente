@@ -108,7 +108,10 @@ mod tests {
 
         let result = run_in(&data, &legacy, 2).unwrap();
 
-        assert!(matches!(result.decision, MigrationDecision::LegacyPreserved(_)));
+        assert!(matches!(
+            result.decision,
+            MigrationDecision::LegacyPreserved(_)
+        ));
         assert!(result.summary().contains("preservados"));
         assert_eq!(fs::read(legacy.join(DB_MAIN)).unwrap(), before);
         assert!(!data.join(DB_MAIN).exists());
@@ -125,8 +128,14 @@ mod tests {
         let result = run_in(&data, &legacy, 3).unwrap();
 
         assert!(!result.pending.is_empty());
-        assert_eq!(fs::read(legacy.join("trees/Projeto.sqlite")).unwrap(), b"tree bytes");
-        assert_eq!(fs::read(legacy.join("grifo-config.json")).unwrap(), b"config bytes");
+        assert_eq!(
+            fs::read(legacy.join("trees/Projeto.sqlite")).unwrap(),
+            b"tree bytes"
+        );
+        assert_eq!(
+            fs::read(legacy.join("grifo-config.json")).unwrap(),
+            b"config bytes"
+        );
         assert!(!data.join("trees/Projeto.sqlite").exists());
         assert!(!data.join("grifo-config.json").exists());
     }

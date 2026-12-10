@@ -133,8 +133,16 @@ mod tests {
         let root = temporary_root("complete");
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        fs::write(root.join("memory+sql.txt"), "CREATE TABLE chat_history (...);").unwrap();
-        fs::write(root.join("memory+regras.txt"), "Responsabilidade declarada: histórico.").unwrap();
+        fs::write(
+            root.join("memory+sql.txt"),
+            "CREATE TABLE chat_history (...);",
+        )
+        .unwrap();
+        fs::write(
+            root.join("memory+regras.txt"),
+            "Responsabilidade declarada: histórico.",
+        )
+        .unwrap();
         fs::write(root.join("memory+FUNCOES.txt"), "database.rs grava e lê.").unwrap();
 
         let bundle = load_from_root(&root, "memory").unwrap();
@@ -152,7 +160,11 @@ mod tests {
         let root = temporary_root("partial");
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        fs::write(root.join("memory+sql.txt"), "CREATE TABLE chat_history (...);").unwrap();
+        fs::write(
+            root.join("memory+sql.txt"),
+            "CREATE TABLE chat_history (...);",
+        )
+        .unwrap();
 
         let bundle = load_from_root(&root, "memory").unwrap();
         assert_eq!(bundle.items.len(), 1);
