@@ -158,8 +158,11 @@ async fn git_history(
     let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
-                .into_response()
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Configure a pasta autorizada do sistema primeiro.",
+            )
+            .into_response()
         }
     };
     match crate::git::search_history_async(
@@ -178,8 +181,11 @@ async fn symbols_index(Extension(system_state): Extension<SharedSystemConfig>) -
     let config = match system_state.read().await.clone() {
         Some(c) => c,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
-                .into_response()
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Configure a pasta autorizada do sistema primeiro.",
+            )
+            .into_response()
         }
     };
     match crate::symbols::index_async(config.agent_folder).await {
@@ -205,8 +211,11 @@ async fn symbols_changed(
     let config = match system_state.read().await.clone() {
         Some(c) => c,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
-                .into_response()
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Configure a pasta autorizada do sistema primeiro.",
+            )
+            .into_response()
         }
     };
     match crate::symbols::changed_symbols_async(config.agent_folder, query.path).await {
@@ -222,8 +231,11 @@ async fn symbols_impact(
     let config = match system_state.read().await.clone() {
         Some(c) => c,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
-                .into_response()
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Configure a pasta autorizada do sistema primeiro.",
+            )
+            .into_response()
         }
     };
     match crate::symbols::impact_async(config.agent_folder, query.path).await {
@@ -239,8 +251,11 @@ async fn git_tree_impact(
     let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
-                .into_response()
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Configure a pasta autorizada do sistema primeiro.",
+            )
+            .into_response()
         }
     };
     match crate::octopus_hat::git_impact::impact_map_async(
@@ -263,8 +278,11 @@ async fn git_inspect(
     let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
-                .into_response()
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Configure a pasta autorizada do sistema primeiro.",
+            )
+            .into_response()
         }
     };
     match crate::git::inspect_async(config.agent_folder, operation, query.limit.unwrap_or(10)).await
@@ -639,8 +657,11 @@ async fn scan_into(
     let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Pasta autorizada do sistema não configurada.")
-                .into_response()
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Pasta autorizada do sistema não configurada.",
+            )
+            .into_response()
         }
     };
     let root = match resolve_inside(&config.agent_folder, sub.as_deref().unwrap_or("")) {
