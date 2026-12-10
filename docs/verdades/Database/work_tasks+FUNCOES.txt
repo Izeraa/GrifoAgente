@@ -8,7 +8,8 @@ LEITURA CORRETA
 
 MÓDULOS src/ant_hat.rs e src/handoff.rs
 A. Infraestrutura (conexão, criação de schema, validação)
-- src/ant_hat.rs:45 privada db() — abre/valida a conexão
+- src/ant_hat.rs: privada db() — abre/valida a conexão e inicializa o schema compartilhado
+- src/handoff.rs: privada db() — abre a conexão para operações de snapshots
 - src/ant_hat.rs:52 pub initialize() — cria o schema e grava user_version
 - src/ant_hat.rs:72 privada validate_schema() — valida o schema
 B. Funções que acessam tabelas deste banco
@@ -36,7 +37,7 @@ C. API pública sem SQL próprio (delega a outras funções)
 - src/ant_hat.rs:354 fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result<Value, String> — chamada por src/server.rs:get_work_task_context(), src/server.rs:get_work_task_packet()
 - src/ant_hat.rs:436 fn context_packet(id: i64) -> Result<Value, String>
 - src/ant_hat.rs:440 fn packet(id: i64) -> Result<Value, String> — chamada por src/server.rs:create_work_task()
-D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+D. Testes existentes (execução confirmada no CI do commit 9d20e9cd06c1f196ad4f3f4656de5b549007943b; os testes de contrato adicionados depois ainda aguardam CI)
 - src/ant_hat.rs:484 goal_terms_are_bounded_and_ignore_short_words
 - src/ant_hat.rs:493 task_packet_keeps_goal_and_selected_mode
 - src/ant_hat.rs:508 status_transitions_follow_a_safe_lifecycle

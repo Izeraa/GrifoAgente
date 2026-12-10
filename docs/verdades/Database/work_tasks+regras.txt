@@ -10,19 +10,19 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 - Responsabilidade: Missões e tarefas solicitadas pelo usuário, com critérios e handoffs.
 - Dados proprietários: work_tasks, work_task_status_history e work_task_handoffs.
 - Escritores atuais: src/ant_hat.rs — criação/estados e schema; src/handoff.rs — snapshots em work_task_handoffs.
-- Leitores declarados: task_intelligence.rs e sentinel.rs por API proprietária.
+- Leitores atuais: src/ant_hat.rs para tarefas/histórico; src/handoff.rs para snapshots; src/sentinel.rs usa a API do AntHAT.
 - Reconstruível: NÃO, preservar como dado permanente
 - Módulo que define/inicializa o schema compartilhado: src/ant_hat.rs  [CÓDIGO]. Operações de snapshots: src/handoff.rs.
 
 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
-- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/task_intelligence.rs]
-- foreign_keys=ON: SIM (src/task_intelligence.rs:48).  [VERIFICADO por padrão no código]
-- busy_timeout=5s: SIM (src/task_intelligence.rs:47).  [VERIFICADO por padrão no código]
+- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/ant_hat.rs]
+- foreign_keys=ON: SIM (src/ant_hat.rs:48).  [VERIFICADO por padrão no código]
+- busy_timeout=5s: SIM (src/ant_hat.rs:47).  [VERIFICADO por padrão no código]
 - journal_mode=WAL: NÃO detectado.  [VERIFICADO por padrão no código]
-- recusa user_version diferente de 0/1: SIM (src/task_intelligence.rs:58).  [VERIFICADO por padrão no código]
-- recusa banco não vazio sem versão: SIM (src/task_intelligence.rs:65).  [VERIFICADO por padrão no código]
-- cria schema em transação (BEGIN IMMEDIATE): SIM (src/task_intelligence.rs:68).  [VERIFICADO por padrão no código]
-- valida tabelas esperadas (validate_schema): SIM (src/task_intelligence.rs:72).  [VERIFICADO por padrão no código]
+- recusa user_version diferente de 0/1: SIM (src/ant_hat.rs:58).  [VERIFICADO por padrão no código]
+- recusa banco não vazio sem versão: SIM (src/ant_hat.rs:65).  [VERIFICADO por padrão no código]
+- cria schema em transação (BEGIN IMMEDIATE): SIM (src/ant_hat.rs:68).  [VERIFICADO por padrão no código]
+- valida tabelas esperadas (validate_schema): SIM (src/ant_hat.rs:72).  [VERIFICADO por padrão no código]
 
 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
 - PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
@@ -38,8 +38,10 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
    SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
 - Nenhuma referência entre bancos encontrada.
 
-5. ACESSO À TABELA FORA DO MÓDULO PROPRIETÁRIO  [VERIFICADO por análise estática de SQL]
-- Nenhum acesso encontrado.
+5. RESPONSABILIDADE DE ACESSO ÀS TABELAS  [VERIFICADO por análise estática de SQL]
+- work_tasks e work_task_status_history: SQL concentrado em src/ant_hat.rs.
+- work_task_handoffs: SQL concentrado em src/handoff.rs.
+- src/sentinel.rs altera estados por meio da API do AntHAT; não executa SQL diretamente neste banco.
 
 6. DIVERGÊNCIAS ENTRE DOCUMENTAÇÃO E CÓDIGO QUE AFETAM ESTE BANCO
 - Nenhuma encontrada.

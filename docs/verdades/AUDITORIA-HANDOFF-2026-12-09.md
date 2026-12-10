@@ -36,7 +36,7 @@ As versões são incrementadas por `MAX(version)+1` e inseridas em transação i
 - até três mapas existentes da Árvore selecionados por correspondência lexical;
 - índices lógicos e símbolos já indexados;
 - memória histórica externa, marcada explicitamente como não verificada;
-- pacote textual `packet`, produzido por `render_packet` e enriquecido com contexto.
+- pacote textual `packet`, produzido por `render_packet` e enriquecido com contexto. Esse pacote é usado na resposta de contexto, mas não é copiado para os snapshots canônicos novos.
 
 A recuperação do projeto é somente leitura. Não varre arquivos, não reconstrói índices e não sincroniza Git automaticamente.
 
@@ -59,7 +59,7 @@ Em `src/server.rs`:
 - `PUT /api/work-tasks/{id}/status`
 - `GET /api/work-tasks/{id}/status-history`
 
-A API de handoffs cria versões e lista versões. Não foi identificado endpoint dedicado para recuperar uma versão individual por ID/versão nem para restaurar uma versão antiga como estado corrente.
+A API de handoffs cria versões e lista versões. O Handoff já persiste snapshots canônicos novos e preserva leitura de snapshots legados. Ainda não há endpoint dedicado para recuperar uma versão individual por ID/versão nem para restaurar uma versão antiga como estado corrente.
 
 ## O que ainda falta para completar o Handoff independente de modelo
 

@@ -530,5 +530,4 @@ mod tests {
         assert!(!text.contains("Qwen"));
         assert!(!text.contains("GPT"));
     }
-
 }

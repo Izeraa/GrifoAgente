@@ -1,11 +1,11 @@
 # Fundação dos módulos AntHAT, Handoff e OctopusHAT
 
 **Data:** 09/12/2026  
-**Estado:** módulos criados e registrados no ponto de entrada Rust; integração com os fluxos existentes ainda não realizada.
+**Estado:** módulos registrados; integração inicial AntHAT↔Handoff implementada e validada por CI. A integração com OctopusHAT e os adaptadores específicos por executor permanecem pendentes.
 
 ## Objetivo
 
-Separar responsabilidades centrais do Grifo em módulos independentes antes de conectá-los. Nesta etapa, os módulos definem contratos e regras de domínio, sem abrir bancos, chamar modelos ou alterar o comportamento do runner.
+Separar responsabilidades centrais do Grifo em módulos independentes. AntHAT administra tarefas e seu ciclo de vida; Handoff transforma contexto em snapshots canônicos e os persiste no banco existente; OctopusHAT organiza conhecimento com proveniência. Nenhum desses módulos deve depender da identidade de um modelo executor.
 
 ## Módulos criados
 
@@ -19,7 +19,7 @@ Contém:
 - `MissionControl`: identidade da tarefa, proprietário e estado.
 - validação do objetivo/limites e regras de transição.
 
-As transições foram alinhadas às regras atualmente existentes em `task_intelligence.rs`. A persistência continua no módulo antigo nesta etapa; não há novo banco ou tabela.
+As transições preservam as regras do ciclo de vida já existentes. AntHAT continua sendo a autoridade única sobre estados e persistência das tarefas; a montagem do contexto é entregue ao Handoff para criação de snapshots. Não existe mais `task_intelligence.rs` como autoridade paralela.
 
 ### `src/handoff.rs` — Handoff
 
