@@ -336,6 +336,7 @@ where
         .map_err(|error| PathError::Io(error.to_string()))?;
     let mut chunk = vec![0u8; STREAM_READ_CHUNK_BYTES];
     let mut line_buffer = Vec::with_capacity(max_line_bytes.min(4096));
+    let mut scanned_bytes = 0u64;
     let mut line_overflow = false;
     let mut line_active = false;
     let mut total_lines = 0usize;
@@ -356,6 +357,12 @@ where
             .map_err(|error| PathError::Io(error.to_string()))?;
         if count == 0 {
             break;
+        }
+        scanned_bytes = scanned_bytes.saturating_add(count as u64);
+        if scanned_bytes > STREAM_READ_MAX_FILE_BYTES {
+            return Err(PathError::TooLarge {
+                limit_bytes: STREAM_READ_MAX_FILE_BYTES,
+            });
         }
 
         for &byte in &chunk[..count] {
@@ -752,6 +759,32 @@ mod tests {
         assert_eq!(limited.content, "one");
         assert!(limited.content_truncated);
         assert_eq!(limited.total_lines, 3);
+    }
+
+    #[test]
+    fn streaming_reader_handles_files_larger_than_the_legacy_limit() {
+        let tmp = TempRoot::new("stream-large");
+        let root = PathBuf::from(tmp.workspace());
+        let content = "row\\n".repeat(60_000);
+        assert!(content.len() as u64 > MAX_FILE_BYTES);
+        std::fs::write(root.join("large.txt"), content).unwrap();
+
+        let page = read_text_page_streaming(
+            &root,
+            "large.txt",
+            59_999,
+            2,
+            STREAM_READ_MAX_PAGE_BYTES,
+            STREAM_READ_MAX_LINE_BYTES,
+            || false,
+        )
+        .unwrap();
+
+        assert_eq!(page.start_line, 59_999);
+        assert_eq!(page.end_line, 60_000);
+        assert_eq!(page.total_lines, 60_000);
+        assert_eq!(page.content, "row\\nrow");
+        assert!(!page.truncated);
     }
 
     #[test]
