@@ -366,12 +366,18 @@ impl AgentTool for SystemReadFileTool {
 
 fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
     let allowed = vec![folder.to_string()];
+    let legacy_read_file = ReadFileTool::default().with_allowed_paths(allowed.clone());
+    let max_read_lines = legacy_read_file.max_lines;
 
     let mut tools: Vec<Box<dyn AgentTool>> = vec![
         Box::new(SystemListFilesTool {
             root: PathBuf::from(folder),
         }),
-        Box::new(ReadFileTool::default().with_allowed_paths(allowed.clone())),
+        Box::new(SystemReadFileTool {
+            root: PathBuf::from(folder),
+            legacy: legacy_read_file,
+            max_lines: max_read_lines,
+        }),
         Box::new(
             SearchTool::default()
                 .with_root(folder.to_string())
