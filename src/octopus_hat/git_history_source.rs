@@ -18,7 +18,8 @@ pub fn load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
     let mut offset = 0usize;
 
     loop {
-        let snapshot = crate::system::git_history::knowledge_snapshot(workspace, offset, PAGE_SIZE)?;
+        let snapshot =
+            crate::system::git_history::knowledge_snapshot(workspace, offset, PAGE_SIZE)?;
         let commits = snapshot
             .get("commits")
             .and_then(Value::as_array)
