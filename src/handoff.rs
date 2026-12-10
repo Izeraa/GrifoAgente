@@ -656,8 +656,7 @@ mod tests {
         let recovered = get_version_from(&conn, 7, 1)
             .expect("recuperação válida")
             .expect("versão existe");
-        let rendered = render_snapshot(&recovered, 7, 1, "messages")
-            .expect("projeção válida");
+        let rendered = render_snapshot(&recovered, 7, 1, "messages").expect("projeção válida");
         assert_eq!(rendered["format"], "messages");
         assert_eq!(rendered["content"][0]["role"], "user");
         assert!(rendered["content"][0]["content"]
