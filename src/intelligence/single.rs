@@ -226,7 +226,7 @@ impl AgentTool for SystemReadFileTool {
     }
 
     fn description(&self) -> &str {
-        "Read text files with line numbers and optional offset/limit. Images (PNG, JPEG, WebP) and large files retain the Yoagent reader's specialized handling."
+        "Read text files with line numbers and optional offset/limit using the System streaming reader (up to 50 MB). Images retain the Yoagent reader's specialized handling."
     }
 
     fn parameters_schema(&self) -> Value {
