@@ -24,7 +24,7 @@ mod storage;
 mod symbols;
 mod tree;
 
-use config::AgentConfig;
+use config::{AgentConfig, SystemConfig};
 use core::{resource_budget::ResourceBudget, scheduler::TaskScheduler};
 use server::{create_router, SharedConfig};
 use std::sync::Arc;
@@ -73,6 +73,36 @@ async fn main() {
             Err(_) => None,
         };
 
+    // A pasta autorizada pertence ao domínio Sistema, não à configuração da IA.
+    // Se ainda não existir o arquivo novo, recupera o caminho do JSON legado sem apagá-lo.
+    let saved_system_config =
+        match tokio::fs::read_to_string(storage::paths::data_file("grifo-system-config.json")).await {
+            Ok(data) => match serde_json::from_str::<SystemConfig>(&data) {
+                Ok(config) => match config.validate() {
+                    Ok(config) => Some(config),
+                    Err(error) => {
+                        eprintln!("Configuração do Sistema inválida: {error}");
+                        None
+                    }
+                },
+                Err(error) => {
+                    eprintln!("grifo-system-config.json ilegível: {error}");
+                    None
+                }
+            },
+            Err(_) => saved_config.as_ref().and_then(|legacy| {
+                if legacy.agent_folder.trim().is_empty() {
+                    None
+                } else {
+                    SystemConfig {
+                        agent_folder: legacy.agent_folder.clone(),
+                    }
+                    .validate()
+                    .ok()
+                }
+            }),
+        };
+
     if startup.degraded() {
         eprintln!(
             "Modo degradado: os bancos SQLite não foram inicializados para não criar bancos novos \
@@ -118,6 +148,7 @@ async fn main() {
     }
 
     let state: SharedConfig = Arc::new(RwLock::new(saved_config));
+    let system_state = server::SharedSystemConfig::new(saved_system_config);
     let budget = ResourceBudget::low_memory();
     let scheduler = Arc::new(TaskScheduler::new(budget.clone()));
     if let Err(error) = scheduler.register(
@@ -142,7 +173,7 @@ async fn main() {
         budget.network_workers
     );
 
-    let app = create_router(state, scheduler);
+    let app = create_router(state, system_state, scheduler);
     let address = "127.0.0.1:3000";
     let listener = tokio::net::TcpListener::bind(address)
         .await
