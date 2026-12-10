@@ -25,6 +25,7 @@ pub struct AgentConfig {
     pub api_key: String,
     #[serde(default)]
     pub model: String,
+    #[serde(default)]
     pub agent_folder: String,
 }
 
@@ -135,13 +136,36 @@ impl AgentConfig {
             }
         }
 
-        let canonical = PathBuf::from(&self.agent_folder)
+        // A configuração da IA não depende de uma pasta local autorizada.
+        // O campo agent_folder permanece apenas para compatibilidade com o JSON legado.
+        Ok(self)
+    }
+}
+
+/// Configuração independente das capacidades locais do Grifo.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemConfig {
+    #[serde(default)]
+    pub agent_folder: String,
+}
+
+impl SystemConfig {
+    pub fn validate(mut self) -> Result<Self, String> {
+        let raw = self.agent_folder.trim();
+        if raw.is_empty() {
+            return Err("Informe o caminho da pasta.".into());
+        }
+        let canonical = PathBuf::from(raw)
             .canonicalize()
-            .map_err(|_| "A pasta informada não existe.".to_string())?;
+            .map_err(|_| "A pasta informada não existe ou não pode ser acessada.".to_string())?;
         if !canonical.is_dir() {
             return Err("O caminho informado não é uma pasta.".into());
         }
         self.agent_folder = canonical.to_string_lossy().to_string();
         Ok(self)
+    }
+
+    pub fn public(&self) -> Value {
+        json!({ "agent_folder": self.agent_folder })
     }
 }
