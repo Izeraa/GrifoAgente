@@ -205,18 +205,24 @@ async fn create_work_task_handoff(
 
 async fn get_work_task_handoff_version(Path((id, version)): Path<(i64, i64)>) -> Response {
     match tokio::task::spawn_blocking(move || crate::handoff::get_version(id, version)).await {
-        Ok(Ok(Some(snapshot))) => (StatusCode::OK, Json(json!({
-            "success": true,
-            "task_id": id,
-            "version": version,
-            "snapshot": snapshot
-        }))).into_response(),
-        Ok(Ok(None)) => error_response(StatusCode::NOT_FOUND, "Versão de Handoff não encontrada.")
+        Ok(Ok(Some(snapshot))) => (
+            StatusCode::OK,
+            Json(json!({
+                "success": true,
+                "task_id": id,
+                "version": version,
+                "snapshot": snapshot
+            })),
+        )
             .into_response(),
+        Ok(Ok(None)) => {
+            error_response(StatusCode::NOT_FOUND, "Versão de Handoff não encontrada.")
+                .into_response()
+        }
         Ok(Err(error)) => error_response(StatusCode::UNPROCESSABLE_ENTITY, &error).into_response(),
         Err(error) => {
             error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response()
-        },
+        }
     }
 }
 
@@ -232,7 +238,7 @@ async fn render_work_task_handoff(
         Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST, &error).into_response(),
         Err(error) => {
             error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response()
-        },
+        }
     }
 }
 
