@@ -116,8 +116,14 @@ pub fn list_files(
     let mut total = 0usize;
     let mut warnings = Vec::new();
     collect_files(
-        &directory, 0, max_depth, pattern, max_results,
-        &mut found, &mut total, &mut warnings,
+        &directory,
+        0,
+        max_depth,
+        pattern,
+        max_results,
+        &mut found,
+        &mut total,
+        &mut warnings,
     )?;
     found.sort();
 
@@ -143,7 +149,10 @@ fn collect_files(
     let mut entries = entries
         .filter_map(|entry| match entry {
             Ok(entry) => Some(entry),
-            Err(error) => { warnings.push(error.to_string()); None }
+            Err(error) => {
+                warnings.push(error.to_string());
+                None
+            }
         })
         .collect::<Vec<_>>();
     entries.sort_by_key(|entry| entry.file_name());
@@ -159,21 +168,35 @@ fn collect_files(
             }
         };
         // Não seguir symlinks impede que uma subpasta escape da raiz autorizada.
-        if file_type.is_symlink() { continue; }
+        if file_type.is_symlink() {
+            continue;
+        }
         if file_type.is_dir() {
-            if matches!(name.as_ref(), "target" | ".git" | "node_modules") { continue; }
+            if matches!(name.as_ref(), "target" | ".git" | "node_modules") {
+                continue;
+            }
             if depth < max_depth {
                 if let Err(error) = collect_files(
-                    &entry.path(), depth + 1, max_depth, pattern, max_results,
-                    found, total, warnings,
+                    &entry.path(),
+                    depth + 1,
+                    max_depth,
+                    pattern,
+                    max_results,
+                    found,
+                    total,
+                    warnings,
                 ) {
                     warnings.push(format!("{}: {error}", entry.path().display()));
                 }
             }
             continue;
         }
-        if !file_type.is_file() { continue; }
-        if pattern.is_some_and(|glob| !matches_file_name(glob, &name)) { continue; }
+        if !file_type.is_file() {
+            continue;
+        }
+        if pattern.is_some_and(|glob| !matches_file_name(glob, &name)) {
+            continue;
+        }
         *total = total.saturating_add(1);
         if found.len() < max_results {
             found.push(entry.path().to_string_lossy().into_owned());
@@ -192,7 +215,9 @@ fn matches_file_name(pattern: &str, name: &str) -> bool {
         let mut next = vec![false; name.len() + 1];
         if token == '*' {
             next[0] = row[0];
-            for index in 1..=name.len() { next[index] = row[index] || next[index - 1]; }
+            for index in 1..=name.len() {
+                next[index] = row[index] || next[index - 1];
+            }
         } else {
             for index in 1..=name.len() {
                 next[index] = row[index - 1] && (token == '?' || token == name[index - 1]);
@@ -332,16 +357,17 @@ mod tests {
     fn lists_files_inside_root_with_depth_and_pattern_limits() {
         let tmp = TempRoot::new("listing");
         let root = PathBuf::from(tmp.workspace());
-        std::fs::create_dir_all(root.join("nested/deeper")).unwrap();
-        std::fs::write(root.join("nested/lib.rs"), "pub fn lib() {}").unwrap();
-        std::fs::write(root.join("nested/deeper/main.rs"), "fn main() {}").unwrap();
-        std::fs::write(root.join("readme.md"), "readme").unwrap();
-        let listing = list_files(&root, ".", Some("*.rs"), 2, 1).unwrap();
+        let listing_root = root.join("listing");
+        std::fs::create_dir_all(listing_root.join("nested/deeper")).unwrap();
+        std::fs::write(listing_root.join("nested/lib.rs"), "pub fn lib() {}").unwrap();
+        std::fs::write(listing_root.join("nested/deeper/main.rs"), "fn main() {}").unwrap();
+        std::fs::write(listing_root.join("readme.md"), "readme").unwrap();
+        let listing = list_files(&root, "listing", Some("*.rs"), 2, 1).unwrap();
         assert_eq!(listing.total, 2);
         assert_eq!(listing.paths.len(), 1);
         assert!(listing.truncated);
         assert!(listing.paths[0].ends_with("nested/lib.rs"));
-        let shallow = list_files(&root, ".", None, 1, 20).unwrap();
+        let shallow = list_files(&root, "listing", None, 1, 20).unwrap();
         assert_eq!(shallow.total, 1);
         assert!(shallow.paths[0].ends_with("readme.md"));
     }
@@ -350,8 +376,14 @@ mod tests {
     fn listing_refuses_paths_outside_root_and_non_directories() {
         let tmp = TempRoot::new("listing-boundary");
         let root = PathBuf::from(tmp.workspace());
-        assert_eq!(list_files(&root, "../secret.txt", None, 3, 20), Err(PathError::OutsideRoot));
-        assert_eq!(list_files(&root, "src/main.rs", None, 3, 20), Err(PathError::NotDirectory));
+        assert_eq!(
+            list_files(&root, "../secret.txt", None, 3, 20),
+            Err(PathError::OutsideRoot)
+        );
+        assert_eq!(
+            list_files(&root, "src/main.rs", None, 3, 20),
+            Err(PathError::NotDirectory)
+        );
     }
 
     #[cfg(unix)]
@@ -359,7 +391,11 @@ mod tests {
     fn listing_does_not_follow_symlink_directories() {
         let tmp = TempRoot::new("listing-symlink");
         let root = PathBuf::from(tmp.workspace());
-        std::os::unix::fs::symlink(tmp.0.join("secret.txt"), root.join("outside-link")).unwrap();
+        std::os::unix::fs::symlink(
+            tmp.0.join("secret.txt"),
+            root.join("outside-link"),
+        )
+        .unwrap();
         let listing = list_files(&root, ".", None, 3, 20).unwrap();
         assert!(listing.paths.iter().all(|path| !path.contains("outside-link")));
     }
