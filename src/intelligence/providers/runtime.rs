@@ -221,7 +221,8 @@ mod tests {
         tier: &str,
         enabled: bool,
         model: &str,
-        base_url: &str,    ) -> crate::intelligence::providers::store::ProviderConnectionRecord {
+        base_url: &str,
+    ) -> crate::intelligence::providers::store::ProviderConnectionRecord {
         crate::intelligence::providers::store::ProviderConnectionRecord {
             id: 1,
             name: "teste".into(),
@@ -338,3 +339,17 @@ mod tests {
                 "model",
                 "http://192.168.0.134:8080/v1",
             ),
+            false
+        ));
+        assert!(!eligible(
+            &record(
+                "local",
+                "unknown",
+                true,
+                "model",
+                "http://servidor.local:8080/v1"
+            ),
+            false
+        ));
+    }
+}
