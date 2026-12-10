@@ -73,6 +73,14 @@ async fn main() {
             Err(_) => None,
         };
 
+    let legacy_folder = tokio::fs::read_to_string(
+        storage::paths::data_file("grifo-config.json"),
+    )
+    .await
+    .ok()
+    .and_then(|data| serde_json::from_str::<serde_json::Value>(&data).ok())
+    .and_then(|value| value.get("agent_folder").and_then(|v| v.as_str()).map(str::to_string));
+
     // A pasta autorizada pertence ao domínio Sistema, não à configuração da IA.
     // Se ainda não existir o arquivo novo, recupera o caminho do JSON legado sem apagá-lo.
     let saved_system_config = match tokio::fs::read_to_string(storage::paths::data_file(
@@ -93,18 +101,24 @@ async fn main() {
                 None
             }
         },
-        Err(_) => saved_config.as_ref().and_then(|legacy| {
-            if legacy.agent_folder.trim().is_empty() {
+        Err(_) => legacy_folder.and_then(|folder| {
+            if folder.trim().is_empty() {
                 None
             } else {
                 SystemConfig {
-                    agent_folder: legacy.agent_folder.clone(),
+                    agent_folder: folder,
                 }
                 .validate()
                 .ok()
             }
         }),
     };
+
+    let mut saved_config = saved_config;
+    if let (Some(ai), Some(system)) = (saved_config.as_mut(), saved_system_config.as_ref()) {
+        // Compatibilidade temporária com consumidores ainda migrando para SystemConfig.
+        ai.agent_folder = system.agent_folder.clone();
+    }
 
     if startup.degraded() {
         eprintln!(
