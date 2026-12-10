@@ -4,7 +4,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-const MAX_DEPTH: usize = 5;
 const RELATIONS: &[&str] = &["contains", "includes", "calls", "depends_on", "coexists"];
 type R<T> = Result<T, String>;
 
@@ -124,15 +123,15 @@ fn normalize_code(raw: &str) -> R<String> {
     let raw = raw.trim();
     let code = raw.strip_prefix('§').unwrap_or(raw).trim();
     let parts: Vec<&str> = code.split('.').collect();
-    if parts.is_empty()
-        || parts.len() > MAX_DEPTH
+    if code.len() > 1024
+        || parts.is_empty()
         || parts
             .iter()
             .any(|p| p.is_empty() || p.len() > 9 || !p.chars().all(|c| c.is_ascii_digit()))
     {
-        return Err(format!(
-            "Índice inválido: use de 1 a {MAX_DEPTH} componentes numéricos (ex.: 1.2.0)."
-        ));
+        return Err(
+            "Índice inválido: use componentes numéricos separados por ponto; cada componente pode ter até 9 dígitos e o código até 1024 caracteres (ex.: 1.2.0).".into(),
+        );
     }
     Ok(parts.join("."))
 }
@@ -629,14 +628,16 @@ pub fn delete(id: i64) -> R<Value> {
 mod tests {
     use super::*;
     #[test]
-    fn accepts_one_to_five_components() {
+    fn accepts_arbitrarily_deep_hierarchical_codes() {
         assert_eq!(normalize_code("§ 1.2.0").unwrap(), "1.2.0");
         assert_eq!(normalize_code("1").unwrap(), "1");
         assert_eq!(normalize_code("1.2.3.4.5").unwrap(), "1.2.3.4.5");
+        let deep = (0..24).map(|n| n.to_string()).collect::<Vec<_>>().join(".");
+        assert_eq!(normalize_code(&deep).unwrap(), deep);
     }
     #[test]
-    fn rejects_invalid_or_excessive_depth() {
-        for s in ["", "1..2", "1.a", "1.2.3.4.5.6", ".1", "1."] {
+    fn rejects_invalid_components_and_oversized_codes() {
+        for s in ["", "1..2", "1.a", ".1", "1.", "1.".to_string().repeat(600).as_str()] {
             assert!(normalize_code(s).is_err(), "{s}");
         }
     }
