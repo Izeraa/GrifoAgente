@@ -170,7 +170,6 @@ impl SystemConfig {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
