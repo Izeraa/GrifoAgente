@@ -347,6 +347,16 @@ mod tests {
                 "unknown",
                 true,
                 "model",
+                "http://8.8.8.8:8080/v1"
+            ),
+            false
+        ));
+        assert!(!eligible(
+            &record(
+                "local",
+                "unknown",
+                true,
+                "model",
                 "http://servidor.local:8080/v1"
             ),
             false
