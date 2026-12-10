@@ -19,8 +19,12 @@ pub fn load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
     let mut call_offset = 0usize;
 
     loop {
-        let snapshot =
-            crate::system::symbols::knowledge_snapshot(workspace, symbol_offset, call_offset, PAGE_SIZE)?;
+        let snapshot = crate::system::symbols::knowledge_snapshot(
+            workspace,
+            symbol_offset,
+            call_offset,
+            PAGE_SIZE,
+        )?;
         let symbols = snapshot
             .get("symbols")
             .and_then(Value::as_array)
