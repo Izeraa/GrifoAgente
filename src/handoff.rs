@@ -580,7 +580,10 @@ mod tests {
         assert_eq!(snapshot.evidence.len(), 1);
         assert_eq!(snapshot.task.mission_id, Some(22));
         assert_eq!(
-            snapshot.previous_executor.as_ref().map(|executor| executor.provider.as_str()),
+            snapshot
+                .previous_executor
+                .as_ref()
+                .map(|executor| executor.provider.as_str()),
             Some("openai")
         );
         assert!(snapshot.context.as_ref().unwrap().get("packet").is_none());
