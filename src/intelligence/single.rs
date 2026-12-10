@@ -86,6 +86,17 @@ fn default_chat_mode() -> String {
     "guided".to_string()
 }
 
+/// Resolve o executor do chat sem acoplar Single IA e Orquestrador.
+/// Uma seleção do Orquestrador tem prioridade; a Single IA é fallback.
+fn choose_chat_config(
+    single: Option<AgentConfig>,
+    orchestrated: Option<AgentConfig>,
+) -> Result<AgentConfig, String> {
+    orchestrated.or(single).ok_or_else(|| {
+        "Nenhuma IA está disponível. Configure uma Single IA ou selecione uma conexão no Orquestrador.".to_string()
+    })
+}
+
 fn json_error(status: StatusCode, message: &str) -> Response {
     (
         status,
@@ -447,7 +458,6 @@ impl AgentTool for SymbolIndexTool {
         })
     }
 }
-
 struct ChangedSymbolsTool {
     root: PathBuf,
 }
@@ -897,8 +907,7 @@ async fn run_tool(
             crate::sentinel::record_tool_event(id, &n, observed, &recorded, failed, artifacts)
         })
         .await;
-    }
-    (output, failed)
+    }    (output, failed)
 }
 /// Resumo curto do argumento principal de uma ferramenta, para mostrar na tela.
 fn tool_detail(args: &Value) -> String {
@@ -931,23 +940,18 @@ pub async fn chat(
     Extension(system_state): Extension<SharedSystemConfig>,
     Json(input): Json<ChatRequest>,
 ) -> Response {
-    let config: AgentConfig = match state.read().await.clone() {
-        Some(config) => config,
-        None => {
-            return json_error(
-                StatusCode::BAD_REQUEST,
-                "Salve as configurações antes de conversar.",
-            )
-        }
-    };
-
-    // A seleção global tem precedência. Erros na IA principal escolhida são
-    // apresentados ao usuário; não trocamos silenciosamente para outro modelo.
+    // A seleção do Orquestrador tem precedência, mas o chat não depende dela.
+    // Se não houver conexão selecionada/disponível no catálogo, usa a Single IA.
+    // Se ambos estiverem vazios, informa como configurar um executor.
     let selected_config = match crate::intelligence::providers::runtime::select().await {
         Ok(value) => value,
         Err(error) => return json_error(StatusCode::BAD_GATEWAY, &error),
     };
-    let config = selected_config.as_ref().unwrap_or(&config);
+    let single_config = state.read().await.clone();
+    let config = match choose_chat_config(single_config, selected_config) {
+        Ok(config) => config,
+        Err(error) => return json_error(StatusCode::BAD_REQUEST, &error),
+    };
 
     // Separa a última mensagem (o prompt) do histórico anterior
     let free_mode = input.mode.trim().eq_ignore_ascii_case("free");
@@ -1272,6 +1276,36 @@ mod workspace_tool_tests {
         line_excerpt, sha256_hex, snapshot_tool_paths, system_prompt,
     };
     use serde_json::json;
+
+    fn test_config(provider: &str, model: &str) -> AgentConfig {
+        AgentConfig {
+            provider: provider.into(),
+            base_url: "http://127.0.0.1:8080/v1".into(),
+            api_key: String::new(),
+            model: model.into(),
+        }
+    }
+
+    #[test]
+    fn chat_uses_orchestrator_without_single_config() {
+        let selected = choose_chat_config(None, Some(test_config("llamafile", "orchestrated")));
+        assert_eq!(selected.unwrap().model, "orchestrated");
+    }
+
+    #[test]
+    fn chat_falls_back_to_single_when_orchestrator_has_no_executor() {
+        let selected = choose_chat_config(
+            Some(test_config("llamafile", "single")),
+            None,
+        );
+        assert_eq!(selected.unwrap().model, "single");
+    }
+
+    #[test]
+    fn chat_requires_single_or_orchestrator_executor() {
+        let selected = choose_chat_config(None, None);
+        assert!(selected.unwrap_err().contains("Nenhuma IA está disponível"));
+    }
 
     #[test]
     fn extracts_task_id_only_from_task_packet_header() {
