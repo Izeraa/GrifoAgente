@@ -378,6 +378,8 @@ mod tests {
             evidence: vec![],
             artifacts: vec![],
             context_refs: vec![],
+            decisions: vec![],
+            context: None,
         }
     }
 
