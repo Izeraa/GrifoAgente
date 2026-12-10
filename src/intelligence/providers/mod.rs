@@ -103,7 +103,7 @@ fn meets_requirements(model: &ModelCandidate, requirements: &TaskRequirements) -
             requirements.structured_json,
             model.capabilities.structured_json,
         )
-        && requirements.min_context_window.map_or(true, |minimum| {
+        && requirements.min_context_window.is_none_or(|minimum| {
             model
                 .capabilities
                 .context_window

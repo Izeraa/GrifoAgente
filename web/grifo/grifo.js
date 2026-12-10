@@ -7,7 +7,8 @@
 // Define que o Modo Grifo envia mensagens SEM ferramentas
 window.getDefaultAskOptions = () => {
     const mode = document.getElementById("chat_mode")?.value || "guided";
-    const free = mode === "free";
+    // Free, DIF e LEGO são modos com ferramentas (opt-in nas configurações).
+    const free = mode === "free" || mode === "dif" || mode === "lego";
     return {
         // No Modo Grifo, ferramentas continuam opt-in nas configurações.
         tools: free && window.shared.opts.tools,

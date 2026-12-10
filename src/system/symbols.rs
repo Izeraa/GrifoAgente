@@ -156,7 +156,7 @@ fn parse_symbols(src: &str) -> (Vec<Symbol>, Vec<(String, usize)>) {
             if name
                 .chars()
                 .next()
-                .map_or(false, |c| c.is_ascii_alphabetic() || c == '_')
+                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
             {
                 let start = t[i].line;
                 let mut end = start;
@@ -197,7 +197,7 @@ fn parse_symbols(src: &str) -> (Vec<Symbol>, Vec<(String, usize)>) {
             if name
                 .chars()
                 .next()
-                .map_or(false, |c| c.is_ascii_alphabetic() || c == '_')
+                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
             {
                 syms.push(Symbol {
                     name,
@@ -238,7 +238,7 @@ fn parse_symbols(src: &str) -> (Vec<Symbol>, Vec<(String, usize)>) {
                 .text
                 .chars()
                 .next()
-                .map_or(false, |c| c.is_ascii_alphabetic() || c == '_')
+                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
             && !excluded.contains(w[0].text.as_str())
         {
             calls.push((w[0].text.clone(), w[0].line));

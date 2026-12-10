@@ -1,4 +1,28 @@
-# Changelog\n\n## Orquestrador leve — 07/12/2026\n\n### Adicionado\n- Painel central no Modo Grifo para escolher uma IA principal e registrar IAs alternativas opcionais.\n- Persistência da seleção global em orchestration_settings no SQLite principal e API GET/PUT /api/orchestration.\n- O chat principal respeita a IA principal escolhida e apresenta erro em vez de trocar silenciosamente quando ela está indisponível.\n- Documentação dos limites: alternativas ainda não são convocadas automaticamente; paralelismo não é padrão.\n\n### Segurança e compatibilidade\n- Credenciais continuam no arquivo local protegido; não são devolvidas ao navegador.\n- Configuração antiga permanece como fallback apenas quando nenhuma IA principal foi escolhida.\n\n Integração de 05/12/2026
+# Changelog
+
+## Modos DIF e LEGO — 10/12/2026
+
+### Adicionado
+- `src/modes/`: modos de chat **DIF** (patches estruturados por unidade numerada, conferidos por hash) e **LEGO** (arquivo em blocos SQLite com ID permanente e exportador fiel), com ferramentas de IA, rotas `/api/dif/*` e `/api/lego/*` e opções no seletor de modo das páginas Grifo e Yoagent.
+- Família `lego` no catálogo, no inventário de bancos e nos backups.
+- Guarda `Host`/`Origin` do servidor local (contra DNS rebinding) e gravação atômica em `/api/fs/write`.
+
+### Alterado
+- Tarefas criadas nos modos `dif`/`lego` são gravadas como `free`.
+
+## Orquestrador leve — 07/12/2026
+
+### Adicionado
+- Painel central no Modo Grifo para escolher uma IA principal e registrar IAs alternativas opcionais.
+- Persistência da seleção global em orchestration_settings no SQLite principal e API GET/PUT /api/orchestration.
+- O chat principal respeita a IA principal escolhida e apresenta erro em vez de trocar silenciosamente quando ela está indisponível.
+- Documentação dos limites: alternativas ainda não são convocadas automaticamente; paralelismo não é padrão.
+
+### Segurança e compatibilidade
+- Credenciais continuam no arquivo local protegido; não são devolvidas ao navegador.
+- Configuração antiga permanece como fallback apenas quando nenhuma IA principal foi escolhida.
+
+ Integração de 05/12/2026
 Base: versão do ZIP (tomada como código real) sobre o repositório `main` (3 commits, versão anterior).
 
 ### Adicionado

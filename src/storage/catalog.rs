@@ -68,6 +68,16 @@ pub const DATABASES: &[DatabaseSpec] = &[
         reader: "system/tree.rs, octopus_hat::git_impact e ant_hat.rs",
     },
     DatabaseSpec {
+        id: "lego",
+        file_name: "lego/<arquivo>.sqlite",
+        responsibility: "Arquivo de código como sequência de blocos com ID permanente (Modo LEGO).",
+        owns: "lego_blocks e lego_meta.",
+        lifecycle: Lifecycle::PerWorkspace,
+        rebuildable: false,
+        writer: "modes/lego.rs",
+        reader: "modes/lego.rs, modes/tools.rs e modes/routes.rs",
+    },
+    DatabaseSpec {
         id: "conversation-memory",
         file_name: "memory.sqlite3",
         responsibility: "Histórico operacional de conversas e memória relacional do agente.",

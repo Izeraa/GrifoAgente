@@ -1264,7 +1264,10 @@ pub async fn chat(
     };
 
     // Separa a última mensagem (o prompt) do histórico anterior
-    let free_mode = input.mode.trim().eq_ignore_ascii_case("free");
+    // Modos de ferramenta (livre, DIF, LEGO) usam o contexto ampliado; DIF e LEGO ainda
+    // acrescentam as próprias ferramentas e instruções (módulo `modes`).
+    let chat_mode = crate::modes::ChatMode::parse(&input.mode);
+    let free_mode = chat_mode.is_tool_driven();
     let mut messages = input.messages;
     let mut last = match messages.pop() {
         Some(last) if last.role == "user" && !last.content.trim().is_empty() => last,
@@ -1365,11 +1368,14 @@ pub async fn chat(
 
         // As ferramentas ficam comigo (não são dadas ao Agent): o modelo as
         // pede por texto e eu as executo, presas na pasta autorizada.
-        let tools = if use_tools {
+        let mut tools = if use_tools {
             build_tools(&folder, write)
         } else {
             Vec::new()
         };
+        if use_tools {
+            tools.extend(crate::modes::tools::extra_tools(chat_mode, &folder, write));
+        }
         let known: Vec<String> = tools.iter().map(|t| t.name().to_string()).collect();
         let max_tool_rounds = if free_mode { 24 } else { MAX_TOOL_ROUNDS };
         let max_tool_chars = if free_mode { 20000 } else { MAX_TOOL_CHARS };
@@ -1377,7 +1383,11 @@ pub async fn chat(
         let mut agent = Agent::from_config(model)
             // Llamafile/Ollama ignoram a chave, mas o Yoagent não gosta de chave vazia
             .with_api_key(api_key)
-            .with_system_prompt(system_prompt(&folder, &tools, free_mode))
+            .with_system_prompt(format!(
+                "{}{}",
+                system_prompt(&folder, &tools, free_mode),
+                chat_mode.prompt_addendum()
+            ))
             .with_messages(history);
 
         let mut next_prompt = last.content;

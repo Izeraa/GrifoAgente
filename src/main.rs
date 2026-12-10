@@ -6,6 +6,8 @@ mod handoff;
 mod history_memory;
 mod indices;
 mod intelligence;
+mod local_guard;
+mod modes;
 mod octopus_hat;
 mod sentinel;
 mod server;

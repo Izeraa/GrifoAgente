@@ -1,6 +1,7 @@
 use axum::{
     extract::{Extension, Path, Query, State},
     http::StatusCode,
+    middleware,
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
     Json, Router,
@@ -112,7 +113,7 @@ async fn update_work_task_status(
         }
         Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST, &error).into_response(),
         Err(error) => {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response()
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()
         }
     }
 }
@@ -171,7 +172,7 @@ async fn get_work_task_context(
         }
         Ok(Err(error)) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error).into_response(),
         Err(error) => {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response()
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()
         }
     }
 }
@@ -192,7 +193,7 @@ async fn create_work_task_handoff(
         }
         Ok(Err(error)) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error).into_response(),
         Err(error) => {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response()
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()
         }
     }
 }
@@ -213,7 +214,7 @@ async fn get_work_task_handoff_version(Path((id, version)): Path<(i64, i64)>) ->
             .into_response(),
         Ok(Err(error)) => error_response(StatusCode::UNPROCESSABLE_ENTITY, &error).into_response(),
         Err(error) => {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response()
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()
         }
     }
 }
@@ -229,7 +230,7 @@ async fn render_work_task_handoff(
             .into_response(),
         Ok(Err(error)) => error_response(StatusCode::BAD_REQUEST, &error).into_response(),
         Err(error) => {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()).into_response()
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()
         }
     }
 }
@@ -982,6 +983,7 @@ pub fn create_router(
             get(sentinel_task_continuity),
         )
         .merge(crate::intelligence::providers::catalog::routes())
+        .merge(crate::modes::routes::routes())
         .route("/api/test", post(test_connection))
         .route("/api/chat", post(crate::intelligence::single::chat))
         .route("/api/history", get(get_history).post(save_history))
@@ -1037,6 +1039,9 @@ pub fn create_router(
         .route("/api/tree/functions", get(tree_functions))
         .fallback_service(ServeDir::new(web_directory).append_index_html_on_directories(true))
         .layer(Extension(system_config))
+        // Último layer = primeiro a executar: recusa Host/Origin que não sejam o loopback
+        // (DNS rebinding e requisições de outros sites) antes de qualquer rota.
+        .layer(middleware::from_fn(crate::local_guard::require_loopback))
         .with_state(config)
 }
 
@@ -2022,6 +2027,11 @@ struct WriteBody {
     content: String,
     #[serde(default)]
     write: bool,
+    /// SHA-256 do arquivo como foi lido. Opcional por compatibilidade: quando informado,
+    /// a gravação só acontece se o arquivo ainda for exatamente aquele (evita sobrescrever
+    /// alterações feitas depois da leitura).
+    #[serde(default)]
+    expected_hash: Option<String>,
 }
 
 async fn fs_write(
@@ -2052,6 +2062,37 @@ async fn fs_write(
         Ok(m) if m.is_file() => {}
         _ => return error_response(StatusCode::BAD_REQUEST, "O arquivo precisa existir."),
     }
+    let metadata = match tokio::fs::metadata(&file).await {
+        Ok(m) => m,
+        Err(error) => {
+            return error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Não consegui consultar o arquivo: {}", error),
+            )
+        }
+    };
+    if let Some(expected) = body
+        .expected_hash
+        .as_deref()
+        .map(str::trim)
+        .filter(|h| !h.is_empty())
+    {
+        let current = match tokio::fs::read(&file).await {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                return error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("Não consegui ler o arquivo para conferir o hash: {}", error),
+                )
+            }
+        };
+        if !sha256_hex(&current).eq_ignore_ascii_case(expected) {
+            return error_response(
+                StatusCode::CONFLICT,
+                "Conflito: o arquivo mudou desde a leitura. Leia novamente antes de gravar.",
+            );
+        }
+    }
     let backup = format!("{}.bak", file.to_string_lossy());
     if let Err(error) = tokio::fs::copy(&file, &backup).await {
         return error_response(
@@ -2059,10 +2100,32 @@ async fn fs_write(
             format!("Não consegui criar o backup: {}", error),
         );
     }
-    if let Err(error) = tokio::fs::write(&file, &body.content).await {
+    // Gravação atômica: escreve em um temporário ao lado e troca por rename. Se o processo
+    // cair no meio, o arquivo original continua íntegro (nunca fica truncado).
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let temp = file.with_extension(format!("grifo-tmp-{}", stamp));
+    if let Err(error) = tokio::fs::write(&temp, body.content.as_bytes()).await {
+        let _ = tokio::fs::remove_file(&temp).await;
         return error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("Erro ao gravar: {}", error),
+        );
+    }
+    if let Err(error) = tokio::fs::set_permissions(&temp, metadata.permissions()).await {
+        let _ = tokio::fs::remove_file(&temp).await;
+        return error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Falha ao preservar permissões: {}", error),
+        );
+    }
+    if let Err(error) = tokio::fs::rename(&temp, &file).await {
+        let _ = tokio::fs::remove_file(&temp).await;
+        return error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Falha ao substituir arquivo: {}", error),
         );
     }
     (
@@ -2298,4 +2361,131 @@ async fn trees_prompt(Path(name): Path<String>, Query(q): Query<PromptQuery>) ->
     let goal: String = q.goal.unwrap_or_default().chars().take(4000).collect();
     let with_sub = q.sub.as_deref() != Some("0");
     run(move || tree::prompt(&name, &goal, with_sub)).await
+}
+
+#[cfg(test)]
+mod fs_write_tests {
+    use super::*;
+    use tokio::sync::RwLock;
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "grifo-fs-write-{}-{}-{}",
+            name,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.canonicalize().unwrap()
+    }
+
+    fn state(folder: &std::path::Path) -> SharedSystemConfig {
+        Arc::new(RwLock::new(Some(SystemConfig {
+            agent_folder: folder.to_string_lossy().into(),
+        })))
+    }
+
+    async fn call(
+        folder: &std::path::Path,
+        path: &str,
+        content: &str,
+        write: bool,
+        expected_hash: Option<String>,
+    ) -> StatusCode {
+        let response = fs_write(
+            Extension(state(folder)),
+            Json(WriteBody {
+                path: path.into(),
+                content: content.into(),
+                write,
+                expected_hash,
+            }),
+        )
+        .await
+        .into_response();
+        response.status()
+    }
+
+    #[tokio::test]
+    async fn writes_atomically_and_keeps_backup() {
+        let dir = scratch("ok");
+        let file = dir.join("a.txt");
+        std::fs::write(&file, "antigo").unwrap();
+
+        assert_eq!(
+            call(&dir, "a.txt", "novo", true, None).await,
+            StatusCode::OK
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "novo");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt.bak")).unwrap(),
+            "antigo"
+        );
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains("grifo-tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "não pode sobrar arquivo temporário");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn expected_hash_detects_concurrent_change() {
+        let dir = scratch("hash");
+        let file = dir.join("b.txt");
+        std::fs::write(&file, "lido").unwrap();
+        let hash = sha256_hex(b"lido");
+
+        // Alguém altera o arquivo depois da leitura.
+        std::fs::write(&file, "alterado por outro").unwrap();
+        assert_eq!(
+            call(&dir, "b.txt", "meu texto", true, Some(hash.clone())).await,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "alterado por outro"
+        );
+
+        // Com o hash correto, grava.
+        let fresh = sha256_hex(b"alterado por outro");
+        assert_eq!(
+            call(&dir, "b.txt", "meu texto", true, Some(fresh)).await,
+            StatusCode::OK
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "meu texto");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn refuses_when_write_off_and_outside_root() {
+        let dir = scratch("deny");
+        let outside = scratch("outside");
+        std::fs::write(dir.join("c.txt"), "x").unwrap();
+        std::fs::write(outside.join("segredo.txt"), "intocável").unwrap();
+
+        assert_eq!(
+            call(&dir, "c.txt", "y", false, None).await,
+            StatusCode::FORBIDDEN
+        );
+        let escape = format!(
+            "../{}/segredo.txt",
+            outside.file_name().unwrap().to_string_lossy()
+        );
+        assert_eq!(
+            call(&dir, &escape, "hack", true, None).await,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            std::fs::read_to_string(outside.join("segredo.txt")).unwrap(),
+            "intocável"
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("c.txt")).unwrap(), "x");
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&outside).unwrap();
+    }
 }

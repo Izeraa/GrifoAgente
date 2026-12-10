@@ -772,7 +772,7 @@ function saveOpts() {
 try {
     const savedMode = localStorage.getItem("grifo-chat-mode");
     if (el.chatMode) {
-        if (savedMode === "free" || savedMode === "guided") el.chatMode.value = savedMode;
+        if (["free", "guided", "dif", "lego"].includes(savedMode)) el.chatMode.value = savedMode;
         el.chatMode.addEventListener("change", () => {
             try { localStorage.setItem("grifo-chat-mode", el.chatMode.value); } catch (_) { /* armazenamento opcional */ }
         });

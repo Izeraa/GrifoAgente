@@ -85,8 +85,10 @@
                 <select id="chat_mode" aria-describedby="chat_mode_help">
                     <option value="guided">Orientado pelo Grifo</option>
                     <option value="free">Liberdade da IA</option>
+                    <option value="dif">Modo DIF (patches por unidade)</option>
+                    <option value="lego">Modo LEGO (arquivo em blocos)</option>
                 </select>
-                <small id="chat_mode_help">No modo livre, a IA decide como abordar o trabalho usando as ferramentas autorizadas pelo Grifo.</small>
+                <small id="chat_mode_help">No modo livre, a IA decide como abordar o trabalho usando as ferramentas autorizadas pelo Grifo. No Modo DIF ela envia patches que apontam unidades numeradas do arquivo; no Modo LEGO o arquivo vira blocos com ID permanente. Ambos usam ferramentas próprias; gravar exige a escrita ligada.</small>
             </div>
             <div class="composer-box" id="composer_box">
                 <textarea id="prompt" rows="1" placeholder="Pergunte sobre seu projeto ou use /comando" aria-label="Mensagem"></textarea>

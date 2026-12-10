@@ -294,12 +294,22 @@ fn decode(value: String) -> Vec<String> {
     serde_json::from_str(&value).unwrap_or_default()
 }
 
+/// Os modos de chat DIF e LEGO são variações com ferramentas do modo livre: para o banco de
+/// tarefas (contrato `guided|free`, sem migração) valem como `free`.
+fn task_mode_for(chat_mode: &str) -> String {
+    let mode = chat_mode.trim().to_ascii_lowercase();
+    match mode.as_str() {
+        "dif" | "lego" => "free".to_string(),
+        _ => mode,
+    }
+}
+
 pub fn create(input: CreateWorkTask) -> Result<WorkTask, String> {
     let goal = input.goal.trim();
     if goal.is_empty() || goal.len() > 5000 {
         return Err("O objetivo precisa ter entre 1 e 5.000 caracteres.".into());
     }
-    let mode = input.mode.trim().to_ascii_lowercase();
+    let mode = task_mode_for(&input.mode);
     let intent = MissionIntent {
         goal: goal.to_string(),
         mode: WorkMode::parse(&mode)?,
@@ -732,6 +742,17 @@ mod tests {
         assert!(!status_transition_allowed("completed", "running"));
         assert!(!status_transition_allowed("cancelled", "running"));
         assert!(!status_transition_allowed("prepared", "completed"));
+    }
+
+    #[test]
+    fn dif_and_lego_chat_modes_are_stored_as_free_tasks() {
+        assert_eq!(task_mode_for("dif"), "free");
+        assert_eq!(task_mode_for(" LEGO "), "free");
+        assert_eq!(task_mode_for("free"), "free");
+        assert_eq!(task_mode_for("guided"), "guided");
+        // modo desconhecido continua sendo rejeitado por WorkMode::parse
+        assert!(WorkMode::parse(&task_mode_for("automatic")).is_err());
+        assert!(WorkMode::parse(&task_mode_for("dif")).is_ok());
     }
 
     #[test]

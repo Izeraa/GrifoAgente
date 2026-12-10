@@ -225,7 +225,7 @@ pub fn list() -> R<Value> {
         Ok(rd) => rd
             .filter_map(|e| e.ok())
             .map(|e| e.path())
-            .filter(|p| p.extension().map_or(false, |x| x == "sqlite"))
+            .filter(|p| p.extension().is_some_and(|x| x == "sqlite"))
             .filter_map(|p| p.file_stem().map(|n| n.to_string_lossy().to_string()))
             .collect(),
         Err(_) => vec![],
@@ -500,9 +500,7 @@ fn parse_decl(line: &str) -> Option<Decl> {
             missing = true;
         }
     }
-    t = t
-        .trim_start_matches(|c: char| c == '-' || c == '*' || c == '•')
-        .trim_start();
+    t = t.trim_start_matches(['-', '*', '•']).trim_start();
     let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
     if digits > 0 {
         let rest = &t[digits..];
@@ -536,7 +534,7 @@ fn parse_decl(line: &str) -> Option<Decl> {
     if name.is_empty()
         || name.chars().count() > 80
         || !name.chars().any(|c| c.is_alphanumeric())
-        || name.ends_with(|c: char| matches!(c, '.' | ':' | ',' | '!' | '?' | ';'))
+        || name.ends_with(['.', ':', ',', '!', '?', ';'])
         || !name
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, '_' | ':' | '.' | '~' | '$'))
@@ -1226,7 +1224,7 @@ fn clip(text: &str, budget: &mut usize) -> String {
     let mut out = String::new();
     let mut omitted = 0usize;
     for line in text.lines() {
-        if out.len() + line.len() + 1 <= *budget {
+        if out.len() + line.len() < *budget {
             out.push_str(line);
             out.push('\n');
         } else {

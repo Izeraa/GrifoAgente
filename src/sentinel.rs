@@ -543,7 +543,7 @@ pub async fn analyze_mission(id: i64) -> Result<Value, String> {
         if refs.is_empty()
             || refs
                 .iter()
-                .any(|v| v.as_i64().map_or(true, |n| !ids.contains(&n)))
+                .any(|v| v.as_i64().is_none_or(|n| !ids.contains(&n)))
         {
             return Err("Proposta com referência de evento inválida.".into());
         }

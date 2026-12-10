@@ -74,6 +74,9 @@ O usuário continua sendo a autoridade sobre o projeto.
                 Não ganha ferramentas que não estejam habilitadas na interface.
 
                 
+  - [§5.0] Modos no Chat: **DIF** — a IA envia patches que apontam unidades numeradas do arquivo (com hash); o Grifo aplica de forma mecânica e recusa em caso de dúvida. Ver `docs/verdades/MODOS-DIF-LEGO.md`.
+  - [§6.0] Modos no Chat: **LEGO** — o arquivo vira blocos em SQLite com ID permanente e posição mutável; a IA consulta só o mapa e um exportador remonta o arquivo fielmente. Ver `docs/verdades/MODOS-DIF-LEGO.md`.
+
 - **Grifo Agent:** coordena o ambiente, disponibiliza ferramentas e prepara o contexto.
 - **IA executora:** raciocina, escolhe abordagens e realiza o trabalho autorizado.
 - **Task Intelligence:** organiza objetivos, escopo, critérios, contexto e continuidade das tarefas.

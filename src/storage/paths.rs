@@ -33,6 +33,8 @@ pub const DB_SENTINEL: &str = "sentinel.sqlite3";
 /// Subpasta com um banco `.sqlite` por subprojeto da árvore.
 pub const TREES_SUBDIR: &str = "trees";
 pub const TREE_EXTENSION: &str = "sqlite";
+/// Subpasta com uma loja de blocos (Modo LEGO) por arquivo trabalhado.
+pub const LEGO_SUBDIR: &str = "lego";
 
 fn resolve_data_dir(value: Option<OsString>) -> PathBuf {
     match value {
@@ -43,7 +45,7 @@ fn resolve_data_dir(value: Option<OsString>) -> PathBuf {
 
 #[cfg(test)]
 thread_local! {
-    static TEST_DATA_DIR: std::cell::RefCell<Option<PathBuf>> = std::cell::RefCell::new(None);
+    static TEST_DATA_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(test)]
@@ -84,6 +86,17 @@ pub fn trees_dir() -> PathBuf {
     data_dir().join(TREES_SUBDIR)
 }
 
+/// Pasta das lojas do Modo LEGO (um `.sqlite` por arquivo).
+pub fn lego_dir() -> PathBuf {
+    data_dir().join(LEGO_SUBDIR)
+}
+
+/// Caminho do banco de uma loja LEGO (`Database/lego/<nome>.sqlite`). O nome já deve ter sido
+/// validado por quem chama.
+pub fn lego_store_path(name: &str) -> PathBuf {
+    lego_dir().join(format!("{name}.{TREE_EXTENSION}"))
+}
+
 /// Um banco SQLite conhecido do Grifo e o rótulo estável usado dentro dos backups.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DatabaseFile {
@@ -100,7 +113,7 @@ fn tree_files(dir: &Path) -> Vec<PathBuf> {
                 path.is_file()
                     && path
                         .extension()
-                        .map_or(false, |extension| extension == TREE_EXTENSION)
+                        .is_some_and(|extension| extension == TREE_EXTENSION)
             })
             .collect(),
         Err(_) => Vec::new(),
@@ -148,6 +161,20 @@ pub fn inventory_for(data: &Path, legacy: &Path) -> Vec<DatabaseFile> {
         });
     }
 
+    for path in tree_files(&data.join(LEGO_SUBDIR)) {
+        let Some(file) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_string)
+        else {
+            continue;
+        };
+        found.push(DatabaseFile {
+            label: format!("{LEGO_SUBDIR}/{file}"),
+            path,
+        });
+    }
+
     let known: HashSet<PathBuf> = found
         .iter()
         .filter_map(|database| database.path.canonicalize().ok())
@@ -180,7 +207,7 @@ pub fn inventory_for(data: &Path, legacy: &Path) -> Vec<DatabaseFile> {
             .path
             .canonicalize()
             .ok()
-            .map_or(false, |path| known.contains(&path));
+            .is_some_and(|path| known.contains(&path));
         if !duplicate {
             found.push(entry);
         }
@@ -390,7 +417,7 @@ mod tests {
             let path = entry.path();
             if path.is_dir() {
                 rust_files(&path, out);
-            } else if path.extension().map_or(false, |e| e == "rs") {
+            } else if path.extension().is_some_and(|e| e == "rs") {
                 out.push(path);
             }
         }
@@ -438,6 +465,23 @@ mod tests {
             unknown.is_empty(),
             "Banco SQLite fora do inventário de storage::paths (adicione-o lá e ao backup): {unknown:?}"
         );
+    }
+
+    #[test]
+    fn lego_stores_are_inventoried_for_backup() {
+        let root = std::env::temp_dir().join(format!("grifo-lego-inv-{}", std::process::id()));
+        let data = root.join("data");
+        let legacy = root.join("legacy");
+        std::fs::create_dir_all(data.join(LEGO_SUBDIR)).unwrap();
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::write(data.join(LEGO_SUBDIR).join("projeto.sqlite"), b"x").unwrap();
+        std::fs::write(data.join(LEGO_SUBDIR).join("ignorar.txt"), b"x").unwrap();
+        let labels: Vec<String> = inventory_for(&data, &legacy)
+            .into_iter()
+            .map(|d| d.label)
+            .collect();
+        assert_eq!(labels, ["lego/projeto.sqlite"]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     fn legacy_layout(root: &Path) -> (PathBuf, PathBuf) {

@@ -579,7 +579,7 @@ pub fn add_relation(x: IndexRelationInput) -> R<Value> {
     if !RELATIONS.contains(&x.relation.as_str()) {
         return Err("Tipo de relação inválido.".into());
     }
-    if x.label.as_deref().map_or(false, |s| s.len() > 300) {
+    if x.label.as_deref().is_some_and(|s| s.len() > 300) {
         return Err("Rótulo muito longo.".into());
     }
     let c = connect()?;

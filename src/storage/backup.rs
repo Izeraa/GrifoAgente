@@ -194,9 +194,8 @@ fn is_set_name(name: &str) -> bool {
         && bytes[15] == b'Z'
         && bytes[..8].iter().all(u8::is_ascii_digit)
         && bytes[9..15].iter().all(u8::is_ascii_digit);
-    let suffix_ok = suffix.map_or(true, |text| {
-        !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
-    });
+    let suffix_ok = suffix
+        .is_none_or(|text| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()));
     stamp_ok && suffix_ok
 }
 

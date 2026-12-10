@@ -135,7 +135,8 @@ fn semantic_spec(
     crate::storage::catalog::DATABASES.iter().find(|spec| {
         (is_central && parent.as_os_str().is_empty() && spec.file_name == file_name)
             || (spec.lifecycle == crate::storage::catalog::Lifecycle::PerWorkspace
-                && parent == Path::new("trees")
+                && ((spec.id == "trees" && parent == Path::new("trees"))
+                    || (spec.id == "lego" && parent == Path::new("lego")))
                 && file_name.ends_with(&format!(".{}", crate::storage::paths::TREE_EXTENSION)))
     })
 }
