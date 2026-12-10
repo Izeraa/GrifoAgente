@@ -2,14 +2,14 @@
 
 | Limite | Valor | Onde |
 |---|---|---|
-| Contexto informado ao Yoagent | 8192 tokens | `runner.rs` `CONTEXT_TOKENS` |
-| Tokens máximos de resposta (chat) | 1024 | `runner.rs` `MAX_OUTPUT_TOKENS` |
-| Rodadas de ferramentas | 6 | `runner.rs` `MAX_TOOL_ROUNDS` |
-| Saída de ferramenta | 6000 caracteres | `runner.rs` `MAX_TOOL_CHARS` |
-| Timeout sem evento (chat) | 120 s | `runner.rs` `IDLE_TIMEOUT_SECS` |
+| Contexto informado ao Yoagent | 8192 tokens | `intelligence/single.rs` `CONTEXT_TOKENS` |
+| Tokens máximos de resposta (chat) | 1024 | `intelligence/single.rs` `MAX_OUTPUT_TOKENS` |
+| Rodadas de ferramentas | 6 | `intelligence/single.rs` `MAX_TOOL_ROUNDS` |
+| Saída de ferramenta | 6000 caracteres | `intelligence/single.rs` `MAX_TOOL_CHARS` |
+| Timeout sem evento (chat) | 120 s | `intelligence/single.rs` `IDLE_TIMEOUT_SECS` |
 | Leitura/gravação pelas rotas `/api/fs/*` e análise | 200 000 bytes | `server.rs` `MAX_READ_BYTES` |
 | Histórico lido | 60 mensagens | `database.rs` |
-| Chamada do `llm.rs` | timeout 300 s | `llm.rs` |
+| Chamada do `intelligence/llm.rs` | timeout 300 s | `intelligence/llm.rs` |
 
 O limite de 200 000 bytes é da **rota HTTP**; não é o limite interno das ferramentas de leitura do Yoagent (testar separadamente).
 

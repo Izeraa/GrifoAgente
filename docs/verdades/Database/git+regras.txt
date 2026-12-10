@@ -12,17 +12,17 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 - Escritor declarado: git_history.rs — sincronização explícita do histórico.
 - Leitores declarados: git.rs e knowledge.rs por API proprietária.
 - Reconstruível: SIM, somente dados derivados
-- Módulo que define o schema: src/git_history.rs  [CÓDIGO]
+- Módulo que define o schema: src/system/git_history.rs  [CÓDIGO]
 
 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
-- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/git_history.rs]
-- foreign_keys=ON: SIM (src/git_history.rs:86).  [VERIFICADO por padrão no código]
-- busy_timeout=5s: SIM (src/git_history.rs:85).  [VERIFICADO por padrão no código]
-- journal_mode=WAL: SIM (src/git_history.rs:123).  [VERIFICADO por padrão no código]
-- recusa user_version diferente de 0/1: SIM (src/git_history.rs:91).  [VERIFICADO por padrão no código]
-- recusa banco não vazio sem versão: SIM (src/git_history.rs:98).  [VERIFICADO por padrão no código]
-- cria schema em transação (BEGIN IMMEDIATE): SIM (src/git_history.rs:101).  [VERIFICADO por padrão no código]
-- valida tabelas esperadas (validate_schema): SIM (src/git_history.rs:106).  [VERIFICADO por padrão no código]
+- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/system/git_history.rs]
+- foreign_keys=ON: SIM (src/system/git_history.rs:86).  [VERIFICADO por padrão no código]
+- busy_timeout=5s: SIM (src/system/git_history.rs:85).  [VERIFICADO por padrão no código]
+- journal_mode=WAL: SIM (src/system/git_history.rs:123).  [VERIFICADO por padrão no código]
+- recusa user_version diferente de 0/1: SIM (src/system/git_history.rs:91).  [VERIFICADO por padrão no código]
+- recusa banco não vazio sem versão: SIM (src/system/git_history.rs:98).  [VERIFICADO por padrão no código]
+- cria schema em transação (BEGIN IMMEDIATE): SIM (src/system/git_history.rs:101).  [VERIFICADO por padrão no código]
+- valida tabelas esperadas (validate_schema): SIM (src/system/git_history.rs:106).  [VERIFICADO por padrão no código]
 
 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
 - PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
@@ -37,7 +37,7 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
    SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
 - git_repositories.id (repo_id nas demais tabelas) -> SHA-256 do caminho da raiz do workspace (texto)
     como funciona: calculado por git_history::repository_id; sem FK entre bancos
-    evidência: src/git_history.rs:71; src/git_history.rs:72  [VERIFICADO]
+    evidência: src/system/git_history.rs:71; src/system/git_history.rs:72  [VERIFICADO]
 - git_commit_files.path -> arquivo do workspace e tree_nodes.path (trees/*.sqlite)
     como funciona: knowledge::impact_map resolve o caminho e procura nós correspondentes nas árvores; referência lógica
     evidência: src/knowledge.rs:7; src/knowledge.rs:17  [VERIFICADO]

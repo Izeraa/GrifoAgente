@@ -30,7 +30,7 @@ A descoberta consulta `{base_url}/models` e registra IDs/nomes no catálogo `pro
 
 ## Roteamento em runtime — comportamento atual
 
-O chat principal e as chamadas simples de modelo consultam conexões cadastradas por meio de `provider_runtime.rs`:
+O chat principal e as chamadas simples de modelo consultam conexões cadastradas por meio de `intelligence/providers/runtime.rs`:
 1. Conexões habilitadas são consideradas por prioridade configurada.
 2. Conexões locais podem ser usadas mesmo com custo marcado como desconhecido.
 3. Conexões remotas só são elegíveis quando explicitamente marcadas como `free`.
@@ -50,7 +50,7 @@ Detalhes: [ROTEAMENTO-PROVEDORES.md](ROTEAMENTO-PROVEDORES.md).
 - Roteamento especializado por chat, planejamento, implementação, revisão ou visão.
 - Garantia de preservação de estado e prevenção de efeitos duplicados em retries.
 
-O módulo `providers.rs` já contém tipos de capacidade, saúde, custo, requisitos e ranking determinístico. Isso não significa que o ranking já esteja ligado ao caminho real de execução do runner.
+O módulo `intelligence/providers/mod.rs` já contém tipos de capacidade, saúde, custo, requisitos e ranking determinístico. Isso não significa que o ranking já esteja ligado ao caminho real de execução do runner.
 
 ## Segurança
 

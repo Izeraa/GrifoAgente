@@ -1,5 +1,5 @@
 //! Chamada simples (sem streaming) ao modelo configurado: Llamafile, Ollama ou remoto.
-use crate::config::AgentConfig;
+use crate::intelligence::config::AgentConfig;
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -11,7 +11,7 @@ pub async fn complete(
 ) -> Result<String, String> {
     // Uma seleção explícita do usuário nunca pode ser ignorada silenciosamente.
     // Sem IA principal, o seletor retorna None e preservamos a configuração recebida.
-    let selected = crate::provider_runtime::select(config).await?;
+    let selected = crate::intelligence::providers::runtime::select().await?;
     let config = selected.as_ref().unwrap_or(config);
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
     let body = json!({

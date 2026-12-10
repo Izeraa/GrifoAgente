@@ -6,35 +6,35 @@ LEITURA CORRETA
 - 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
 - 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
 
-MÓDULO src/provider_store.rs
+MÓDULO src/intelligence/providers/store.rs
 A. Infraestrutura (conexão, criação de schema, validação)
-- src/provider_store.rs:39 privada db_path() — abre/valida a conexão
-- src/provider_store.rs:44 pub initialize() — cria o schema e grava user_version
-- src/provider_store.rs:70 privada validate_schema() — valida o schema
-- src/provider_store.rs:81 privada connect() — abre/valida a conexão
+- src/intelligence/providers/store.rs:39 privada db_path() — abre/valida a conexão
+- src/intelligence/providers/store.rs:44 pub initialize() — cria o schema e grava user_version
+- src/intelligence/providers/store.rs:70 privada validate_schema() — valida o schema
+- src/intelligence/providers/store.rs:81 privada connect() — abre/valida a conexão
 B. Funções que acessam tabelas deste banco
-- src/provider_store.rs:89 pub fn list_provider_connections() -> rusqlite::Result<Vec<ProviderConnectionRecord>>
+- src/intelligence/providers/store.rs:89 pub fn list_provider_connections() -> rusqlite::Result<Vec<ProviderConnectionRecord>>
     tabelas: provider_connections: lê
-    chamada por: src/provider_runtime.rs:80 select()
+    chamada por: src/intelligence/providers/runtime.rs:80 select()
     chamada por: src/server.rs:248 list_providers()  [GET /api/providers]
     chamada por: src/server.rs:325 save_provider()  [POST /api/providers]
     chamada por: src/server.rs:470 save_orchestration_selection()  [PUT /api/orchestration]
-- src/provider_store.rs:110 pub fn save_provider_connection( id: Option<i64>, name: &str, provider: &str, kind: &str, base_url: &str, model: &str, access_tier: &str, enabled: bool, …
+- src/intelligence/providers/store.rs:110 pub fn save_provider_connection( id: Option<i64>, name: &str, provider: &str, kind: &str, base_url: &str, model: &str, access_tier: &str, enabled: bool, …
     tabelas: provider_connections: altera/grava
     chamada por: src/server.rs:305 save_provider()  [POST /api/providers]
-- src/provider_store.rs:144 pub fn delete_provider_connection(id: i64) -> rusqlite::Result<bool>
+- src/intelligence/providers/store.rs:144 pub fn delete_provider_connection(id: i64) -> rusqlite::Result<bool>
     tabelas: provider_connections: apaga
     chamada por: src/server.rs:337 delete_provider()  [DELETE /api/providers/{id}]
-- src/provider_store.rs:149 pub fn set_provider_secret_ref(id: i64, secret_ref: &str) -> rusqlite::Result<()>
+- src/intelligence/providers/store.rs:149 pub fn set_provider_secret_ref(id: i64, secret_ref: &str) -> rusqlite::Result<()>
     tabelas: provider_connections: altera
     chamada por: src/server.rs:315 save_provider()  [POST /api/providers]
 C. API pública sem SQL próprio (delega a outras funções)
 - (nenhuma)
 D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
-- src/provider_store.rs:166 creates_versioned_provider_database_and_roundtrips_connection
-- src/provider_store.rs:185 refuses_unknown_nonempty_database_without_modifying_it
+- src/intelligence/providers/store.rs:166 creates_versioned_provider_database_and_roundtrips_connection
+- src/intelligence/providers/store.rs:185 refuses_unknown_nonempty_database_without_modifying_it
 
 E. Acessos às tabelas deste banco feitos por OUTROS módulos
-- src/provider_catalog.rs:48 connection() lê provider_connections
+- src/intelligence/providers/catalog.rs:48 connection() lê provider_connections
 
 Resumo: 4 função(ões) com acesso a tabelas neste banco.

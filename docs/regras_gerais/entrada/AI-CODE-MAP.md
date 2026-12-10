@@ -24,28 +24,32 @@ Este mapa descreve os caminhos observados no snapshot de referência do [AI-HAND
 | Arquivo | Papel atual | Atenção ao alterar |
 |---|---|---|
 | `main.rs` | Ponto de entrada. Prepara dados locais, carrega configuração, inicializa SQLite, cria scheduler, registra handlers, restaura tarefas e inicia Axum. | Ordem de inicialização importa: handlers precisam estar registrados antes da restauração de tarefas. |
-| `config.rs` | Estrutura `AgentConfig`, validação e compatibilidade da configuração legada; remove segredo da configuração pública. | Preservar compatibilidade de configurações existentes. |
+| `system/mod.rs` | Módulo Sistema: declara pasta autorizada, caminhos seguros, Git, símbolos, Tree e workspace. Teste garante que não importa `intelligence` nem `server`. | Funciona sem nenhuma IA. |
+| `system/config.rs` | `SystemConfig` (pasta autorizada), `SharedSystemConfig` e `current_folder`. Salva em `grifo-system-config.json`. | Independente da config de IA. |
+| `system/filesystem.rs` | Única política de caminhos: `resolve_inside`, `resolve_file`, `PathError`, limite de 200 KB. | API HTTP e ferramentas da IA devem usar isto; não reimplemente. |
+| `intelligence/mod.rs` | Módulo de Inteligências: configuração da IA, provedores, seleção, chat com ferramentas. | Acesso a arquivos/Git/Tree só via `crate::system`. |
+| `intelligence/config.rs` | `AgentConfig` (provedor, URL, chave, modelo), `SharedConfig`, validação e compatibilidade do JSON legado; remove segredo da resposta pública. | Não contém a pasta autorizada; o campo antigo `agent_folder` do JSON é ignorado. |
 | `server.rs` | Estado compartilhado, handlers e montagem das rotas HTTP; serve arquivos de `web/`. | Não concentrar regras de domínio ou SQL novo aqui sem necessidade. Revisar autenticação e limites em cada rota. |
-| `runner.rs` | Integração Yoagent, chat SSE, construção de ferramentas, execução e limites de contexto/rodadas/saída. | Ferramentas com escrita têm efeito colateral; fallback/retry precisa considerar idempotência. Não oferecer shell livre. |
-| `llm.rs` | Chamada HTTP simples a endpoint compatível com OpenAI, sem o ciclo completo de ferramentas do runner. | Não confundir com o chat Yoagent; é caminho separado usado pela análise da Árvore. |
+| `intelligence/single.rs` | Integração Yoagent, chat SSE, construção de ferramentas, execução e limites de contexto/rodadas/saída. | Ferramentas com escrita têm efeito colateral; fallback/retry precisa considerar idempotência. Não oferecer shell livre. |
+| `intelligence/orchestrator.rs` | Seleção global: IA principal e alternativas (tabela `orchestration_settings`). | Hoje só seleciona; o Orquestrador como executor ainda não existe. |
+| `intelligence/llm.rs` | Chamada HTTP simples a endpoint compatível com OpenAI, sem o ciclo completo de ferramentas do runner. | Não confundir com o chat Yoagent; é caminho separado usado pela análise da Árvore. |
 | `database.rs` | Histórico de chat, conexões de provedores, modelos e histórico Git no banco principal. | Alterações de schema devem ser compatíveis e testadas com bancos já existentes. |
 | `history_memory.rs` | Arquivo externo de sessões históricas por projeto, seleção lexical limitada e auditoria de contexto enviado. | Histórico é evidência não verificada; preservar isolamento fora do workspace e permissões privadas. |
 | `history_memory.rs` | Arquivo externo de sessões históricas por projeto, seleção lexical limitada e auditoria de contexto enviado. | Histórico é evidência não verificada; preservar isolamento fora do workspace e permissões privadas. |
-| `tree.rs` | Persistência, importação/exportação, varredura, manifesto, prompt e operações da Árvore. | Um SQLite por subprojeto; preservar IDs e relações em migrações. |
-| `git.rs` | Inspeção Git e sincronização/pesquisa de metadados. | Integração intencionalmente somente leitura; raiz Git deve ser a pasta autorizada. |
-| `symbols.rs` | Índice lexical Rust de declarações e referências de chamadas; impacto e símbolos do diff. | Não é parser semântico; homônimos e chamadas dinâmicas podem ser ambíguos. |
+| `system/tree.rs` | Persistência, importação/exportação, varredura, manifesto, prompt e operações da Árvore. | Um SQLite por subprojeto; preservar IDs e relações em migrações. |
+| `system/git.rs` | Inspeção Git e sincronização/pesquisa de metadados. | Integração intencionalmente somente leitura; raiz Git deve ser a pasta autorizada. |
+| `system/symbols.rs` | Índice lexical Rust de declarações e referências de chamadas; impacto e símbolos do diff. | Não é parser semântico; homônimos e chamadas dinâmicas podem ser ambíguos. |
 | `knowledge.rs` | Cruza metadados do histórico Git com nós, funções e relações das árvores. | Consulta somente leitura; não infere dependências ausentes. |
-| `providers.rs` | Tipos de domínio e ranking determinístico de candidatos por custo, saúde, prioridade, latência e capacidades. | No snapshot, ranking ainda não é o mesmo que o roteamento real do runner. |
-| `provider_catalog.rs` | Descobre modelos por `GET /models` e persiste IDs/nome no catálogo SQLite. | Descoberta não confirma custo nem capacidades. |
-| `provider_runtime.rs` | Seleciona uma conexão cadastrada elegível para chamadas em runtime; fallback para configuração legada se nenhuma for elegível. | Não implementa fallback de tentativa entre provedores. |
+| `intelligence/providers/mod.rs` | Tipos de domínio e ranking determinístico de candidatos por custo, saúde, prioridade, latência e capacidades. | No snapshot, ranking ainda não é o mesmo que o roteamento real do runner. |
+| `intelligence/providers/catalog.rs` | Descobre modelos por `GET /models` e persiste IDs/nome no catálogo SQLite. | Descoberta não confirma custo nem capacidades. |
+| `intelligence/providers/runtime.rs` | Seleciona uma conexão cadastrada elegível para chamadas em runtime; fallback para configuração legada se nenhuma for elegível. | Não implementa fallback de tentativa entre provedores. |
 | `core/mod.rs` | Declara o núcleo de tarefas. | Mantenha módulos pequenos e contratos explícitos. |
 | `core/task.rs` | Tipos de tarefa, classes, status e snapshot. | Mudanças de status exigem atualização de persistência e testes de recuperação. |
 | `core/resource_budget.rs` | Perfil econômico de workers e capacidade de fila. | Valores são estáticos; não alegar adaptação automática à RAM. |
 | `core/scheduler.rs` | Registro de handlers, filas por classe, workers, cache, submissão e recuperação. | Cuidado com tarefas repetidas após queda; efeitos externos exigem idempotência/deduplicação. |
-| `modules/mod.rs` | Declara módulos especializados. | Não é o orquestrador completo. |
-| `modules/workspace/mod.rs` | Declara componentes de workspace. | — |
-| `modules/workspace/inventory.rs` | Handler `workspace.inventory`: inventário de metadados da pasta autorizada. | Não lê conteúdo de todos os arquivos. |
-| `modules/workspace/projects.rs` | Cadastro, inventário, leitura e índice lexical do Gerenciador de Projetos. | Refresh atual reprocessa inventário; não é incremental real. |
+| `system/workspace/mod.rs` | Declara componentes de workspace. | — |
+| `system/workspace/inventory.rs` | Handler `workspace.inventory`: inventário de metadados da pasta autorizada. | Não lê conteúdo de todos os arquivos. |
+| `system/workspace/projects.rs` | Cadastro, inventário, leitura e índice lexical do Gerenciador de Projetos. | Refresh atual reprocessa inventário; não é incremental real. |
 | `storage/mod.rs` | Declara armazenamento local. | — |
 | `storage/paths.rs` | Centraliza `GrifoAgente/`, permissões e migração de dados legados. | Migrações não devem sobrescrever destinos; preservar WAL/SHM e fazer backup. |
 | `storage/task_repository.rs` | Persistência SQLite de tarefas, payloads, resultados, erros e evidências. | Manter transações e integridade das FKs. |

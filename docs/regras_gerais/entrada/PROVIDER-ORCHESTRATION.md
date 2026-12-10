@@ -8,8 +8,8 @@ Permitir que o Grifo utilize provedores de API próprios, agregadores e modelos 
 
 - `AgentConfig` guarda apenas um provedor, uma URL, uma chave e um modelo.
 - `config.rs` reconhece Llamafile, Ollama, OpenAI, Anthropic, DeepSeek, NVIDIA NIM e endpoint remoto compatível com OpenAI.
-- `runner.rs` constrói um único `ModelConfig` por conversa e mantém a execução de ferramentas no backend.
-- `llm.rs` faz uma chamada simples sem streaming, separada do runner.
+- `intelligence/single.rs` constrói um único `ModelConfig` por conversa e mantém a execução de ferramentas no backend.
+- `intelligence/llm.rs` faz uma chamada simples sem streaming, separada do runner.
 - `/api/test` consulta `/models`, mas não mantém catálogo, cotas, saúde ou histórico de falhas por provedor.
 - A documentação existente declara que nenhum provedor foi testado com servidor real.
 

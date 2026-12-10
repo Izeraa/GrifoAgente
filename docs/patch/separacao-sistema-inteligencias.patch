@@ -1,0 +1,3021 @@
+diff --git a/README.md b/README.md
+index e4c81fd..e605ad0 100644
+--- a/README.md
++++ b/README.md
+@@ -265,7 +265,7 @@ A ferramenta git_changed_symbols e a rota GET /api/symbols/changed?path=... comp
+ 
+ ### Índice de símbolos e impacto de chamadas Rust
+ 
+-O módulo `symbols.rs` indexa declarações Rust (`fn`, `struct`, `enum`, `trait`, `mod`, `type`, `const`, `static`) e referências lexicais a chamadas em `grifo.sqlite3`. O runner oferece `symbol_index` e `symbol_impact`; a API oferece `POST /api/symbols/index` e `GET /api/symbols/impact?path=...`. Reindexe após alterações. O analisador não compila nem executa código e não é um parser semântico completo: chamadas são associadas por nome, podendo haver ambiguidades entre métodos, módulos e funções homônimas. Confirme os locais antes de alterar dependências.
++O módulo `system/symbols.rs` indexa declarações Rust (`fn`, `struct`, `enum`, `trait`, `mod`, `type`, `const`, `static`) e referências lexicais a chamadas em `grifo.sqlite3`. O runner oferece `symbol_index` e `symbol_impact`; a API oferece `POST /api/symbols/index` e `GET /api/symbols/impact?path=...`. Reindexe após alterações. O analisador não compila nem executa código e não é um parser semântico completo: chamadas são associadas por nome, podendo haver ambiguidades entre métodos, módulos e funções homônimas. Confirme os locais antes de alterar dependências.
+ 
+ ### Mapa de impacto Git + Árvore
+ 
+diff --git a/docs/futuroproximo/MODULOS-SISTEMA-E-INTELIGENCIAS.txt b/docs/futuroproximo/MODULOS-SISTEMA-E-INTELIGENCIAS.txt
+index 2f20d69..d96e9b9 100644
+--- a/docs/futuroproximo/MODULOS-SISTEMA-E-INTELIGENCIAS.txt
++++ b/docs/futuroproximo/MODULOS-SISTEMA-E-INTELIGENCIAS.txt
+@@ -96,19 +96,25 @@ Contém ou referencia:
+ 
+ A configuração de IA não deve exigir uma pasta autorizada para ser válida. A configuração de Sistema não deve exigir provedor, modelo ou chave de API.
+ 
+-## 5. Situação encontrada no código atual
+-
+-Esta seção registra o estado observado no repositório na data deste documento; não descreve uma implementação concluída.
+-
+-- `src/config.rs` define `AgentConfig` com provedor, URL, chave, modelo e `agent_folder` na mesma estrutura.
+-- `AgentConfig::validate` valida os dados do provedor e também exige que `agent_folder` exista e seja um diretório.
+-- `src/server.rs` define `SharedConfig` como `Arc<RwLock<Option<AgentConfig>>>`.
+-- A operação `/api/config/folder` depende desse estado combinado. Se não existir um `AgentConfig`, a pasta não pode ser salva.
+-- O inventário em `src/modules/workspace/inventory.rs` também consulta `SharedConfig` e extrai a pasta de dentro de `AgentConfig`.
+-- O servidor e diversos recursos locais recebem o mesmo estado combinado.
+-- O projeto já possui componentes que devem ser aproveitados, não duplicados: `src/modules/workspace`, `src/core`, `src/provider_store.rs`, `src/provider_runtime.rs`, `src/orchestration.rs` e `src/octopus_hat.rs`.
+-
+-Portanto, a falha ao salvar a pasta sem IA é consequência de acoplamento no modelo de configuração e no estado compartilhado, não de uma necessidade técnica do sistema de arquivos.
++## 5. Situação atual do código (atualizada em 10/12/2026)
++
++O estado abaixo foi verificado por compilação e testes (`cargo check`, `cargo test`).
++
++Já implementado:
++- Organização física: `src/system/` (config, filesystem, git, git_history, symbols, tree, workspace) e `src/intelligence/` (config, llm, orchestrator, single, providers/{catalog,runtime,store}, runtime/llama).
++- Configurações e estados independentes: `SystemConfig`/`SharedSystemConfig` (`grifo-system-config.json`) e `AgentConfig`/`SharedConfig` (`grifo-config.json`).
++- `AgentConfig` não contém mais a pasta autorizada. O campo antigo `agent_folder` do JSON legado é ignorado na leitura; a pasta é recuperada pelo `main.rs` para o Sistema sem apagar o arquivo original.
++- Todos os consumidores da pasta (arquivos, Git, símbolos, Tree, projetos, arquivamento de conversas, contexto/handoff de tarefas, inventário e chat) leem `SharedSystemConfig`.
++- Política única de caminhos em `system/filesystem.rs`, usada pela API HTTP e pelas ferramentas da Single IA.
++- Teste de arquitetura: `system/` não pode importar `intelligence` nem `server`.
++
++Ainda pendente:
++- `permissions.rs`: política explícita de escopos (leitura/escrita) por consumidor.
++- Contrato do Sistema para Tree, AntHAT e Sentinela (hoje recebem a pasta como texto).
++- Ferramentas embutidas do Yoagent (listar, ler, buscar, escrever) ainda usam o próprio sandbox, não `system::filesystem`.
++- Endpoints de arquivos, Git, símbolos e Tree continuam em `server.rs`.
++- Orquestrador como executor: `orchestrator.rs` hoje só seleciona IA principal e alternativas.
++- Auditoria da Sentinela distinguindo solicitação, autorização, operação e resultado.
+ 
+ ## 6. Plano de evolução incremental
+ 
+diff --git a/docs/regras_gerais/entrada/AI-API-REFERENCE.md b/docs/regras_gerais/entrada/AI-API-REFERENCE.md
+index ab07365..850c841 100644
+--- a/docs/regras_gerais/entrada/AI-API-REFERENCE.md
++++ b/docs/regras_gerais/entrada/AI-API-REFERENCE.md
+@@ -39,7 +39,7 @@ Base local padrão: `http://127.0.0.1:3000`.
+ - A rota de patch exige `write: true`, hash SHA-256 esperado e trecho literal único.
+ - O patch cria backup e revalida o arquivo antes de substituir.
+ - Não remover canonicalização, bloqueio de traversal ou verificação de hash.
+-- Confira os limites em `server.rs` e `runner.rs`; limites de rota HTTP e ferramentas Yoagent não são necessariamente idênticos.
++- Confira os limites em `server.rs` e `intelligence/single.rs`; limites de rota HTTP e ferramentas Yoagent não são necessariamente idênticos.
+ 
+ ## 3. Gerenciador de Projetos
+ 
+@@ -91,7 +91,7 @@ O índice é lexical e precisa ser atualizado após alterações. Não resolve c
+ | GET | `/api/tree/manifest` | Rota de compatibilidade para manifesto |
+ | GET | `/api/tree/functions` | Rota de compatibilidade para funções |
+ 
+-Cada subprojeto tem seu banco SQLite. Consulte `src/tree.rs` e `docs/SQLITE-ARCHITECTURE.md` para schema e semântica de relações.
++Cada subprojeto tem seu banco SQLite. Consulte `src/system/tree.rs` e `docs/SQLITE-ARCHITECTURE.md` para schema e semântica de relações.
+ 
+ ## 7. Tarefas em segundo plano
+ 
+diff --git a/docs/regras_gerais/entrada/AI-CODE-MAP.md b/docs/regras_gerais/entrada/AI-CODE-MAP.md
+index 9e110ff..9f0ed7b 100644
+--- a/docs/regras_gerais/entrada/AI-CODE-MAP.md
++++ b/docs/regras_gerais/entrada/AI-CODE-MAP.md
+@@ -24,28 +24,32 @@ Este mapa descreve os caminhos observados no snapshot de referência do [AI-HAND
+ | Arquivo | Papel atual | Atenção ao alterar |
+ |---|---|---|
+ | `main.rs` | Ponto de entrada. Prepara dados locais, carrega configuração, inicializa SQLite, cria scheduler, registra handlers, restaura tarefas e inicia Axum. | Ordem de inicialização importa: handlers precisam estar registrados antes da restauração de tarefas. |
+-| `config.rs` | Estrutura `AgentConfig`, validação e compatibilidade da configuração legada; remove segredo da configuração pública. | Preservar compatibilidade de configurações existentes. |
++| `system/mod.rs` | Módulo Sistema: declara pasta autorizada, caminhos seguros, Git, símbolos, Tree e workspace. Teste garante que não importa `intelligence` nem `server`. | Funciona sem nenhuma IA. |
++| `system/config.rs` | `SystemConfig` (pasta autorizada), `SharedSystemConfig` e `current_folder`. Salva em `grifo-system-config.json`. | Independente da config de IA. |
++| `system/filesystem.rs` | Única política de caminhos: `resolve_inside`, `resolve_file`, `PathError`, limite de 200 KB. | API HTTP e ferramentas da IA devem usar isto; não reimplemente. |
++| `intelligence/mod.rs` | Módulo de Inteligências: configuração da IA, provedores, seleção, chat com ferramentas. | Acesso a arquivos/Git/Tree só via `crate::system`. |
++| `intelligence/config.rs` | `AgentConfig` (provedor, URL, chave, modelo), `SharedConfig`, validação e compatibilidade do JSON legado; remove segredo da resposta pública. | Não contém a pasta autorizada; o campo antigo `agent_folder` do JSON é ignorado. |
+ | `server.rs` | Estado compartilhado, handlers e montagem das rotas HTTP; serve arquivos de `web/`. | Não concentrar regras de domínio ou SQL novo aqui sem necessidade. Revisar autenticação e limites em cada rota. |
+-| `runner.rs` | Integração Yoagent, chat SSE, construção de ferramentas, execução e limites de contexto/rodadas/saída. | Ferramentas com escrita têm efeito colateral; fallback/retry precisa considerar idempotência. Não oferecer shell livre. |
+-| `llm.rs` | Chamada HTTP simples a endpoint compatível com OpenAI, sem o ciclo completo de ferramentas do runner. | Não confundir com o chat Yoagent; é caminho separado usado pela análise da Árvore. |
++| `intelligence/single.rs` | Integração Yoagent, chat SSE, construção de ferramentas, execução e limites de contexto/rodadas/saída. | Ferramentas com escrita têm efeito colateral; fallback/retry precisa considerar idempotência. Não oferecer shell livre. |
++| `intelligence/orchestrator.rs` | Seleção global: IA principal e alternativas (tabela `orchestration_settings`). | Hoje só seleciona; o Orquestrador como executor ainda não existe. |
++| `intelligence/llm.rs` | Chamada HTTP simples a endpoint compatível com OpenAI, sem o ciclo completo de ferramentas do runner. | Não confundir com o chat Yoagent; é caminho separado usado pela análise da Árvore. |
+ | `database.rs` | Histórico de chat, conexões de provedores, modelos e histórico Git no banco principal. | Alterações de schema devem ser compatíveis e testadas com bancos já existentes. |
+ | `history_memory.rs` | Arquivo externo de sessões históricas por projeto, seleção lexical limitada e auditoria de contexto enviado. | Histórico é evidência não verificada; preservar isolamento fora do workspace e permissões privadas. |
+ | `history_memory.rs` | Arquivo externo de sessões históricas por projeto, seleção lexical limitada e auditoria de contexto enviado. | Histórico é evidência não verificada; preservar isolamento fora do workspace e permissões privadas. |
+-| `tree.rs` | Persistência, importação/exportação, varredura, manifesto, prompt e operações da Árvore. | Um SQLite por subprojeto; preservar IDs e relações em migrações. |
+-| `git.rs` | Inspeção Git e sincronização/pesquisa de metadados. | Integração intencionalmente somente leitura; raiz Git deve ser a pasta autorizada. |
+-| `symbols.rs` | Índice lexical Rust de declarações e referências de chamadas; impacto e símbolos do diff. | Não é parser semântico; homônimos e chamadas dinâmicas podem ser ambíguos. |
++| `system/tree.rs` | Persistência, importação/exportação, varredura, manifesto, prompt e operações da Árvore. | Um SQLite por subprojeto; preservar IDs e relações em migrações. |
++| `system/git.rs` | Inspeção Git e sincronização/pesquisa de metadados. | Integração intencionalmente somente leitura; raiz Git deve ser a pasta autorizada. |
++| `system/symbols.rs` | Índice lexical Rust de declarações e referências de chamadas; impacto e símbolos do diff. | Não é parser semântico; homônimos e chamadas dinâmicas podem ser ambíguos. |
+ | `knowledge.rs` | Cruza metadados do histórico Git com nós, funções e relações das árvores. | Consulta somente leitura; não infere dependências ausentes. |
+-| `providers.rs` | Tipos de domínio e ranking determinístico de candidatos por custo, saúde, prioridade, latência e capacidades. | No snapshot, ranking ainda não é o mesmo que o roteamento real do runner. |
+-| `provider_catalog.rs` | Descobre modelos por `GET /models` e persiste IDs/nome no catálogo SQLite. | Descoberta não confirma custo nem capacidades. |
+-| `provider_runtime.rs` | Seleciona uma conexão cadastrada elegível para chamadas em runtime; fallback para configuração legada se nenhuma for elegível. | Não implementa fallback de tentativa entre provedores. |
++| `intelligence/providers/mod.rs` | Tipos de domínio e ranking determinístico de candidatos por custo, saúde, prioridade, latência e capacidades. | No snapshot, ranking ainda não é o mesmo que o roteamento real do runner. |
++| `intelligence/providers/catalog.rs` | Descobre modelos por `GET /models` e persiste IDs/nome no catálogo SQLite. | Descoberta não confirma custo nem capacidades. |
++| `intelligence/providers/runtime.rs` | Seleciona uma conexão cadastrada elegível para chamadas em runtime; fallback para configuração legada se nenhuma for elegível. | Não implementa fallback de tentativa entre provedores. |
+ | `core/mod.rs` | Declara o núcleo de tarefas. | Mantenha módulos pequenos e contratos explícitos. |
+ | `core/task.rs` | Tipos de tarefa, classes, status e snapshot. | Mudanças de status exigem atualização de persistência e testes de recuperação. |
+ | `core/resource_budget.rs` | Perfil econômico de workers e capacidade de fila. | Valores são estáticos; não alegar adaptação automática à RAM. |
+ | `core/scheduler.rs` | Registro de handlers, filas por classe, workers, cache, submissão e recuperação. | Cuidado com tarefas repetidas após queda; efeitos externos exigem idempotência/deduplicação. |
+-| `modules/mod.rs` | Declara módulos especializados. | Não é o orquestrador completo. |
+-| `modules/workspace/mod.rs` | Declara componentes de workspace. | — |
+-| `modules/workspace/inventory.rs` | Handler `workspace.inventory`: inventário de metadados da pasta autorizada. | Não lê conteúdo de todos os arquivos. |
+-| `modules/workspace/projects.rs` | Cadastro, inventário, leitura e índice lexical do Gerenciador de Projetos. | Refresh atual reprocessa inventário; não é incremental real. |
++| `system/workspace/mod.rs` | Declara componentes de workspace. | — |
++| `system/workspace/inventory.rs` | Handler `workspace.inventory`: inventário de metadados da pasta autorizada. | Não lê conteúdo de todos os arquivos. |
++| `system/workspace/projects.rs` | Cadastro, inventário, leitura e índice lexical do Gerenciador de Projetos. | Refresh atual reprocessa inventário; não é incremental real. |
+ | `storage/mod.rs` | Declara armazenamento local. | — |
+ | `storage/paths.rs` | Centraliza `GrifoAgente/`, permissões e migração de dados legados. | Migrações não devem sobrescrever destinos; preservar WAL/SHM e fazer backup. |
+ | `storage/task_repository.rs` | Persistência SQLite de tarefas, payloads, resultados, erros e evidências. | Manter transações e integridade das FKs. |
+diff --git a/docs/regras_gerais/entrada/AI-DATA-MODEL.md b/docs/regras_gerais/entrada/AI-DATA-MODEL.md
+index eec8e68..e72878a 100644
+--- a/docs/regras_gerais/entrada/AI-DATA-MODEL.md
++++ b/docs/regras_gerais/entrada/AI-DATA-MODEL.md
+@@ -54,7 +54,7 @@ Conexão e schema central em `src/database.rs`; outros módulos também acrescen
+ - No snapshot, o roteador em runtime ainda usa o modelo selecionado diretamente em `provider_connections.model`, não escolhe automaticamente a partir de `provider_models`.
+ 
+ ### Índice lexical de símbolos Rust
+-Definido em `src/symbols.rs`:
++Definido em `src/system/symbols.rs`:
+ - `code_symbols`: repo_id, path, name, kind, line_start, line_end.
+ - `code_calls`: repo_id, caller_path, caller_name, target_name, line.
+ - É um índice lexical. Chamadas por nome podem ser ambíguas; não representa resolução semântica completa.
+@@ -89,7 +89,7 @@ Definido em `src/storage/task_repository.rs`.
+ 
+ ## 4. Banco de Projetos — `projects.sqlite3`
+ 
+-Definido em `src/modules/workspace/projects.rs`.
++Definido em `src/system/workspace/projects.rs`.
+ 
+ ### `projects`
+ Cadastro de cada pasta/projeto, raiz canônica, data da última varredura e contagens.
+@@ -110,7 +110,7 @@ Limites do snapshot:
+ 
+ ## 5. Bancos da Árvore — `trees/<nome>.sqlite`
+ 
+-Cada subprojeto da Árvore tem seu próprio SQLite, definido em `src/tree.rs`.
++Cada subprojeto da Árvore tem seu próprio SQLite, definido em `src/system/tree.rs`.
+ 
+ ### `tree_nodes`
+ Nós de arquivo/diretório e outros elementos visuais:
+diff --git a/docs/regras_gerais/entrada/DATABASES-ARQUITETURA.md b/docs/regras_gerais/entrada/DATABASES-ARQUITETURA.md
+index 525ef52..c26b580 100644
+--- a/docs/regras_gerais/entrada/DATABASES-ARQUITETURA.md
++++ b/docs/regras_gerais/entrada/DATABASES-ARQUITETURA.md
+@@ -114,7 +114,7 @@ GrifoAgente/
+ 
+ ### 3.1. Banco principal — grifo.sqlite3
+ 
+-É o banco compartilhado por diversos módulos. O código de `database.rs`, `symbols.rs` e `indices.rs` abre esse mesmo arquivo. A documentação da Sentinela também identifica nele as tabelas de missões, eventos, artefatos e configurações.
++É o banco compartilhado por diversos módulos. O código de `database.rs`, `system/symbols.rs` e `indices.rs` abre esse mesmo arquivo. A documentação da Sentinela também identifica nele as tabelas de missões, eventos, artefatos e configurações.
+ 
+ Domínios conhecidos incluem histórico, Git, provedores, símbolos, chamadas, índices lógicos, tarefas de trabalho e Sentinela.
+ 
+@@ -128,7 +128,7 @@ O nome é definido como banco da fila persistente do agendador. A existência do
+ 
+ ### 3.4. trees/*.sqlite
+ 
+-Cada subprojeto possui um banco independente em `trees/`. O esquema é definido em `src/tree.rs` e contém `tree_nodes`, `tree_arrows`, `tree_functions` e `tree_meta`.
++Cada subprojeto possui um banco independente em `trees/`. O esquema é definido em `src/system/tree.rs` e contém `tree_nodes`, `tree_arrows`, `tree_functions` e `tree_meta`.
+ 
+ ### 3.5. Inventário e bancos legados
+ 
+@@ -157,7 +157,7 @@ Os módulos de símbolos e índices lógicos também definem timeout de cinco se
+ 
+ ### 4.2. Bancos das árvores
+ 
+-`src/tree.rs` configura igualmente WAL, chaves estrangeiras e timeout de cinco segundos ao abrir cada banco de árvore.
++`src/system/tree.rs` configura igualmente WAL, chaves estrangeiras e timeout de cinco segundos ao abrir cada banco de árvore.
+ 
+ ### 4.3. Arquivos auxiliares WAL
+ 
+@@ -312,7 +312,7 @@ Esses índices físicos são otimizações. Sua criação não equivale à cria
+ 
+ ## 7. Índice de código — code_symbols
+ 
+-Arquivo: `src/symbols.rs`.
++Arquivo: `src/system/symbols.rs`.
+ 
+ O módulo faz análise lexical conservadora de arquivos Rust. Não executa o código e não altera os arquivos analisados.
+ 
+@@ -358,7 +358,7 @@ O parser usa `tokenize()` e `parse_symbols()`. Ignora espaços, comentários de
+ 
+ ## 8. Referências de chamadas — code_calls
+ 
+-Também implementada em `src/symbols.rs`.
++Também implementada em `src/system/symbols.rs`.
+ 
+ ```sql
+ CREATE TABLE IF NOT EXISTS code_calls (
+@@ -558,7 +558,7 @@ Um índice não representa necessariamente uma pasta. Um arquivo pode pertencer
+ 
+ ## 12. Árvores de conhecimento — trees/*.sqlite
+ 
+-Arquivo: `src/tree.rs`.
++Arquivo: `src/system/tree.rs`.
+ 
+ Cada árvore é um banco independente, cujo nome é validado antes de abrir o arquivo. O diretório é criado quando necessário. A conexão ativa WAL e chaves estrangeiras.
+ 
+@@ -810,14 +810,14 @@ Permitir que diferentes modelos consultem o mesmo estado persistente, recebam pa
+ | Tabelas Git | Esquemas confirmados em `database.rs` |
+ | `provider_connections` | Esquema confirmado em `database.rs` |
+ | Índices físicos de histórico/provedores | Confirmados em `database.rs` |
+-| `code_symbols` e `code_calls` | Esquemas confirmados em `symbols.rs` |
+-| Índices físicos de símbolos/chamadas | Confirmados em `symbols.rs` |
++| `code_symbols` e `code_calls` | Esquemas confirmados em `system/symbols.rs` |
++| Índices físicos de símbolos/chamadas | Confirmados em `system/symbols.rs` |
+ | `logical_indices` | Esquema confirmado em `indices.rs` |
+ | `logical_index_files` | Esquema confirmado em `indices.rs` |
+ | `logical_index_nodes` | Esquema confirmado em `indices.rs` |
+ | `logical_index_relations` | Esquema confirmado em `indices.rs` |
+-| Esquema das árvores | Confirmado em `tree.rs` |
+-| Migrações das árvores | Mecanismos identificados em `tree.rs` |
++| Esquema das árvores | Confirmado em `system/tree.rs` |
++| Migrações das árvores | Mecanismos identificados em `system/tree.rs` |
+ | Tabelas da Sentinela e tarefas | Identificadas na documentação de arquitetura; inventariar DDL e migrações no código |
+ | Esquema de `projects.sqlite3` | Pendente de inspeção |
+ | Esquema de `tasks.sqlite3` | Pendente de inspeção |
+diff --git a/docs/regras_gerais/entrada/GRIFO-LIMITES.md b/docs/regras_gerais/entrada/GRIFO-LIMITES.md
+index ab2caa5..b467973 100644
+--- a/docs/regras_gerais/entrada/GRIFO-LIMITES.md
++++ b/docs/regras_gerais/entrada/GRIFO-LIMITES.md
+@@ -2,14 +2,14 @@
+ 
+ | Limite | Valor | Onde |
+ |---|---|---|
+-| Contexto informado ao Yoagent | 8192 tokens | `runner.rs` `CONTEXT_TOKENS` |
+-| Tokens máximos de resposta (chat) | 1024 | `runner.rs` `MAX_OUTPUT_TOKENS` |
+-| Rodadas de ferramentas | 6 | `runner.rs` `MAX_TOOL_ROUNDS` |
+-| Saída de ferramenta | 6000 caracteres | `runner.rs` `MAX_TOOL_CHARS` |
+-| Timeout sem evento (chat) | 120 s | `runner.rs` `IDLE_TIMEOUT_SECS` |
++| Contexto informado ao Yoagent | 8192 tokens | `intelligence/single.rs` `CONTEXT_TOKENS` |
++| Tokens máximos de resposta (chat) | 1024 | `intelligence/single.rs` `MAX_OUTPUT_TOKENS` |
++| Rodadas de ferramentas | 6 | `intelligence/single.rs` `MAX_TOOL_ROUNDS` |
++| Saída de ferramenta | 6000 caracteres | `intelligence/single.rs` `MAX_TOOL_CHARS` |
++| Timeout sem evento (chat) | 120 s | `intelligence/single.rs` `IDLE_TIMEOUT_SECS` |
+ | Leitura/gravação pelas rotas `/api/fs/*` e análise | 200 000 bytes | `server.rs` `MAX_READ_BYTES` |
+ | Histórico lido | 60 mensagens | `database.rs` |
+-| Chamada do `llm.rs` | timeout 300 s | `llm.rs` |
++| Chamada do `intelligence/llm.rs` | timeout 300 s | `intelligence/llm.rs` |
+ 
+ O limite de 200 000 bytes é da **rota HTTP**; não é o limite interno das ferramentas de leitura do Yoagent (testar separadamente).
+ 
+diff --git a/docs/regras_gerais/entrada/PROVIDER-ORCHESTRATION.md b/docs/regras_gerais/entrada/PROVIDER-ORCHESTRATION.md
+index f9b5953..b3d5f18 100644
+--- a/docs/regras_gerais/entrada/PROVIDER-ORCHESTRATION.md
++++ b/docs/regras_gerais/entrada/PROVIDER-ORCHESTRATION.md
+@@ -8,8 +8,8 @@ Permitir que o Grifo utilize provedores de API próprios, agregadores e modelos
+ 
+ - `AgentConfig` guarda apenas um provedor, uma URL, uma chave e um modelo.
+ - `config.rs` reconhece Llamafile, Ollama, OpenAI, Anthropic, DeepSeek, NVIDIA NIM e endpoint remoto compatível com OpenAI.
+-- `runner.rs` constrói um único `ModelConfig` por conversa e mantém a execução de ferramentas no backend.
+-- `llm.rs` faz uma chamada simples sem streaming, separada do runner.
++- `intelligence/single.rs` constrói um único `ModelConfig` por conversa e mantém a execução de ferramentas no backend.
++- `intelligence/llm.rs` faz uma chamada simples sem streaming, separada do runner.
+ - `/api/test` consulta `/models`, mas não mantém catálogo, cotas, saúde ou histórico de falhas por provedor.
+ - A documentação existente declara que nenhum provedor foi testado com servidor real.
+ 
+diff --git a/docs/regras_gerais/entrada/PROVIDERS.md b/docs/regras_gerais/entrada/PROVIDERS.md
+index 27d320e..d3840ee 100644
+--- a/docs/regras_gerais/entrada/PROVIDERS.md
++++ b/docs/regras_gerais/entrada/PROVIDERS.md
+@@ -30,7 +30,7 @@ A descoberta consulta `{base_url}/models` e registra IDs/nomes no catálogo `pro
+ 
+ ## Roteamento em runtime — comportamento atual
+ 
+-O chat principal e as chamadas simples de modelo consultam conexões cadastradas por meio de `provider_runtime.rs`:
++O chat principal e as chamadas simples de modelo consultam conexões cadastradas por meio de `intelligence/providers/runtime.rs`:
+ 1. Conexões habilitadas são consideradas por prioridade configurada.
+ 2. Conexões locais podem ser usadas mesmo com custo marcado como desconhecido.
+ 3. Conexões remotas só são elegíveis quando explicitamente marcadas como `free`.
+@@ -50,7 +50,7 @@ Detalhes: [ROTEAMENTO-PROVEDORES.md](ROTEAMENTO-PROVEDORES.md).
+ - Roteamento especializado por chat, planejamento, implementação, revisão ou visão.
+ - Garantia de preservação de estado e prevenção de efeitos duplicados em retries.
+ 
+-O módulo `providers.rs` já contém tipos de capacidade, saúde, custo, requisitos e ranking determinístico. Isso não significa que o ranking já esteja ligado ao caminho real de execução do runner.
++O módulo `intelligence/providers/mod.rs` já contém tipos de capacidade, saúde, custo, requisitos e ranking determinístico. Isso não significa que o ranking já esteja ligado ao caminho real de execução do runner.
+ 
+ ## Segurança
+ 
+diff --git a/docs/regras_gerais/entrada/SQLITE-ARCHITECTURE.md b/docs/regras_gerais/entrada/SQLITE-ARCHITECTURE.md
+index b0fb14c..1602bb9 100644
+--- a/docs/regras_gerais/entrada/SQLITE-ARCHITECTURE.md
++++ b/docs/regras_gerais/entrada/SQLITE-ARCHITECTURE.md
+@@ -5,7 +5,7 @@
+ | Banco | Onde | Responsável | Conteúdo |
+ |---|---|---|---|
+ | `grifo.sqlite3` | raiz | `database.rs` | `chat_history(id, role, content, …)`; só as últimas 60 mensagens são lidas |
+-| `trees/<nome>.sqlite` | pasta `trees/` | `tree.rs` | Um banco por **subprojeto** (cada aba/página do editor) |
++| `trees/<nome>.sqlite` | pasta `trees/` | `system/tree.rs` | Um banco por **subprojeto** (cada aba/página do editor) |
+ | `handoff/` | — | — | **Planejado**, não existe |
+ 
+ Não há dados duplicados entre o histórico e a Árvore. **Os bancos não foram fundidos**, e nenhuma fusão é recomendada agora.
+diff --git a/docs/verdades/Database/git+FUNCOES.txt b/docs/verdades/Database/git+FUNCOES.txt
+index 1781f9c..c25feaf 100644
+--- a/docs/verdades/Database/git+FUNCOES.txt
++++ b/docs/verdades/Database/git+FUNCOES.txt
+@@ -6,27 +6,27 @@ LEITURA CORRETA
+ - 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+ - 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+ 
+-MÓDULO src/git_history.rs
++MÓDULO src/system/git_history.rs
+ A. Infraestrutura (conexão, criação de schema, validação)
+-- src/git_history.rs:67 privada db_path() — abre/valida a conexão
+-- src/git_history.rs:79 pub initialize() — cria o schema e grava user_version
+-- src/git_history.rs:106 privada validate_schema() — valida o schema
+-- src/git_history.rs:119 privada connect() — abre/valida a conexão
++- src/system/git_history.rs:67 privada db_path() — abre/valida a conexão
++- src/system/git_history.rs:79 pub initialize() — cria o schema e grava user_version
++- src/system/git_history.rs:106 privada validate_schema() — valida o schema
++- src/system/git_history.rs:119 privada connect() — abre/valida a conexão
+ B. Funções que acessam tabelas deste banco
+-- src/git_history.rs:127 pub fn store_git_history( root_path: &str, branch: &str, head_hash: &str, commits: &[GitCommitRecord], ) -> rusqlite::Result<usize>
++- src/system/git_history.rs:127 pub fn store_git_history( root_path: &str, branch: &str, head_hash: &str, commits: &[GitCommitRecord], ) -> rusqlite::Result<usize>
+     tabelas: git_repositories: grava; git_commits: grava; git_commit_files: apaga/grava
+-    chamada por: src/git.rs:145 sync_history()
+-- src/git_history.rs:166 pub fn search_git_history( root_path: &str, query: &str, limit: usize, ) -> rusqlite::Result<Vec<StoredGitCommit>>
++    chamada por: src/system/git.rs:145 sync_history()
++- src/system/git_history.rs:166 pub fn search_git_history( root_path: &str, query: &str, limit: usize, ) -> rusqlite::Result<Vec<StoredGitCommit>>
+     tabelas: git_commits: lê; git_commit_files: lê
+-    chamada por: src/git.rs:167 search_history()
+-- src/git_history.rs:205 pub fn search_changed_files( root_path: &str, query: &str, limit: usize, ) -> rusqlite::Result<Vec<GitFileChange>>
++    chamada por: src/system/git.rs:167 search_history()
++- src/system/git_history.rs:205 pub fn search_changed_files( root_path: &str, query: &str, limit: usize, ) -> rusqlite::Result<Vec<GitFileChange>>
+     tabelas: git_commits: lê; git_commit_files: lê
+     chamada por: src/knowledge.rs:17 impact_map()
+ C. API pública sem SQL próprio (delega a outras funções)
+-- src/git_history.rs:71 fn repository_id(root_path: &str) -> String
++- src/system/git_history.rs:71 fn repository_id(root_path: &str) -> String
+ D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+-- src/git_history.rs:238 creates_versioned_git_database_and_roundtrips_history
+-- src/git_history.rs:267 refuses_unknown_nonempty_database_without_modifying_it
++- src/system/git_history.rs:238 creates_versioned_git_database_and_roundtrips_history
++- src/system/git_history.rs:267 refuses_unknown_nonempty_database_without_modifying_it
+ 
+ E. Acessos às tabelas deste banco feitos por OUTROS módulos
+ - (nenhum)
+diff --git a/docs/verdades/Database/git+regras.txt b/docs/verdades/Database/git+regras.txt
+index 6ce1df6..29dc804 100644
+--- a/docs/verdades/Database/git+regras.txt
++++ b/docs/verdades/Database/git+regras.txt
+@@ -12,17 +12,17 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+ - Escritor declarado: git_history.rs — sincronização explícita do histórico.
+ - Leitores declarados: git.rs e knowledge.rs por API proprietária.
+ - Reconstruível: SIM, somente dados derivados
+-- Módulo que define o schema: src/git_history.rs  [CÓDIGO]
++- Módulo que define o schema: src/system/git_history.rs  [CÓDIGO]
+ 
+ 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
+-- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/git_history.rs]
+-- foreign_keys=ON: SIM (src/git_history.rs:86).  [VERIFICADO por padrão no código]
+-- busy_timeout=5s: SIM (src/git_history.rs:85).  [VERIFICADO por padrão no código]
+-- journal_mode=WAL: SIM (src/git_history.rs:123).  [VERIFICADO por padrão no código]
+-- recusa user_version diferente de 0/1: SIM (src/git_history.rs:91).  [VERIFICADO por padrão no código]
+-- recusa banco não vazio sem versão: SIM (src/git_history.rs:98).  [VERIFICADO por padrão no código]
+-- cria schema em transação (BEGIN IMMEDIATE): SIM (src/git_history.rs:101).  [VERIFICADO por padrão no código]
+-- valida tabelas esperadas (validate_schema): SIM (src/git_history.rs:106).  [VERIFICADO por padrão no código]
++- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/system/git_history.rs]
++- foreign_keys=ON: SIM (src/system/git_history.rs:86).  [VERIFICADO por padrão no código]
++- busy_timeout=5s: SIM (src/system/git_history.rs:85).  [VERIFICADO por padrão no código]
++- journal_mode=WAL: SIM (src/system/git_history.rs:123).  [VERIFICADO por padrão no código]
++- recusa user_version diferente de 0/1: SIM (src/system/git_history.rs:91).  [VERIFICADO por padrão no código]
++- recusa banco não vazio sem versão: SIM (src/system/git_history.rs:98).  [VERIFICADO por padrão no código]
++- cria schema em transação (BEGIN IMMEDIATE): SIM (src/system/git_history.rs:101).  [VERIFICADO por padrão no código]
++- valida tabelas esperadas (validate_schema): SIM (src/system/git_history.rs:106).  [VERIFICADO por padrão no código]
+ 
+ 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
+ - PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
+@@ -37,7 +37,7 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+    SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
+ - git_repositories.id (repo_id nas demais tabelas) -> SHA-256 do caminho da raiz do workspace (texto)
+     como funciona: calculado por git_history::repository_id; sem FK entre bancos
+-    evidência: src/git_history.rs:71; src/git_history.rs:72  [VERIFICADO]
++    evidência: src/system/git_history.rs:71; src/system/git_history.rs:72  [VERIFICADO]
+ - git_commit_files.path -> arquivo do workspace e tree_nodes.path (trees/*.sqlite)
+     como funciona: knowledge::impact_map resolve o caminho e procura nós correspondentes nas árvores; referência lógica
+     evidência: src/knowledge.rs:7; src/knowledge.rs:17  [VERIFICADO]
+diff --git a/docs/verdades/Database/grifo-legado-em-uso+FUNCOES.txt b/docs/verdades/Database/grifo-legado-em-uso+FUNCOES.txt
+index 33b90c9..369d488 100644
+--- a/docs/verdades/Database/grifo-legado-em-uso+FUNCOES.txt
++++ b/docs/verdades/Database/grifo-legado-em-uso+FUNCOES.txt
+@@ -6,18 +6,18 @@ LEITURA CORRETA
+ - 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+ - 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+ 
+-MÓDULO src/orchestration.rs
++MÓDULO src/intelligence/orchestrator.rs
+ A. Infraestrutura (conexão, criação de schema, validação)
+-- src/orchestration.rs:12 privada db() — abre/valida a conexão
++- src/intelligence/orchestrator.rs:12 privada db() — abre/valida a conexão
+ B. Funções que acessam tabelas deste banco
+-- src/orchestration.rs:12 privada fn db() -> rusqlite::Result<Connection>
++- src/intelligence/orchestrator.rs:12 privada fn db() -> rusqlite::Result<Connection>
+     tabelas: orchestration_settings: cria (DDL)/grava
+     privada: usada dentro do próprio módulo
+-- src/orchestration.rs:27 pub fn load() -> rusqlite::Result<Selection>
++- src/intelligence/orchestrator.rs:27 pub fn load() -> rusqlite::Result<Selection>
+     tabelas: orchestration_settings: lê
+-    chamada por: src/provider_runtime.rs:76 select()
++    chamada por: src/intelligence/providers/runtime.rs:76 select()
+     chamada por: src/server.rs:460 get_orchestration_selection()  [GET /api/orchestration]
+-- src/orchestration.rs:37 pub fn save(selection: &Selection) -> rusqlite::Result<()>
++- src/intelligence/orchestrator.rs:37 pub fn save(selection: &Selection) -> rusqlite::Result<()>
+     tabelas: orchestration_settings: grava
+     chamada por: src/server.rs:485 save_orchestration_selection()  [PUT /api/orchestration]
+ C. API pública sem SQL próprio (delega a outras funções)
+@@ -25,23 +25,23 @@ C. API pública sem SQL próprio (delega a outras funções)
+ D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+ - (nenhum)
+ 
+-MÓDULO src/provider_catalog.rs
++MÓDULO src/intelligence/providers/catalog.rs
+ A. Infraestrutura (conexão, criação de schema, validação)
+-- src/provider_catalog.rs:26 privada db() — abre/valida a conexão
++- src/intelligence/providers/catalog.rs:26 privada db() — abre/valida a conexão
+ B. Funções que acessam tabelas deste banco
+-- src/provider_catalog.rs:26 privada fn db() -> rusqlite::Result<Connection>
++- src/intelligence/providers/catalog.rs:26 privada fn db() -> rusqlite::Result<Connection>
+     tabelas: provider_models: cria (DDL)
+     privada: usada dentro do próprio módulo
+-- src/provider_catalog.rs:66 privada fn discover(Path(id): Path<i64>) -> Response
++- src/intelligence/providers/catalog.rs:66 privada fn discover(Path(id): Path<i64>) -> Response
+     tabelas: provider_models: apaga/grava
+     rota HTTP deste handler: POST /api/providers/{id}/discover
+     privada: usada dentro do próprio módulo
+-- src/provider_catalog.rs:133 privada fn list(Path(id): Path<i64>) -> Response
++- src/intelligence/providers/catalog.rs:133 privada fn list(Path(id): Path<i64>) -> Response
+     tabelas: provider_models: lê
+     rota HTTP deste handler: GET /api/providers/{id}/models
+     privada: usada dentro do próprio módulo
+ C. API pública sem SQL próprio (delega a outras funções)
+-- src/provider_catalog.rs:152 fn routes() -> Router<crate::server::SharedConfig> — chamada por src/server.rs:create_router()
++- src/intelligence/providers/catalog.rs:152 fn routes() -> Router<crate::server::SharedConfig> — chamada por src/server.rs:create_router()
+ D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+ - (nenhum)
+ 
+diff --git a/docs/verdades/Database/grifo-legado-em-uso+regras.txt b/docs/verdades/Database/grifo-legado-em-uso+regras.txt
+index adf4a69..859d776 100644
+--- a/docs/verdades/Database/grifo-legado-em-uso+regras.txt
++++ b/docs/verdades/Database/grifo-legado-em-uso+regras.txt
+@@ -12,22 +12,22 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+ - Escritor declarado: Nenhum módulo ativo.
+ - Leitores declarados: Nenhum módulo ativo; não abrir nem inspecionar.
+ - Reconstruível: NÃO, preservar como dado permanente
+-- Módulo que define o schema: src/orchestration.rs + src/provider_catalog.rs  [CÓDIGO]
++- Módulo que define o schema: src/intelligence/orchestrator.rs + src/intelligence/providers/catalog.rs  [CÓDIGO]
+ 
+ 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
+ - NÃO há SCHEMA_VERSION: as tabelas são criadas com CREATE TABLE IF NOT EXISTS, sem user_version (fica 0).  [CÓDIGO]
+-  em src/orchestration.rs:
+-- foreign_keys=ON: SIM (src/orchestration.rs:15).  [VERIFICADO por padrão no código]
+-- busy_timeout=5s: SIM (src/orchestration.rs:14).  [VERIFICADO por padrão no código]
++  em src/intelligence/orchestrator.rs:
++- foreign_keys=ON: SIM (src/intelligence/orchestrator.rs:15).  [VERIFICADO por padrão no código]
++- busy_timeout=5s: SIM (src/intelligence/orchestrator.rs:14).  [VERIFICADO por padrão no código]
+ - journal_mode=WAL: NÃO detectado.  [VERIFICADO por padrão no código]
+ - recusa user_version diferente de 0/1: NÃO detectado.  [VERIFICADO por padrão no código]
+ - recusa banco não vazio sem versão: NÃO detectado.  [VERIFICADO por padrão no código]
+ - cria schema em transação (BEGIN IMMEDIATE): NÃO detectado.  [VERIFICADO por padrão no código]
+ - valida tabelas esperadas (validate_schema): NÃO detectado.  [VERIFICADO por padrão no código]
+-  em src/provider_catalog.rs:
+-- foreign_keys=ON: SIM (src/provider_catalog.rs:29).  [VERIFICADO por padrão no código]
+-- busy_timeout=5s: SIM (src/provider_catalog.rs:28).  [VERIFICADO por padrão no código]
+-- journal_mode=WAL: SIM (src/provider_catalog.rs:29).  [VERIFICADO por padrão no código]
++  em src/intelligence/providers/catalog.rs:
++- foreign_keys=ON: SIM (src/intelligence/providers/catalog.rs:29).  [VERIFICADO por padrão no código]
++- busy_timeout=5s: SIM (src/intelligence/providers/catalog.rs:28).  [VERIFICADO por padrão no código]
++- journal_mode=WAL: SIM (src/intelligence/providers/catalog.rs:29).  [VERIFICADO por padrão no código]
+ - recusa user_version diferente de 0/1: NÃO detectado.  [VERIFICADO por padrão no código]
+ - recusa banco não vazio sem versão: NÃO detectado.  [VERIFICADO por padrão no código]
+ - cria schema em transação (BEGIN IMMEDIATE): NÃO detectado.  [VERIFICADO por padrão no código]
+@@ -44,10 +44,10 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+    SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
+ - orchestration_settings.primary_connection_id; alternative_connection_ids (JSON) -> provider_connections.id em providers.sqlite3
+     como funciona: referência entre bancos sem validação de existência (orchestration::save só remove duplicatas)
+-    evidência: src/orchestration.rs:19; src/orchestration.rs:42  [VERIFICADO]
++    evidência: src/intelligence/orchestrator.rs:19; src/intelligence/orchestrator.rs:42  [VERIFICADO]
+ - provider_models.provider_id -> provider_connections.id em providers.sqlite3
+     como funciona: referência entre bancos; provider_catalog::connection consulta provider_connections pela conexão aberta em grifo.sqlite3
+-    evidência: src/provider_catalog.rs:31  [VERIFICADO]
++    evidência: src/intelligence/providers/catalog.rs:31  [VERIFICADO]
+ - orchestration_settings: colunas que parecem referências e NÃO têm FK declarada: primary_connection_id.  [BANCO; semântica só vale onde há evidência acima]
+ 
+ 5. ACESSO À TABELA FORA DO MÓDULO PROPRIETÁRIO  [VERIFICADO por análise estática de SQL]
+@@ -55,11 +55,11 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+ 
+ 6. DIVERGÊNCIAS ENTRE DOCUMENTAÇÃO E CÓDIGO QUE AFETAM ESTE BANCO
+ - O catálogo declara grifo.sqlite3 como legado desativado ('não abrir'), mas o runtime ainda o abre e cria tabelas nele (orchestration_settings e provider_models), sem user_version.
+-    evidência: src/storage/catalog.rs:33; src/orchestration.rs:13; src/provider_catalog.rs:27
++    evidência: src/storage/catalog.rs:33; src/intelligence/orchestrator.rs:13; src/intelligence/providers/catalog.rs:27
+ - provider_catalog::connection() consulta provider_connections usando a conexão db(), que abre grifo.sqlite3. A tabela pertence a providers.sqlite3. Por leitura estática, numa instalação nova a consulta falha com 'no such table' (NÃO executado).
+-    evidência: src/provider_catalog.rs:51; src/provider_catalog.rs:27
++    evidência: src/intelligence/providers/catalog.rs:51; src/intelligence/providers/catalog.rs:27
+ - docs/DATABASE-REGRAS-GERAIS.txt (regra 9) proíbe CREATE TABLE IF NOT EXISTS como substituto de validação de versão; estes módulos fazem exatamente isso.
+-    evidência: src/orchestration.rs:16; src/provider_catalog.rs:30
++    evidência: src/intelligence/orchestrator.rs:16; src/intelligence/providers/catalog.rs:30
+ 
+ 7. REGRAS GERAIS (declaradas em docs; NÃO são comportamento verificado)  [DOCUMENTO]
+ - docs/DATABASE-REGRAS-GERAIS.txt e docs/DATABASE-ARQUITETURA-NOVA.txt: um módulo proprietário por banco; nunca apagar banco existente; não migrar schema desconhecido; reindexar código nunca apaga dados manuais; backup consistente antes de operação destrutiva.
+diff --git a/docs/verdades/Database/logical_indices+FUNCOES.txt b/docs/verdades/Database/logical_indices+FUNCOES.txt
+index 13eb6c1..177b550 100644
+--- a/docs/verdades/Database/logical_indices+FUNCOES.txt
++++ b/docs/verdades/Database/logical_indices+FUNCOES.txt
+@@ -43,7 +43,7 @@ B. Funções que acessam tabelas deste banco
+ C. API pública sem SQL próprio (delega a outras funções)
+ - src/indices.rs:165 fn list(project:Option<&str>,q:Option<&str>)->R<Value> — chamada por src/server.rs:indices_list()
+ - src/indices.rs:209 fn search(project:&str,terms:&[String],limit:usize)->R<Value> — chamada por src/task_intelligence.rs:retrieve_project_context()
+-- src/indices.rs:217 fn manifest(project:&str)->R<String> — chamada por src/server.rs:indices_manifest(), src/tree.rs:manifest(), src/tree.rs:prompt()
++- src/indices.rs:217 fn manifest(project:&str)->R<String> — chamada por src/server.rs:indices_manifest(), src/system/tree.rs:manifest(), src/system/tree.rs:prompt()
+ D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+ - src/indices.rs: tests accepts_arbitrarily_deep_hierarchical_codes
+ - src/indices.rs: tests rejects_invalid_components_and_oversized_codes
+diff --git a/docs/verdades/Database/projects+FUNCOES.txt b/docs/verdades/Database/projects+FUNCOES.txt
+index fd68839..411e9ca 100644
+--- a/docs/verdades/Database/projects+FUNCOES.txt
++++ b/docs/verdades/Database/projects+FUNCOES.txt
+@@ -6,48 +6,48 @@ LEITURA CORRETA
+ - 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+ - 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+ 
+-MÓDULO src/modules/workspace/projects.rs
++MÓDULO src/system/workspace/projects.rs
+ A. Infraestrutura (conexão, criação de schema, validação)
+-- src/modules/workspace/projects.rs:52 privada open_connection() — abre/valida a conexão
+-- src/modules/workspace/projects.rs:60 privada validate_schema() — valida o schema
+-- src/modules/workspace/projects.rs:71 pub initialize() — cria o schema e grava user_version
+-- src/modules/workspace/projects.rs:90 privada connect() — abre/valida a conexão
++- src/system/workspace/projects.rs:52 privada open_connection() — abre/valida a conexão
++- src/system/workspace/projects.rs:60 privada validate_schema() — valida o schema
++- src/system/workspace/projects.rs:71 pub initialize() — cria o schema e grava user_version
++- src/system/workspace/projects.rs:90 privada connect() — abre/valida a conexão
+ B. Funções que acessam tabelas deste banco
+-- src/modules/workspace/projects.rs:108 pub fn list() -> Result<Value, String>
++- src/system/workspace/projects.rs:108 pub fn list() -> Result<Value, String>
+     tabelas: projects: lê
+     rota HTTP deste handler: GET /api/providers/{id}/models
+     chamada por: src/server.rs:366 projects_list()  [GET /api/projects]
+-- src/modules/workspace/projects.rs:117 pub fn create(name: &str, root: &Path) -> Result<Value, String>
++- src/system/workspace/projects.rs:117 pub fn create(name: &str, root: &Path) -> Result<Value, String>
+     tabelas: projects: grava
+     chamada por: (nenhum chamador direto em outro arquivo encontrado)
+-- src/modules/workspace/projects.rs:131 pub fn get(id: i64) -> Result<Value, String>
++- src/system/workspace/projects.rs:131 pub fn get(id: i64) -> Result<Value, String>
+     tabelas: projects: lê
+     chamada por: src/server.rs:389 projects_get()  [GET /api/projects/{id}]
+-- src/modules/workspace/projects.rs:139 pub fn files(id: i64, directory: &str) -> Result<Value, String>
++- src/system/workspace/projects.rs:139 pub fn files(id: i64, directory: &str) -> Result<Value, String>
+     tabelas: projects: lê; project_files: lê
+     chamada por: src/server.rs:406 projects_files()  [GET /api/projects/{id}/files]
+-- src/modules/workspace/projects.rs:164 pub fn read_file(id: i64, relative: &str) -> Result<Value, String>
++- src/system/workspace/projects.rs:164 pub fn read_file(id: i64, relative: &str) -> Result<Value, String>
+     tabelas: project_files: lê
+     chamada por: src/server.rs:414 projects_file()  [GET /api/projects/{id}/file]
+-- src/modules/workspace/projects.rs:227 privada fn scan(id: i64, root: PathBuf) -> Result<Value, String>
++- src/system/workspace/projects.rs:227 privada fn scan(id: i64, root: PathBuf) -> Result<Value, String>
+     tabelas: project_files: apaga/grava; project_symbols: apaga/grava; projects: altera
+     privada: usada dentro do próprio módulo
+-- src/modules/workspace/projects.rs:291 pub fn refresh(id: i64) -> Result<Value, String>
++- src/system/workspace/projects.rs:291 pub fn refresh(id: i64) -> Result<Value, String>
+     tabelas: projects: lê
+     chamada por: src/server.rs:397 projects_refresh()  [POST /api/projects/{id}/refresh]
+-- src/modules/workspace/projects.rs:310 pub fn read_symbols(id: i64, path: Option<&str>) -> Result<Value,String>
++- src/system/workspace/projects.rs:310 pub fn read_symbols(id: i64, path: Option<&str>) -> Result<Value,String>
+     tabelas: project_symbols: lê
+     chamada por: src/server.rs:423 projects_symbols()  [GET /api/projects/{id}/symbols]
+-- src/modules/workspace/projects.rs:322 pub fn search_symbols(workspace: &str, terms: &[String], limit: usize) -> Result<Value,String>
++- src/system/workspace/projects.rs:322 pub fn search_symbols(workspace: &str, terms: &[String], limit: usize) -> Result<Value,String>
+     tabelas: projects: lê; project_symbols: lê
+     chamada por: src/task_intelligence.rs:299 retrieve_project_context()
+ C. API pública sem SQL próprio (delega a outras funções)
+-- src/modules/workspace/projects.rs:302 fn create_under_workspace(name: &str, relative: &str, workspace: &str) -> Result<Value,String> — chamada por src/server.rs:projects_create()
++- src/system/workspace/projects.rs:302 fn create_under_workspace(name: &str, relative: &str, workspace: &str) -> Result<Value,String> — chamada por src/server.rs:projects_create()
+ D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+-- src/modules/workspace/projects.rs:375 extracts_common_function_declarations
+-- src/modules/workspace/projects.rs:386 ignores_non_declaration_lines
+-- src/modules/workspace/projects.rs:398 creates_versioned_projects_database
+-- src/modules/workspace/projects.rs:409 refuses_unknown_nonempty_projects_database_without_modifying_it
++- src/system/workspace/projects.rs:375 extracts_common_function_declarations
++- src/system/workspace/projects.rs:386 ignores_non_declaration_lines
++- src/system/workspace/projects.rs:398 creates_versioned_projects_database
++- src/system/workspace/projects.rs:409 refuses_unknown_nonempty_projects_database_without_modifying_it
+ 
+ E. Acessos às tabelas deste banco feitos por OUTROS módulos
+ - (nenhum)
+diff --git a/docs/verdades/Database/projects+regras.txt b/docs/verdades/Database/projects+regras.txt
+index b34e9e0..de40a49 100644
+--- a/docs/verdades/Database/projects+regras.txt
++++ b/docs/verdades/Database/projects+regras.txt
+@@ -12,17 +12,17 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+ - Escritor declarado: modules/workspace/projects.rs
+ - Leitores declarados: Workspace Manager e task_intelligence.rs
+ - Reconstruível: SIM, somente dados derivados
+-- Módulo que define o schema: src/modules/workspace/projects.rs  [CÓDIGO]
++- Módulo que define o schema: src/system/workspace/projects.rs  [CÓDIGO]
+ 
+ 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
+-- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/modules/workspace/projects.rs]
+-- foreign_keys=ON: SIM (src/modules/workspace/projects.rs:56).  [VERIFICADO por padrão no código]
+-- busy_timeout=5s: SIM (src/modules/workspace/projects.rs:55).  [VERIFICADO por padrão no código]
+-- journal_mode=WAL: SIM (src/modules/workspace/projects.rs:86).  [VERIFICADO por padrão no código]
+-- recusa user_version diferente de 0/1: SIM (src/modules/workspace/projects.rs:77).  [VERIFICADO por padrão no código]
+-- recusa banco não vazio sem versão: SIM (src/modules/workspace/projects.rs:82).  [VERIFICADO por padrão no código]
+-- cria schema em transação (BEGIN IMMEDIATE): SIM (src/modules/workspace/projects.rs:83).  [VERIFICADO por padrão no código]
+-- valida tabelas esperadas (validate_schema): SIM (src/modules/workspace/projects.rs:60).  [VERIFICADO por padrão no código]
++- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/system/workspace/projects.rs]
++- foreign_keys=ON: SIM (src/system/workspace/projects.rs:56).  [VERIFICADO por padrão no código]
++- busy_timeout=5s: SIM (src/system/workspace/projects.rs:55).  [VERIFICADO por padrão no código]
++- journal_mode=WAL: SIM (src/system/workspace/projects.rs:86).  [VERIFICADO por padrão no código]
++- recusa user_version diferente de 0/1: SIM (src/system/workspace/projects.rs:77).  [VERIFICADO por padrão no código]
++- recusa banco não vazio sem versão: SIM (src/system/workspace/projects.rs:82).  [VERIFICADO por padrão no código]
++- cria schema em transação (BEGIN IMMEDIATE): SIM (src/system/workspace/projects.rs:83).  [VERIFICADO por padrão no código]
++- valida tabelas esperadas (validate_schema): SIM (src/system/workspace/projects.rs:60).  [VERIFICADO por padrão no código]
+ 
+ 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
+ - PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
+diff --git a/docs/verdades/Database/providers+FUNCOES.txt b/docs/verdades/Database/providers+FUNCOES.txt
+index f9b860c..9caa4f7 100644
+--- a/docs/verdades/Database/providers+FUNCOES.txt
++++ b/docs/verdades/Database/providers+FUNCOES.txt
+@@ -6,35 +6,35 @@ LEITURA CORRETA
+ - 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+ - 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+ 
+-MÓDULO src/provider_store.rs
++MÓDULO src/intelligence/providers/store.rs
+ A. Infraestrutura (conexão, criação de schema, validação)
+-- src/provider_store.rs:39 privada db_path() — abre/valida a conexão
+-- src/provider_store.rs:44 pub initialize() — cria o schema e grava user_version
+-- src/provider_store.rs:70 privada validate_schema() — valida o schema
+-- src/provider_store.rs:81 privada connect() — abre/valida a conexão
++- src/intelligence/providers/store.rs:39 privada db_path() — abre/valida a conexão
++- src/intelligence/providers/store.rs:44 pub initialize() — cria o schema e grava user_version
++- src/intelligence/providers/store.rs:70 privada validate_schema() — valida o schema
++- src/intelligence/providers/store.rs:81 privada connect() — abre/valida a conexão
+ B. Funções que acessam tabelas deste banco
+-- src/provider_store.rs:89 pub fn list_provider_connections() -> rusqlite::Result<Vec<ProviderConnectionRecord>>
++- src/intelligence/providers/store.rs:89 pub fn list_provider_connections() -> rusqlite::Result<Vec<ProviderConnectionRecord>>
+     tabelas: provider_connections: lê
+-    chamada por: src/provider_runtime.rs:80 select()
++    chamada por: src/intelligence/providers/runtime.rs:80 select()
+     chamada por: src/server.rs:248 list_providers()  [GET /api/providers]
+     chamada por: src/server.rs:325 save_provider()  [POST /api/providers]
+     chamada por: src/server.rs:470 save_orchestration_selection()  [PUT /api/orchestration]
+-- src/provider_store.rs:110 pub fn save_provider_connection( id: Option<i64>, name: &str, provider: &str, kind: &str, base_url: &str, model: &str, access_tier: &str, enabled: bool, …
++- src/intelligence/providers/store.rs:110 pub fn save_provider_connection( id: Option<i64>, name: &str, provider: &str, kind: &str, base_url: &str, model: &str, access_tier: &str, enabled: bool, …
+     tabelas: provider_connections: altera/grava
+     chamada por: src/server.rs:305 save_provider()  [POST /api/providers]
+-- src/provider_store.rs:144 pub fn delete_provider_connection(id: i64) -> rusqlite::Result<bool>
++- src/intelligence/providers/store.rs:144 pub fn delete_provider_connection(id: i64) -> rusqlite::Result<bool>
+     tabelas: provider_connections: apaga
+     chamada por: src/server.rs:337 delete_provider()  [DELETE /api/providers/{id}]
+-- src/provider_store.rs:149 pub fn set_provider_secret_ref(id: i64, secret_ref: &str) -> rusqlite::Result<()>
++- src/intelligence/providers/store.rs:149 pub fn set_provider_secret_ref(id: i64, secret_ref: &str) -> rusqlite::Result<()>
+     tabelas: provider_connections: altera
+     chamada por: src/server.rs:315 save_provider()  [POST /api/providers]
+ C. API pública sem SQL próprio (delega a outras funções)
+ - (nenhuma)
+ D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+-- src/provider_store.rs:166 creates_versioned_provider_database_and_roundtrips_connection
+-- src/provider_store.rs:185 refuses_unknown_nonempty_database_without_modifying_it
++- src/intelligence/providers/store.rs:166 creates_versioned_provider_database_and_roundtrips_connection
++- src/intelligence/providers/store.rs:185 refuses_unknown_nonempty_database_without_modifying_it
+ 
+ E. Acessos às tabelas deste banco feitos por OUTROS módulos
+-- src/provider_catalog.rs:48 connection() lê provider_connections
++- src/intelligence/providers/catalog.rs:48 connection() lê provider_connections
+ 
+ Resumo: 4 função(ões) com acesso a tabelas neste banco.
+diff --git a/docs/verdades/Database/providers+regras.txt b/docs/verdades/Database/providers+regras.txt
+index 265fa5a..7d42f0a 100644
+--- a/docs/verdades/Database/providers+regras.txt
++++ b/docs/verdades/Database/providers+regras.txt
+@@ -12,17 +12,17 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+ - Escritor declarado: provider_store.rs — CRUD explícito e referências de segredo.
+ - Leitores declarados: provider_runtime.rs e server.rs por API proprietária.
+ - Reconstruível: NÃO, preservar como dado permanente
+-- Módulo que define o schema: src/provider_store.rs  [CÓDIGO]
++- Módulo que define o schema: src/intelligence/providers/store.rs  [CÓDIGO]
+ 
+ 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
+-- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/provider_store.rs]
+-- foreign_keys=ON: SIM (src/provider_store.rs:85).  [VERIFICADO por padrão no código]
+-- busy_timeout=5s: SIM (src/provider_store.rs:50).  [VERIFICADO por padrão no código]
+-- journal_mode=WAL: SIM (src/provider_store.rs:85).  [VERIFICADO por padrão no código]
+-- recusa user_version diferente de 0/1: SIM (src/provider_store.rs:55).  [VERIFICADO por padrão no código]
+-- recusa banco não vazio sem versão: SIM (src/provider_store.rs:62).  [VERIFICADO por padrão no código]
+-- cria schema em transação (BEGIN IMMEDIATE): SIM (src/provider_store.rs:65).  [VERIFICADO por padrão no código]
+-- valida tabelas esperadas (validate_schema): SIM (src/provider_store.rs:70).  [VERIFICADO por padrão no código]
++- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/intelligence/providers/store.rs]
++- foreign_keys=ON: SIM (src/intelligence/providers/store.rs:85).  [VERIFICADO por padrão no código]
++- busy_timeout=5s: SIM (src/intelligence/providers/store.rs:50).  [VERIFICADO por padrão no código]
++- journal_mode=WAL: SIM (src/intelligence/providers/store.rs:85).  [VERIFICADO por padrão no código]
++- recusa user_version diferente de 0/1: SIM (src/intelligence/providers/store.rs:55).  [VERIFICADO por padrão no código]
++- recusa banco não vazio sem versão: SIM (src/intelligence/providers/store.rs:62).  [VERIFICADO por padrão no código]
++- cria schema em transação (BEGIN IMMEDIATE): SIM (src/intelligence/providers/store.rs:65).  [VERIFICADO por padrão no código]
++- valida tabelas esperadas (validate_schema): SIM (src/intelligence/providers/store.rs:70).  [VERIFICADO por padrão no código]
+ 
+ 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
+ - PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
+@@ -35,14 +35,14 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+    SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
+ - provider_connections.secret_ref -> chave no arquivo grifo-secrets.json (não é banco)
+     como funciona: provider_runtime/provider_catalog leem o arquivo de segredos e usam secret_ref como chave
+-    evidência: src/provider_runtime.rs:39; src/provider_catalog.rs:57  [VERIFICADO]
++    evidência: src/intelligence/providers/runtime.rs:39; src/intelligence/providers/catalog.rs:57  [VERIFICADO]
+ 
+ 5. ACESSO À TABELA FORA DO MÓDULO PROPRIETÁRIO  [VERIFICADO por análise estática de SQL]
+-- src/provider_catalog.rs:48 connection() lê provider_connections
++- src/intelligence/providers/catalog.rs:48 connection() lê provider_connections
+ 
+ 6. DIVERGÊNCIAS ENTRE DOCUMENTAÇÃO E CÓDIGO QUE AFETAM ESTE BANCO
+ - provider_catalog::connection() consulta provider_connections usando a conexão db(), que abre grifo.sqlite3. A tabela pertence a providers.sqlite3. Por leitura estática, numa instalação nova a consulta falha com 'no such table' (NÃO executado).
+-    evidência: src/provider_catalog.rs:51; src/provider_catalog.rs:27
++    evidência: src/intelligence/providers/catalog.rs:51; src/intelligence/providers/catalog.rs:27
+ 
+ 7. REGRAS GERAIS (declaradas em docs; NÃO são comportamento verificado)  [DOCUMENTO]
+ - docs/DATABASE-REGRAS-GERAIS.txt e docs/DATABASE-ARQUITETURA-NOVA.txt: um módulo proprietário por banco; nunca apagar banco existente; não migrar schema desconhecido; reindexar código nunca apaga dados manuais; backup consistente antes de operação destrutiva.
+diff --git a/docs/verdades/Database/sentinel+FUNCOES.txt b/docs/verdades/Database/sentinel+FUNCOES.txt
+index 0566ce7..15dd83c 100644
+--- a/docs/verdades/Database/sentinel+FUNCOES.txt
++++ b/docs/verdades/Database/sentinel+FUNCOES.txt
+@@ -17,28 +17,28 @@ B. Funções que acessam tabelas deste banco
+     chamada por: src/main.rs:95 main()
+ - src/sentinel.rs:125 pub fn load_settings()->rusqlite::Result<Settings>
+     tabelas: sentinel_settings: lê
+-    chamada por: src/llama_runtime.rs:55 configured_endpoint()
+-    chamada por: src/llama_runtime.rs:89 status()
+-    chamada por: src/llama_runtime.rs:104 start()
+-    chamada por: src/llama_runtime.rs:159 start()
+-    chamada por: src/llama_runtime.rs:183 stop()
++    chamada por: src/intelligence/runtime/llama.rs:55 configured_endpoint()
++    chamada por: src/intelligence/runtime/llama.rs:89 status()
++    chamada por: src/intelligence/runtime/llama.rs:104 start()
++    chamada por: src/intelligence/runtime/llama.rs:159 start()
++    chamada por: src/intelligence/runtime/llama.rs:183 stop()
+     chamada por: src/server.rs:445 sentinel_get_settings()  [GET /api/sentinel/settings]
+ - src/sentinel.rs:126 pub fn save_settings(s:&Settings)->Result<(),String>
+     tabelas: sentinel_settings: altera
+-    chamada por: src/llama_runtime.rs:106 start()
+-    chamada por: src/llama_runtime.rs:162 start()
+-    chamada por: src/llama_runtime.rs:185 stop()
++    chamada por: src/intelligence/runtime/llama.rs:106 start()
++    chamada por: src/intelligence/runtime/llama.rs:162 start()
++    chamada por: src/intelligence/runtime/llama.rs:185 stop()
+     chamada por: src/server.rs:446 sentinel_save_settings()  [PUT /api/sentinel/settings]
+ - src/sentinel.rs:137 pub fn start_mission(goal:&str,task_id:Option<i64>,executor_provider:&str,executor_model:&str)->rusqlite::Result<i64>
+     tabelas: sentinel_missions: grava
+-    chamada por: src/runner.rs:760 chat()  [POST /api/chat]
++    chamada por: src/intelligence/single.rs:760 chat()  [POST /api/chat]
+ - src/sentinel.rs:149 pub fn record_tool_event(id:i64,name:&str,mut args:Value,result:&str,failed:bool,artifacts:Vec<Value>)->rusqlite::Result<()>
+     tabelas: sentinel_events: grava; sentinel_missions: lê; sentinel_artifacts: grava
+-    chamada por: src/runner.rs:654 run_tool()
++    chamada por: src/intelligence/single.rs:654 run_tool()
+ - src/sentinel.rs:168 pub fn finish_mission(id:i64,status:&str)->rusqlite::Result<()>
+     tabelas: sentinel_missions: altera/lê
+-    chamada por: src/runner.rs:676 mark_mission_interrupted()
+-    chamada por: src/runner.rs:956 chat()  [POST /api/chat]
++    chamada por: src/intelligence/single.rs:676 mark_mission_interrupted()
++    chamada por: src/intelligence/single.rs:956 chat()  [POST /api/chat]
+ - src/sentinel.rs:189 pub fn list_missions()->rusqlite::Result<Value>
+     tabelas: sentinel_missions: lê; sentinel_events: lê
+     chamada por: src/server.rs:447 sentinel_missions()  [GET /api/sentinel/missions]
+@@ -51,7 +51,7 @@ B. Funções que acessam tabelas deste banco
+     chamada por: src/task_intelligence.rs:358 context_packet_with_workspace()
+ - src/sentinel.rs:242 pub fn revalidate_task_artifacts(task_id:i64,workspace:&str)->rusqlite::Result<Value>
+     tabelas: sentinel_artifacts: altera/lê
+-    chamada por: src/runner.rs:748 chat()  [POST /api/chat]
++    chamada por: src/intelligence/single.rs:748 chat()  [POST /api/chat]
+ - src/sentinel.rs:263 pub fn analyze_mission(id:i64)->Result<Value,String>
+     tabelas: sentinel_missions: lê; sentinel_proposals: grava
+     chamada por: src/server.rs:449 sentinel_analyze()  [POST /api/sentinel/missions/{id}/analyze]
+@@ -59,7 +59,7 @@ B. Funções que acessam tabelas deste banco
+     tabelas: sentinel_proposals: lê
+     chamada por: src/server.rs:450 sentinel_proposals()  [GET /api/sentinel/proposals]
+ C. API pública sem SQL próprio (delega a outras funções)
+-- src/sentinel.rs:124 fn is_enabled()->bool — chamada por src/runner.rs:chat()
++- src/sentinel.rs:124 fn is_enabled()->bool — chamada por src/intelligence/single.rs:chat()
+ D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+ - src/sentinel.rs:265 redact_secrets_and_patch_content
+ - src/sentinel.rs:273 creates_versioned_sentinel_database_and_default_settings
+diff --git a/docs/verdades/Database/symbols+FUNCOES.txt b/docs/verdades/Database/symbols+FUNCOES.txt
+index 7ebab2b..25a66d8 100644
+--- a/docs/verdades/Database/symbols+FUNCOES.txt
++++ b/docs/verdades/Database/symbols+FUNCOES.txt
+@@ -6,31 +6,31 @@ LEITURA CORRETA
+ - 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+ - 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+ 
+-MÓDULO src/symbols.rs
++MÓDULO src/system/symbols.rs
+ A. Infraestrutura (conexão, criação de schema, validação)
+-- src/symbols.rs:106 privada db_path() — abre/valida a conexão
+-- src/symbols.rs:135 pub initialize() — cria o schema e grava user_version
+-- src/symbols.rs:162 privada validate_schema() — valida o schema
+-- src/symbols.rs:175 privada connect() — abre/valida a conexão
++- src/system/symbols.rs:106 privada db_path() — abre/valida a conexão
++- src/system/symbols.rs:135 pub initialize() — cria o schema e grava user_version
++- src/system/symbols.rs:162 privada validate_schema() — valida o schema
++- src/system/symbols.rs:175 privada connect() — abre/valida a conexão
+ B. Funções que acessam tabelas deste banco
+-- src/symbols.rs:184 pub fn index(workspace:&str)->Result<Value,String>
++- src/system/symbols.rs:184 pub fn index(workspace:&str)->Result<Value,String>
+     tabelas: code_symbols: apaga/grava; code_calls: apaga/grava
+     chamada por: (nenhum chamador direto em outro arquivo encontrado)
+-- src/symbols.rs:216 pub fn impact(workspace:&str,path:&str)->Result<Value,String>
++- src/system/symbols.rs:216 pub fn impact(workspace:&str,path:&str)->Result<Value,String>
+     tabelas: code_symbols: lê; code_calls: lê
+     chamada por: (nenhum chamador direto em outro arquivo encontrado)
+-- src/symbols.rs:238 pub fn changed_symbols(workspace:&str,path:&str)->Result<Value,String>
++- src/system/symbols.rs:238 pub fn changed_symbols(workspace:&str,path:&str)->Result<Value,String>
+     tabelas: code_symbols: lê
+     chamada por: (nenhum chamador direto em outro arquivo encontrado)
+ C. API pública sem SQL próprio (delega a outras funções)
+-- src/symbols.rs:289 fn changed_symbols_async(workspace:String,path:String)->Result<Value,String> — chamada por src/runner.rs:execute(), src/server.rs:symbols_changed()
+-- src/symbols.rs:293 fn index_async(workspace:String)->Result<Value,String> — chamada por src/runner.rs:execute(), src/server.rs:symbols_index()
+-- src/symbols.rs:294 fn impact_async(workspace:String,path:String)->Result<Value,String> — chamada por src/runner.rs:execute(), src/server.rs:symbols_impact()
++- src/system/symbols.rs:289 fn changed_symbols_async(workspace:String,path:String)->Result<Value,String> — chamada por src/intelligence/single.rs:execute(), src/server.rs:symbols_changed()
++- src/system/symbols.rs:293 fn index_async(workspace:String)->Result<Value,String> — chamada por src/intelligence/single.rs:execute(), src/server.rs:symbols_index()
++- src/system/symbols.rs:294 fn impact_async(workspace:String,path:String)->Result<Value,String> — chamada por src/intelligence/single.rs:execute(), src/server.rs:symbols_impact()
+ D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+-- src/symbols.rs:302 extracts_function_spans_and_call_references
+-- src/symbols.rs:319 extracts_non_function_declarations
+-- src/symbols.rs:327 creates_versioned_symbols_database_and_passes_integrity_check
+-- src/symbols.rs:345 refuses_unknown_nonempty_database_without_modifying_it
++- src/system/symbols.rs:302 extracts_function_spans_and_call_references
++- src/system/symbols.rs:319 extracts_non_function_declarations
++- src/system/symbols.rs:327 creates_versioned_symbols_database_and_passes_integrity_check
++- src/system/symbols.rs:345 refuses_unknown_nonempty_database_without_modifying_it
+ 
+ E. Acessos às tabelas deste banco feitos por OUTROS módulos
+ - (nenhum)
+diff --git a/docs/verdades/Database/symbols+regras.txt b/docs/verdades/Database/symbols+regras.txt
+index 05a2f41..a7459c5 100644
+--- a/docs/verdades/Database/symbols+regras.txt
++++ b/docs/verdades/Database/symbols+regras.txt
+@@ -12,17 +12,17 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+ - Escritor declarado: symbols.rs — indexação lexical sob demanda.
+ - Leitores declarados: symbols.rs — análise de impacto e símbolos alterados; consumidores adicionais devem usar a API do módulo.
+ - Reconstruível: SIM, somente dados derivados
+-- Módulo que define o schema: src/symbols.rs  [CÓDIGO]
++- Módulo que define o schema: src/system/symbols.rs  [CÓDIGO]
+ 
+ 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
+-- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/symbols.rs]
+-- foreign_keys=ON: SIM (src/symbols.rs:142).  [VERIFICADO por padrão no código]
+-- busy_timeout=5s: SIM (src/symbols.rs:141).  [VERIFICADO por padrão no código]
++- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/system/symbols.rs]
++- foreign_keys=ON: SIM (src/system/symbols.rs:142).  [VERIFICADO por padrão no código]
++- busy_timeout=5s: SIM (src/system/symbols.rs:141).  [VERIFICADO por padrão no código]
+ - journal_mode=WAL: NÃO detectado.  [VERIFICADO por padrão no código]
+-- recusa user_version diferente de 0/1: SIM (src/symbols.rs:147).  [VERIFICADO por padrão no código]
+-- recusa banco não vazio sem versão: SIM (src/symbols.rs:154).  [VERIFICADO por padrão no código]
+-- cria schema em transação (BEGIN IMMEDIATE): SIM (src/symbols.rs:157).  [VERIFICADO por padrão no código]
+-- valida tabelas esperadas (validate_schema): SIM (src/symbols.rs:162).  [VERIFICADO por padrão no código]
++- recusa user_version diferente de 0/1: SIM (src/system/symbols.rs:147).  [VERIFICADO por padrão no código]
++- recusa banco não vazio sem versão: SIM (src/system/symbols.rs:154).  [VERIFICADO por padrão no código]
++- cria schema em transação (BEGIN IMMEDIATE): SIM (src/system/symbols.rs:157).  [VERIFICADO por padrão no código]
++- valida tabelas esperadas (validate_schema): SIM (src/system/symbols.rs:162).  [VERIFICADO por padrão no código]
+ 
+ 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
+ - PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
+@@ -37,7 +37,7 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+    SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
+ - code_symbols.repo_id / code_calls.repo_id -> SHA-256 do caminho canônico do workspace (texto)
+     como funciona: calculado por symbols::repo_id; mesma derivação de git_history::repository_id, mas código duplicado em dois módulos
+-    evidência: src/symbols.rs:182; src/symbols.rs:182  [VERIFICADO]
++    evidência: src/system/symbols.rs:182; src/system/symbols.rs:182  [VERIFICADO]
+ 
+ 5. ACESSO À TABELA FORA DO MÓDULO PROPRIETÁRIO  [VERIFICADO por análise estática de SQL]
+ - Nenhum acesso encontrado.
+diff --git a/docs/verdades/Database/trees/_modelo-tree-v1+FUNCOES.txt b/docs/verdades/Database/trees/_modelo-tree-v1+FUNCOES.txt
+index 5837691..dae02c3 100644
+--- a/docs/verdades/Database/trees/_modelo-tree-v1+FUNCOES.txt
++++ b/docs/verdades/Database/trees/_modelo-tree-v1+FUNCOES.txt
+@@ -6,64 +6,64 @@ LEITURA CORRETA
+ - 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
+ - 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
+ 
+-MÓDULO src/tree.rs
++MÓDULO src/system/tree.rs
+ A. Infraestrutura (conexão, criação de schema, validação)
+-- src/tree.rs:58 privada file() — abre/valida a conexão
+-- src/tree.rs:116 privada validate_schema() — valida o schema
+-- src/tree.rs:129 privada open() — cria o schema e grava user_version
++- src/system/tree.rs:58 privada file() — abre/valida a conexão
++- src/system/tree.rs:116 privada validate_schema() — valida o schema
++- src/system/tree.rs:129 privada open() — cria o schema e grava user_version
+ B. Funções que acessam tabelas deste banco
+-- src/tree.rs:237 pub fn load(name: &str) -> R<Value>
++- src/system/tree.rs:237 pub fn load(name: &str) -> R<Value>
+     tabelas: tree_nodes: lê; tree_functions: lê; tree_arrows: lê; tree_meta: lê
+     chamada por: src/server.rs:1215 trees_get()  [GET /api/trees/{name}]
+     chamada por: src/server.rs:1244 tree_view()  [GET /api/tree/view]
+-- src/tree.rs:311 pub fn save(name: &str, g: &Graph) -> R<Value>
++- src/system/tree.rs:311 pub fn save(name: &str, g: &Graph) -> R<Value>
+     tabelas: tree_nodes: apaga/grava/lê; tree_meta: apaga/grava; tree_arrows: apaga/grava
+     chamada por: src/server.rs:1217 trees_put()  [PUT /api/trees/{name}]
+-- src/tree.rs:480 privada fn load_fn_order(c: &Connection, node_id: i64) -> Vec<String>
++- src/system/tree.rs:480 privada fn load_fn_order(c: &Connection, node_id: i64) -> Vec<String>
+     tabelas: tree_meta: lê
+     privada: usada dentro do próprio módulo
+-- src/tree.rs:491 privada fn save_fn_order(tx: &Transaction, node_id: i64, order: &[String]) -> R<()>
++- src/system/tree.rs:491 privada fn save_fn_order(tx: &Transaction, node_id: i64, order: &[String]) -> R<()>
+     tabelas: tree_meta: apaga/grava
+     privada: usada dentro do próprio módulo
+-- src/tree.rs:567 privada fn funcs_text(c: &Connection, node_id: i64) -> R<String>
++- src/system/tree.rs:567 privada fn funcs_text(c: &Connection, node_id: i64) -> R<String>
+     tabelas: tree_functions: lê
+     privada: usada dentro do próprio módulo
+-- src/tree.rs:619 privada fn replace_functions(tx: &Transaction, node_id: i64, text: &str, lang: &str) -> R<()>
++- src/system/tree.rs:619 privada fn replace_functions(tx: &Transaction, node_id: i64, text: &str, lang: &str) -> R<()>
+     tabelas: tree_functions: apaga/grava
+     privada: usada dentro do próprio módulo
+-- src/tree.rs:642 pub fn apply_analysis(name: &str, node_id: i64, answer: &str) -> R<Value>
++- src/system/tree.rs:642 pub fn apply_analysis(name: &str, node_id: i64, answer: &str) -> R<Value>
+     tabelas: tree_nodes: altera/lê; tree_functions: apaga/grava/lê
+     chamada por: src/server.rs:1382 trees_analyze()  [POST /api/trees/{name}/analyze]
+-- src/tree.rs:747 privada fn walk( tx: &Transaction, p: &Path, parent: Option<i64>, depth: usize, _pos: usize, _prefix: &[String], leaf: &mut f64, cnt: &mut usize, ) -> R<(i64…
++- src/system/tree.rs:747 privada fn walk( tx: &Transaction, p: &Path, parent: Option<i64>, depth: usize, _pos: usize, _prefix: &[String], leaf: &mut f64, cnt: &mut usize, ) -> R<(i64…
+     tabelas: tree_nodes: altera/grava/lê; tree_arrows: grava
+     privada: usada dentro do próprio módulo
+-- src/tree.rs:848 privada fn build_manifest(name: &str) -> R<Built>
++- src/system/tree.rs:848 privada fn build_manifest(name: &str) -> R<Built>
+     tabelas: tree_nodes: lê; tree_functions: lê
+     privada: usada dentro do próprio módulo
+-- src/tree.rs:1022 privada fn project_key(name: &str) -> String
++- src/system/tree.rs:1022 privada fn project_key(name: &str) -> String
+     tabelas: tree_meta: lê
+     privada: usada dentro do próprio módulo
+-- src/tree.rs:1104 pub fn functions(name: &str, q: &str) -> R<Value>
++- src/system/tree.rs:1104 pub fn functions(name: &str, q: &str) -> R<Value>
+     tabelas: tree_nodes: lê; tree_functions: lê
+     chamada por: src/server.rs:1248 tree_functions()  [GET /api/tree/functions]
+-- src/tree.rs:1162 pub fn impact_for_file(root: &Path, changed_abs: &Path) -> Vec<Value>
++- src/system/tree.rs:1162 pub fn impact_for_file(root: &Path, changed_abs: &Path) -> Vec<Value>
+     tabelas: tree_nodes: lê; tree_functions: lê; tree_arrows: lê
+     chamada por: src/knowledge.rs:35 impact_map()
+ C. API pública sem SQL próprio (delega a outras funções)
+-- src/tree.rs:50 fn valid(name: &str) -> bool
+-- src/tree.rs:186 fn list() -> R<Value> — chamada por src/server.rs:trees_list(), src/task_intelligence.rs:retrieve_project_context()
+-- src/tree.rs:200 fn create(name: &str) -> R<Value> — chamada por src/server.rs:trees_create()
+-- src/tree.rs:208 fn delete(name: &str) -> R<Value> — chamada por src/server.rs:trees_delete()
+-- src/tree.rs:219 fn rename(from: &str, to: &str) -> R<Value> — chamada por src/server.rs:trees_rename()
+-- src/tree.rs:836 fn scan(name: &str, root: &Path) -> R<Value> — chamada por src/server.rs:scan_into()
+-- src/tree.rs:948 fn manifest(name: &str) -> R<Value> — chamada por src/server.rs:trees_manifest(), src/server.rs:tree_manifest(), src/task_intelligence.rs:retrieve_project_context()
+-- src/tree.rs:1032 fn prompt(name: &str, goal: &str, with_sub: bool) -> R<Value> — chamada por src/server.rs:trees_prompt()
++- src/system/tree.rs:50 fn valid(name: &str) -> bool
++- src/system/tree.rs:186 fn list() -> R<Value> — chamada por src/server.rs:trees_list(), src/task_intelligence.rs:retrieve_project_context()
++- src/system/tree.rs:200 fn create(name: &str) -> R<Value> — chamada por src/server.rs:trees_create()
++- src/system/tree.rs:208 fn delete(name: &str) -> R<Value> — chamada por src/server.rs:trees_delete()
++- src/system/tree.rs:219 fn rename(from: &str, to: &str) -> R<Value> — chamada por src/server.rs:trees_rename()
++- src/system/tree.rs:836 fn scan(name: &str, root: &Path) -> R<Value> — chamada por src/server.rs:scan_into()
++- src/system/tree.rs:948 fn manifest(name: &str) -> R<Value> — chamada por src/server.rs:trees_manifest(), src/server.rs:tree_manifest(), src/task_intelligence.rs:retrieve_project_context()
++- src/system/tree.rs:1032 fn prompt(name: &str, goal: &str, with_sub: bool) -> R<Value> — chamada por src/server.rs:trees_prompt()
+ D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
+-- src/tree.rs:1260 creates_versioned_tree_with_vector_arrow_fields
+-- src/tree.rs:1278 refuses_unknown_tree_database_without_modifying_it
+-- src/tree.rs:1292 apply_analysis_preserves_existing_functions_on_invalid_or_empty_response
+-- src/tree.rs:1326 funcs_text_preserves_text_layer_order_independently_of_sqlite_ids
+-- src/tree.rs:1379 impact_for_file_skips_unknown_tree_files_without_modifying_them
++- src/system/tree.rs:1260 creates_versioned_tree_with_vector_arrow_fields
++- src/system/tree.rs:1278 refuses_unknown_tree_database_without_modifying_it
++- src/system/tree.rs:1292 apply_analysis_preserves_existing_functions_on_invalid_or_empty_response
++- src/system/tree.rs:1326 funcs_text_preserves_text_layer_order_independently_of_sqlite_ids
++- src/system/tree.rs:1379 impact_for_file_skips_unknown_tree_files_without_modifying_them
+ 
+ E. Acessos às tabelas deste banco feitos por OUTROS módulos
+ - (nenhum)
+diff --git a/docs/verdades/Database/trees/_modelo-tree-v1+regras.txt b/docs/verdades/Database/trees/_modelo-tree-v1+regras.txt
+index 31ed18e..e44c89c 100644
+--- a/docs/verdades/Database/trees/_modelo-tree-v1+regras.txt
++++ b/docs/verdades/Database/trees/_modelo-tree-v1+regras.txt
+@@ -12,17 +12,17 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+ - Escritor declarado: tree.rs e editor web/grifo
+ - Leitores declarados: tree.rs, knowledge.rs e task_intelligence.rs
+ - Reconstruível: NÃO, preservar como dado permanente
+-- Módulo que define o schema: src/tree.rs  [CÓDIGO]
++- Módulo que define o schema: src/system/tree.rs  [CÓDIGO]
+ 
+ 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
+-- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/tree.rs]
+-- foreign_keys=ON: SIM (src/tree.rs:140).  [VERIFICADO por padrão no código]
+-- busy_timeout=5s: SIM (src/tree.rs:139).  [VERIFICADO por padrão no código]
+-- journal_mode=WAL: SIM (src/tree.rs:158).  [VERIFICADO por padrão no código]
+-- recusa user_version diferente de 0/1: SIM (src/tree.rs:147).  [VERIFICADO por padrão no código]
+-- recusa banco não vazio sem versão: SIM (src/tree.rs:147).  [VERIFICADO por padrão no código]
+-- cria schema em transação (BEGIN IMMEDIATE): SIM (src/tree.rs:150).  [VERIFICADO por padrão no código]
+-- valida tabelas esperadas (validate_schema): SIM (src/tree.rs:116).  [VERIFICADO por padrão no código]
++- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/system/tree.rs]
++- foreign_keys=ON: SIM (src/system/tree.rs:140).  [VERIFICADO por padrão no código]
++- busy_timeout=5s: SIM (src/system/tree.rs:139).  [VERIFICADO por padrão no código]
++- journal_mode=WAL: SIM (src/system/tree.rs:158).  [VERIFICADO por padrão no código]
++- recusa user_version diferente de 0/1: SIM (src/system/tree.rs:147).  [VERIFICADO por padrão no código]
++- recusa banco não vazio sem versão: SIM (src/system/tree.rs:147).  [VERIFICADO por padrão no código]
++- cria schema em transação (BEGIN IMMEDIATE): SIM (src/system/tree.rs:150).  [VERIFICADO por padrão no código]
++- valida tabelas esperadas (validate_schema): SIM (src/system/tree.rs:116).  [VERIFICADO por padrão no código]
+ 
+ 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
+ - PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
+@@ -46,9 +46,9 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
+ 4. REFERÊNCIAS ENTRE BANCOS E COLUNAS SEM FK
+    SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
+ - tree_nodes: colunas que parecem referências e NÃO têm FK declarada: path, parent_id.  [BANCO; semântica só vale onde há evidência acima]
+-- tree::save grava tree_nodes.parent_id exatamente como recebido (sem checar se o pai existe ou se há ciclo); já as setas são descartadas quando origem ou destino não está no conjunto de nós enviado: CONFIRMADO.  [VERIFICADO: parent_id gravado em src/tree.rs:351; validação só de setas em src/tree.rs:364; nenhuma checagem de parent_id contra o conjunto de nós]
+-- tree::save é substituição completa: apaga os nós que não vieram no payload e apaga TODAS as setas antes de recriar só as do payload: CONFIRMADO.  [VERIFICADO: src/tree.rs:327; src/tree.rs:332]
+-- a única leitura de parent_id é o carregamento completo da árvore (tree::load: SELECT sem WHERE na consulta externa); não há rotina de validação de hierarquia: CONFIRMADO.  [VERIFICADO: src/tree.rs:241]
++- tree::save grava tree_nodes.parent_id exatamente como recebido (sem checar se o pai existe ou se há ciclo); já as setas são descartadas quando origem ou destino não está no conjunto de nós enviado: CONFIRMADO.  [VERIFICADO: parent_id gravado em src/system/tree.rs:351; validação só de setas em src/system/tree.rs:364; nenhuma checagem de parent_id contra o conjunto de nós]
++- tree::save é substituição completa: apaga os nós que não vieram no payload e apaga TODAS as setas antes de recriar só as do payload: CONFIRMADO.  [VERIFICADO: src/system/tree.rs:327; src/system/tree.rs:332]
++- a única leitura de parent_id é o carregamento completo da árvore (tree::load: SELECT sem WHERE na consulta externa); não há rotina de validação de hierarquia: CONFIRMADO.  [VERIFICADO: src/system/tree.rs:241]
+ 
+ 5. ACESSO À TABELA FORA DO MÓDULO PROPRIETÁRIO  [VERIFICADO por análise estática de SQL]
+ - Nenhum acesso encontrado.
+diff --git a/docs/verdades/OCTOPUSHAT-DATABASE-DOCS.txt b/docs/verdades/OCTOPUSHAT-DATABASE-DOCS.txt
+index acc0581..e4ca6fa 100644
+--- a/docs/verdades/OCTOPUSHAT-DATABASE-DOCS.txt
++++ b/docs/verdades/OCTOPUSHAT-DATABASE-DOCS.txt
+@@ -189,7 +189,7 @@ APIs:
+ - load_all_workspace_tree_knowledge() -> Result<KnowledgeBundle, String>
+ 
+ Propriedade e fluxo:
+-- src/tree.rs continua proprietário do schema, das consultas e da validação das árvores.
++- src/system/tree.rs continua proprietário do schema, das consultas e da validação das árvores.
+ - O adaptador consulta tree::load (leitura) e tree::list (inventário).
+ - Não abre SQLite diretamente, não grava, não migra e não altera árvores.
+ - Antes de consultar uma árvore, valida o nome e confirma que o caminho canônico
+@@ -282,7 +282,7 @@ Implementado:
+ - API load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, String>
+ 
+ Propriedade:
+-- src/symbols.rs continua proprietário do parser lexical, do schema, da indexação
++- src/system/symbols.rs continua proprietário do parser lexical, do schema, da indexação
+   e das operações de análise de impacto.
+ - O adaptador não percorre arquivos Rust, não executa parser e não indexa novamente.
+ - Foi adicionada em symbols.rs a API knowledge_snapshot(workspace, symbol_offset,
+@@ -333,7 +333,7 @@ Implementado:
+ - API load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, String>
+ 
+ Propriedade e leitura:
+-- src/git_history.rs continua proprietário do schema, da persistência e das consultas
++- src/system/git_history.rs continua proprietário do schema, da persistência e das consultas
+   do histórico Git.
+ - Foi adicionada em git_history.rs a API knowledge_snapshot(workspace, offset, limit).
+ - A API resolve o workspace para caminho canônico, calcula a mesma identidade usada
+diff --git a/readme.txt b/readme.txt
+index ae2773a..558c9e1 100644
+--- a/readme.txt
++++ b/readme.txt
+@@ -20,7 +20,7 @@ Ferramentas do Yoagent (list_files, read_file, search, write_file, edit_file)
+     devolve o resultado. Não precisa de --jinja nem de nada especial no
+     Llamafile do celular.
+ 
+-Ajustes no código (src/runner.rs):
++Ajustes no código (src/intelligence/single.rs):
+   CONTEXT_TOKENS    = tamanho de contexto do Llamafile (-c)
+   MAX_OUTPUT_TOKENS = limite de tokens por resposta
+ 
+@@ -87,7 +87,7 @@ SendSqlite(file_name) — manda uma árvore (.sqlite) para a IA
+   Chat:    /enviar-arvore [subprojeto] | <objetivo>   (sem "|" usa a árvore "principal")
+   Editor:  botão "📨 Enviar à IA" (leva o prompt pronto para o chat do Modo Grifo)
+   API:     GET /api/trees/{nome}/prompt?goal=...&sub=1   (sub=0 = sem os subprojetos)
+-  O texto do prompt fica nas constantes PROMPT_* em src/tree.rs.
++  O texto do prompt fica nas constantes PROMPT_* em src/system/tree.rs.
+ 
+ Estrutura .txt (editor da árvore → botão "Estrutura .txt")
+   - Cole ou carregue uma árvore em texto (├── └── │, ícones 📁📄 e "← descrição") e clique em "Criar na árvore":
+diff --git a/scripts/gerar-verdades-database.py b/scripts/gerar-verdades-database.py
+index df956c1..4bbb10b 100644
+--- a/scripts/gerar-verdades-database.py
++++ b/scripts/gerar-verdades-database.py
+@@ -31,20 +31,20 @@ MARK_LEIAME = "GRIFO AGENT — VERDADES: ACHADOS E MÉTODO"
+ # Bancos cujo DDL vem de `const SCHEMA_SQL`/`const SCHEMA` (arquivo Rust -> arquivo .sqlite).
+ OWNERS = {
+     "src/database.rs": "memory.sqlite3",
+-    "src/git_history.rs": "git.sqlite3",
+-    "src/provider_store.rs": "providers.sqlite3",
++    "src/system/git_history.rs": "git.sqlite3",
++    "src/intelligence/providers/store.rs": "providers.sqlite3",
+     "src/indices.rs": "logical_indices.sqlite3",
+-    "src/symbols.rs": "symbols.sqlite3",
++    "src/system/symbols.rs": "symbols.sqlite3",
+     "src/task_intelligence.rs": "work_tasks.sqlite3",
+     "src/sentinel.rs": "sentinel.sqlite3",
+-    "src/modules/workspace/projects.rs": "projects.sqlite3",
++    "src/system/workspace/projects.rs": "projects.sqlite3",
+     "src/storage/task_repository.rs": "tasks.sqlite3",
+-    "src/tree.rs": "trees/<nome>.sqlite",
++    "src/system/tree.rs": "trees/<nome>.sqlite",
+ }
+ # Tabelas criadas FORA do padrão (sem user_version) em grifo.sqlite3.
+ LEGACY_TABLE_SOURCES = {
+-    "src/orchestration.rs": ["orchestration_settings"],
+-    "src/provider_catalog.rs": ["provider_models"],
++    "src/intelligence/orchestrator.rs": ["orchestration_settings"],
++    "src/intelligence/providers/catalog.rs": ["provider_models"],
+ }
+ # Quais bancos o runtime configura em WAL é DETECTADO no código; esta lista só dá a ordem.
+ ORDER = [
+@@ -509,15 +509,15 @@ def curated_refs(an):
+         ok = all(r[0] for r in results)
+         refs[db].append({"columns": columns, "target": target, "how": how, "ok": ok, "evidence": [r[0] for r in results if r[0]], "missing": [f"{r[1]} /{r[2]}/" for r in results if not r[0]]})
+ 
+-    add("git.sqlite3", "git_repositories.id (repo_id nas demais tabelas)", "SHA-256 do caminho da raiz do workspace (texto)", "calculado por git_history::repository_id; sem FK entre bancos", [("src/git_history.rs", r"pub fn repository_id", 0), ("src/git_history.rs", r"Sha256::digest\(root_path", 0)])
++    add("git.sqlite3", "git_repositories.id (repo_id nas demais tabelas)", "SHA-256 do caminho da raiz do workspace (texto)", "calculado por git_history::repository_id; sem FK entre bancos", [("src/system/git_history.rs", r"pub fn repository_id", 0), ("src/system/git_history.rs", r"Sha256::digest\(root_path", 0)])
+     add("git.sqlite3", "git_commit_files.path", "arquivo do workspace e tree_nodes.path (trees/*.sqlite)", "knowledge::impact_map resolve o caminho e procura nós correspondentes nas árvores; referência lógica", [("src/knowledge.rs", r"fn canonical_file", 0), ("src/knowledge.rs", r"git_history::search_changed_files", 0)])
+-    add("symbols.sqlite3", "code_symbols.repo_id / code_calls.repo_id", "SHA-256 do caminho canônico do workspace (texto)", "calculado por symbols::repo_id; mesma derivação de git_history::repository_id, mas código duplicado em dois módulos", [("src/symbols.rs", r"fn repo_id\(root:&Path\)", 0), ("src/symbols.rs", r"Sha256::digest\(root\.to_string_lossy", 0)])
++    add("symbols.sqlite3", "code_symbols.repo_id / code_calls.repo_id", "SHA-256 do caminho canônico do workspace (texto)", "calculado por symbols::repo_id; mesma derivação de git_history::repository_id, mas código duplicado em dois módulos", [("src/system/symbols.rs", r"fn repo_id\(root:&Path\)", 0), ("src/system/symbols.rs", r"Sha256::digest\(root\.to_string_lossy", 0)])
+     add("logical_indices.sqlite3", "logical_index_nodes.tree_name + tree_node_id; logical_index_files.source_tree + source_node_id", "trees/<tree_name>.sqlite -> tree_nodes.id", "sem FK possível (arquivos distintos); indices::sync_map só exige tree_node_id > 0 e NÃO consulta o banco da árvore", [("src/indices.rs", r"tree_node_id<=0", 0)])
+     add("logical_indices.sqlite3", "logical_indices.project_key", "texto livre do chamador; task_intelligence passa o caminho do workspace", "sem tabela de projetos de destino; consulta por texto", [("src/task_intelligence.rs", r"indices::search\(workspace", 0)])
+     add("sentinel.sqlite3", "sentinel_missions.work_task_id; sentinel_artifacts.task_id", "work_tasks.id em work_tasks.sqlite3", "referência entre bancos; a Sentinela consulta a tarefa por task_intelligence::get e muda estado por set_status_with_source", [("src/sentinel.rs", r"task_intelligence::get\(", 0), ("src/sentinel.rs", r"task_intelligence::set_status_with_source", 0)])
+-    add("providers.sqlite3", "provider_connections.secret_ref", "chave no arquivo grifo-secrets.json (não é banco)", "provider_runtime/provider_catalog leem o arquivo de segredos e usam secret_ref como chave", [("src/provider_runtime.rs", r"grifo-secrets\.json", 0), ("src/provider_catalog.rs", r"HashMap<String,\s*String>", 0)])
+-    add("grifo.sqlite3", "orchestration_settings.primary_connection_id; alternative_connection_ids (JSON)", "provider_connections.id em providers.sqlite3", "referência entre bancos sem validação de existência (orchestration::save só remove duplicatas)", [("src/orchestration.rs", r"alternative_connection_ids TEXT", 0), ("src/orchestration.rs", r"unique\.contains", 0)])
+-    add("grifo.sqlite3", "provider_models.provider_id", "provider_connections.id em providers.sqlite3", "referência entre bancos; provider_catalog::connection consulta provider_connections pela conexão aberta em grifo.sqlite3", [("src/provider_catalog.rs", r"provider_id INTEGER NOT NULL", 0)])
++    add("providers.sqlite3", "provider_connections.secret_ref", "chave no arquivo grifo-secrets.json (não é banco)", "provider_runtime/provider_catalog leem o arquivo de segredos e usam secret_ref como chave", [("src/intelligence/providers/runtime.rs", r"grifo-secrets\.json", 0), ("src/intelligence/providers/catalog.rs", r"HashMap<String,\s*String>", 0)])
++    add("grifo.sqlite3", "orchestration_settings.primary_connection_id; alternative_connection_ids (JSON)", "provider_connections.id em providers.sqlite3", "referência entre bancos sem validação de existência (orchestration::save só remove duplicatas)", [("src/intelligence/orchestrator.rs", r"alternative_connection_ids TEXT", 0), ("src/intelligence/orchestrator.rs", r"unique\.contains", 0)])
++    add("grifo.sqlite3", "provider_models.provider_id", "provider_connections.id em providers.sqlite3", "referência entre bancos; provider_catalog::connection consulta provider_connections pela conexão aberta em grifo.sqlite3", [("src/intelligence/providers/catalog.rs", r"provider_id INTEGER NOT NULL", 0)])
+     return refs
+ 
+ 
+@@ -534,9 +534,9 @@ def negative_checks(an):
+         "src/indices.rs (nenhuma ocorrência de fs::, Path, PathBuf, metadata, exists, is_file, canonicalize fora de testes)",
+     ))
+     # tree.rs: parent_id
+-    tsrc = ev.text("src/tree.rs")
++    tsrc = ev.text("src/system/tree.rs")
+     body = tsrc.split("#[cfg(test)]")[0]
+-    fns = {f.name: f for f in an.fns["src/tree.rs"] if not f.is_test}
++    fns = {f.name: f for f in an.fns["src/system/tree.rs"] if not f.is_test}
+     save_sql = " ".join(fns["save"].__dict__.get("sql", [])) if "save" in fns else ""
+     stores = re.search(r"params!\[n\.id, n\.name, path, kind, n\.emoji, n\.parent_id", body)
+     arrow_check = re.search(r"!keep\.contains\(&a\.from_node_id\)\s*\|\|\s*!keep\.contains\(&a\.to_node_id\)", body)
+@@ -546,14 +546,14 @@ def negative_checks(an):
+     # subconsultas (SELECT COUNT(*) ... WHERE f.node_id=...) não filtram a árvore; olha só a consulta externa
+     where_on_parent = [m for m in loads if "WHERE" in re.sub(r"\(SELECT(?:[^()]|\([^()]*\))*\)", "", m.group(0))]
+     def L(m):
+-        return f"src/tree.rs:{line_of(tsrc, m.start())}"
++        return f"src/system/tree.rs:{line_of(tsrc, m.start())}"
+     if stores and arrow_check and not parent_check:
+         out["trees/<nome>.sqlite"].append((
+             "tree::save grava tree_nodes.parent_id exatamente como recebido (sem checar se o pai existe ou se há ciclo); já as setas são descartadas quando origem ou destino não está no conjunto de nós enviado",
+             True, f"parent_id gravado em {L(stores)}; validação só de setas em {L(arrow_check)}; nenhuma checagem de parent_id contra o conjunto de nós",
+         ))
+     else:
+-        out["trees/<nome>.sqlite"].append(("tree::save e parent_id: padrão esperado não encontrado; não afirmar", False, "src/tree.rs"))
++        out["trees/<nome>.sqlite"].append(("tree::save e parent_id: padrão esperado não encontrado; não afirmar", False, "src/system/tree.rs"))
+     if full_replace:
+         out["trees/<nome>.sqlite"].append((
+             "tree::save é substituição completa: apaga os nós que não vieram no payload e apaga TODAS as setas antes de recriar só as do payload",
+@@ -561,7 +561,7 @@ def negative_checks(an):
+         ))
+     out["trees/<nome>.sqlite"].append((
+         "a única leitura de parent_id é o carregamento completo da árvore (tree::load: SELECT sem WHERE na consulta externa); não há rotina de validação de hierarquia",
+-        bool(loads) and not where_on_parent, "; ".join(L(m) for m in loads) or "src/tree.rs",
++        bool(loads) and not where_on_parent, "; ".join(L(m) for m in loads) or "src/system/tree.rs",
+     ))
+     return out
+ 
+@@ -753,17 +753,17 @@ facts_structure_cache = {}
+ def divergences_list(an, policies):
+     ev = an.ev
+     divs = []
+-    loc_pc = ev.find("src/provider_catalog.rs", r'data_file\("grifo\.sqlite3"\)')
+-    loc_or = ev.find("src/orchestration.rs", r'data_file\("grifo\.sqlite3"\)')
++    loc_pc = ev.find("src/intelligence/providers/catalog.rs", r'data_file\("grifo\.sqlite3"\)')
++    loc_or = ev.find("src/intelligence/orchestrator.rs", r'data_file\("grifo\.sqlite3"\)')
+     loc_cat = ev.find("src/storage/catalog.rs", r"Banco central legado desativado")
+     if loc_pc and loc_or and loc_cat:
+         divs.append({"db": "grifo.sqlite3", "text": "O catálogo declara grifo.sqlite3 como legado desativado ('não abrir'), mas o runtime ainda o abre e cria tabelas nele (orchestration_settings e provider_models), sem user_version.", "evidence": f"{loc_cat}; {loc_or}; {loc_pc}"})
+-    cs = ev.find("src/provider_catalog.rs", r"FROM provider_connections WHERE id=\?1")
++    cs = ev.find("src/intelligence/providers/catalog.rs", r"FROM provider_connections WHERE id=\?1")
+     if cs and loc_pc:
+         text = "provider_catalog::connection() consulta provider_connections usando a conexão db(), que abre grifo.sqlite3. A tabela pertence a providers.sqlite3. Por leitura estática, numa instalação nova a consulta falha com 'no such table' (NÃO executado)."
+         divs.append({"db": "providers.sqlite3", "text": text, "evidence": f"{cs}; {loc_pc}"})
+         divs.append({"db": "grifo.sqlite3", "text": text, "evidence": f"{cs}; {loc_pc}"})
+-    ifs = [l for l in (ev.find("src/orchestration.rs", r"CREATE TABLE IF NOT EXISTS"), ev.find("src/provider_catalog.rs", r"CREATE TABLE IF NOT EXISTS")) if l]
++    ifs = [l for l in (ev.find("src/intelligence/orchestrator.rs", r"CREATE TABLE IF NOT EXISTS"), ev.find("src/intelligence/providers/catalog.rs", r"CREATE TABLE IF NOT EXISTS")) if l]
+     if ifs:
+         divs.append({"db": "grifo.sqlite3", "text": "docs/DATABASE-REGRAS-GERAIS.txt (regra 9) proíbe CREATE TABLE IF NOT EXISTS como substituto de validação de versão; estes módulos fazem exatamente isso.", "evidence": "; ".join(ifs)})
+     for rel, facts in policies.items():
+@@ -974,10 +974,10 @@ def main():
+     # grifo legado em uso
+     stem = "grifo-legado-em-uso"
+     log.append(write_file(os.path.join(out_root, f"{stem}+sql.txt"), legacy_text, RUNTIME_MARK_SQL, force_marker_check=False))
+-    pseudo_info = {"file": "src/orchestration.rs + src/provider_catalog.rs", "version": None}
+-    regras = render_regras(an, "grifo.sqlite3", pseudo_info, [("src/orchestration.rs", policies["src/orchestration.rs"]), ("src/provider_catalog.rs", policies["src/provider_catalog.rs"])], legacy_rep, refs, cross, neg, divs, legacy_label)
++    pseudo_info = {"file": "src/intelligence/orchestrator.rs + src/intelligence/providers/catalog.rs", "version": None}
++    regras = render_regras(an, "grifo.sqlite3", pseudo_info, [("src/intelligence/orchestrator.rs", policies["src/intelligence/orchestrator.rs"]), ("src/intelligence/providers/catalog.rs", policies["src/intelligence/providers/catalog.rs"])], legacy_rep, refs, cross, neg, divs, legacy_label)
+     log.append(write_file(os.path.join(out_root, f"{stem}+regras.txt"), regras, MARK_REGRAS))
+-    funcoes = render_funcoes(an, "grifo.sqlite3", ["src/orchestration.rs", "src/provider_catalog.rs"], cross, legacy_label)
++    funcoes = render_funcoes(an, "grifo.sqlite3", ["src/intelligence/orchestrator.rs", "src/intelligence/providers/catalog.rs"], cross, legacy_label)
+     log.append(write_file(os.path.join(out_root, f"{stem}+FUNCOES.txt"), funcoes, MARK_FUNCOES))
+     findings = global_findings(an, policies)
+     log.append(write_file(os.path.join(out_root, "ACHADOS-E-METODO.txt"), render_leiame(an, findings), MARK_LEIAME))
+diff --git a/src/ant_hat.rs b/src/ant_hat.rs
+index a78bb17..b0276b1 100644
+--- a/src/ant_hat.rs
++++ b/src/ant_hat.rs
+@@ -507,13 +507,13 @@ fn goal_terms(goal: &str) -> Vec<String> {
+ fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
+     let terms = goal_terms(goal);
+     let indexed_symbols =
+-        crate::modules::workspace::projects::search_symbols(workspace, &terms, 24)
++        crate::system::workspace::projects::search_symbols(workspace, &terms, 24)
+             .unwrap_or_else(|_| json!({"success":false,"symbols":[]}));
+     let mut candidates: Vec<(usize, String, String)> = Vec::new();
+-    let tree_list = crate::tree::list().unwrap_or_else(|_| json!({"trees":[]}));
++    let tree_list = crate::system::tree::list().unwrap_or_else(|_| json!({"trees":[]}));
+     if let Some(names) = tree_list["trees"].as_array() {
+         for name in names.iter().filter_map(Value::as_str).take(40) {
+-            if let Ok(manifest) = crate::tree::manifest(name) {
++            if let Ok(manifest) = crate::system::tree::manifest(name) {
+                 let text = manifest["manifest"].as_str().unwrap_or("").to_string();
+                 let haystack = format!("{} {}", name, text).to_lowercase();
+                 let score = terms
+@@ -543,10 +543,10 @@ fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
+         sections.push(json!({"tree":name,"keyword_matches":score,"manifest_excerpt":excerpt}));
+     }
+ 
+-    let git_status = crate::git::inspect(workspace, "status", 1)
++    let git_status = crate::system::git::inspect(workspace, "status", 1)
+         .ok()
+         .and_then(|v| v["output"].as_str().map(str::to_string));
+-    let git_log = crate::git::inspect(workspace, "log", 8)
++    let git_log = crate::system::git::inspect(workspace, "log", 8)
+         .ok()
+         .and_then(|v| v["commits"].as_str().map(str::to_string));
+ 
+diff --git a/src/config.rs b/src/intelligence/config.rs
+similarity index 78%
+rename from src/config.rs
+rename to src/intelligence/config.rs
+index 32488b6..a6b9c55 100644
+--- a/src/config.rs
++++ b/src/intelligence/config.rs
+@@ -1,6 +1,10 @@
+ use serde::{Deserialize, Serialize};
+ use serde_json::{json, Value};
+-use std::path::PathBuf;
++use std::sync::Arc;
++use tokio::sync::RwLock;
++
++/// Estado compartilhado da configuração de IA (Single IA). Independente do estado do Sistema.
++pub type SharedConfig = Arc<RwLock<Option<AgentConfig>>>;
+ 
+ fn default_provider() -> String {
+     "llamafile".to_string()
+@@ -25,8 +29,6 @@ pub struct AgentConfig {
+     pub api_key: String,
+     #[serde(default)]
+     pub model: String,
+-    #[serde(default)]
+-    pub agent_folder: String,
+ }
+ 
+ /// Endereço padrão de cada fonte (o campo pode ficar vazio).
+@@ -80,7 +82,6 @@ impl AgentConfig {
+             "provider": self.provider,
+             "base_url": self.base_url,
+             "model": self.model,
+-            "agent_folder": self.agent_folder,
+             "api_key_set": !self.api_key.trim().is_empty()
+         })
+     }
+@@ -96,7 +97,6 @@ impl AgentConfig {
+         self.base_url = self.base_url.trim().trim_end_matches('/').to_string();
+         self.api_key = self.api_key.trim().to_string();
+         self.model = self.model.trim().to_string();
+-        self.agent_folder = self.agent_folder.trim().to_string();
+ 
+         if self.base_url.is_empty() {
+             if let Some(url) = preset_url(&self.provider) {
+@@ -136,38 +136,10 @@ impl AgentConfig {
+             }
+         }
+ 
+-        // A configuração da IA não depende de uma pasta local autorizada.
+-        // O campo agent_folder permanece apenas para compatibilidade com o JSON legado.
+-        Ok(self)
+-    }
+-}
+-
+-/// Configuração independente das capacidades locais do Grifo.
+-#[derive(Debug, Clone, Serialize, Deserialize)]
+-pub struct SystemConfig {
+-    #[serde(default)]
+-    pub agent_folder: String,
+-}
+-
+-impl SystemConfig {
+-    pub fn validate(mut self) -> Result<Self, String> {
+-        let raw = self.agent_folder.trim();
+-        if raw.is_empty() {
+-            return Err("Informe o caminho da pasta.".into());
+-        }
+-        let canonical = PathBuf::from(raw)
+-            .canonicalize()
+-            .map_err(|_| "A pasta informada não existe ou não pode ser acessada.".to_string())?;
+-        if !canonical.is_dir() {
+-            return Err("O caminho informado não é uma pasta.".into());
+-        }
+-        self.agent_folder = canonical.to_string_lossy().to_string();
++        // A configuração da IA não conhece nem depende da pasta autorizada:
++        // ela pertence ao módulo Sistema (`crate::system::config`).
+         Ok(self)
+     }
+-
+-    pub fn public(&self) -> Value {
+-        json!({ "agent_folder": self.agent_folder })
+-    }
+ }
+ 
+ #[cfg(test)]
+@@ -181,18 +153,22 @@ mod tests {
+             base_url: "http://127.0.0.1:8080/v1".into(),
+             api_key: String::new(),
+             model: String::new(),
+-            agent_folder: String::new(),
+         };
+ 
+         assert!(config.validate().is_ok());
+     }
+ 
+     #[test]
+-    fn system_config_rejects_empty_folder() {
+-        let config = SystemConfig {
+-            agent_folder: String::new(),
+-        };
+-
+-        assert!(config.validate().is_err());
++    fn legacy_json_with_agent_folder_still_loads_and_the_folder_is_ignored() {
++        // grifo-config.json antigo guardava a pasta junto do provedor.
++        let legacy = r#"{
++            "provider": "llamafile",
++            "llamafile_url": "http://127.0.0.1:8080/v1",
++            "agent_folder": "/qualquer/pasta"
++        }"#;
++        let config: AgentConfig = serde_json::from_str(legacy).unwrap();
++        let config = config.validate().unwrap();
++        assert_eq!(config.base_url, "http://127.0.0.1:8080/v1");
++        assert!(config.public().get("agent_folder").is_none());
+     }
+ }
+diff --git a/src/llm.rs b/src/intelligence/llm.rs
+similarity index 94%
+rename from src/llm.rs
+rename to src/intelligence/llm.rs
+index a2a0306..9645021 100644
+--- a/src/llm.rs
++++ b/src/intelligence/llm.rs
+@@ -1,5 +1,5 @@
+ //! Chamada simples (sem streaming) ao modelo configurado: Llamafile, Ollama ou remoto.
+-use crate::config::AgentConfig;
++use crate::intelligence::config::AgentConfig;
+ use serde_json::{json, Value};
+ use std::time::Duration;
+ 
+@@ -11,7 +11,7 @@ pub async fn complete(
+ ) -> Result<String, String> {
+     // Uma seleção explícita do usuário nunca pode ser ignorada silenciosamente.
+     // Sem IA principal, o seletor retorna None e preservamos a configuração recebida.
+-    let selected = crate::provider_runtime::select(config).await?;
++    let selected = crate::intelligence::providers::runtime::select().await?;
+     let config = selected.as_ref().unwrap_or(config);
+     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
+     let body = json!({
+diff --git a/src/intelligence/mod.rs b/src/intelligence/mod.rs
+new file mode 100644
+index 0000000..bdf528f
+--- /dev/null
++++ b/src/intelligence/mod.rs
+@@ -0,0 +1,17 @@
++//! Módulo de Inteligências: tudo que administra e executa modelos de IA.
++//!
++//! Responsabilidades: configuração da IA, provedores e credenciais, seleção da IA
++//! principal e alternativas (`orchestrator`), chamadas simples (`llm`), runtimes locais
++//! (`runtime`) e a execução do chat com ferramentas (`single`).
++//!
++//! Regra de dependência: uma IA não acessa o computador por conta própria. Tudo que toca
++//! arquivos, Git, símbolos ou Tree passa por `crate::system`, que valida o escopo.
++//! Single IA e Orquestrador são duas formas de usar inteligências; ambos usam as mesmas
++//! capacidades do Sistema.
++
++pub mod config;
++pub mod llm;
++pub mod orchestrator;
++pub mod providers;
++pub mod runtime;
++pub mod single;
+diff --git a/src/orchestration.rs b/src/intelligence/orchestrator.rs
+similarity index 100%
+rename from src/orchestration.rs
+rename to src/intelligence/orchestrator.rs
+diff --git a/src/provider_catalog.rs b/src/intelligence/providers/catalog.rs
+similarity index 98%
+rename from src/provider_catalog.rs
+rename to src/intelligence/providers/catalog.rs
+index 5edea04..a1bb6c7 100644
+--- a/src/provider_catalog.rs
++++ b/src/intelligence/providers/catalog.rs
+@@ -246,8 +246,8 @@ async fn list(Path(id): Path<i64>) -> Response {
+         .into_response()
+ }
+ 
+-pub fn routes() -> Router<crate::server::SharedConfig> {
+-    Router::<crate::server::SharedConfig>::new()
++pub fn routes() -> Router<crate::intelligence::config::SharedConfig> {
++    Router::<crate::intelligence::config::SharedConfig>::new()
+         .route("/api/providers/{id}/discover", post(discover))
+         .route("/api/providers/{id}/models", get(list))
+ }
+diff --git a/src/providers.rs b/src/intelligence/providers/mod.rs
+similarity index 99%
+rename from src/providers.rs
+rename to src/intelligence/providers/mod.rs
+index a510b29..ee3dc34 100644
+--- a/src/providers.rs
++++ b/src/intelligence/providers/mod.rs
+@@ -3,6 +3,10 @@
+ //! Este módulo não faz chamadas de rede nem lê segredos. Ele recebe metadados já
+ //! conhecidos e produz uma lista ordenada de candidatos com justificativas.
+ //! Capacidades desconhecidas nunca são tratadas como capacidades confirmadas.
++pub mod catalog;
++pub mod runtime;
++pub mod store;
++
+ 
+ use serde::{Deserialize, Serialize};
+ 
+diff --git a/src/provider_runtime.rs b/src/intelligence/providers/runtime.rs
+similarity index 91%
+rename from src/provider_runtime.rs
+rename to src/intelligence/providers/runtime.rs
+index 167e858..5ddf0e8 100644
+--- a/src/provider_runtime.rs
++++ b/src/intelligence/providers/runtime.rs
+@@ -3,7 +3,7 @@
+ //! apontam para loopback; conexões remotas só entram quando o usuário as
+ //! marcou explicitamente como gratuitas. Planos pagos e custos desconhecidos
+ //! não são usados automaticamente.
+-use crate::config::AgentConfig;
++use crate::intelligence::config::AgentConfig;
+ use std::collections::HashMap;
+ 
+ fn loopback_host(url: &reqwest::Url) -> bool {
+@@ -18,7 +18,7 @@ fn local_http(url: &reqwest::Url) -> bool {
+ }
+ 
+ fn eligible(
+-    record: &crate::provider_store::ProviderConnectionRecord,
++    record: &crate::intelligence::providers::store::ProviderConnectionRecord,
+     explicitly_selected: bool,
+ ) -> bool {
+     record.enabled
+@@ -55,7 +55,7 @@ async fn secrets() -> Result<HashMap<String, String>, String> {
+ /// Verifica a disponibilidade do endpoint antes de enviar o prompt.
+ /// Isso permite usar a próxima alternativa quando a conexão está fora do ar.
+ async fn probe(
+-    record: &crate::provider_store::ProviderConnectionRecord,
++    record: &crate::intelligence::providers::store::ProviderConnectionRecord,
+     config: &AgentConfig,
+ ) -> Result<(), String> {
+     let url = format!("{}/models", config.base_url.trim_end_matches('/'));
+@@ -91,12 +91,12 @@ async fn probe(
+ /// A principal é tentada primeiro; as alternativas explícitas são testadas
+ /// na ordem salva. O fallback ocorre antes de iniciar a geração, nunca no meio
+ /// de uma resposta já transmitida ao usuário.
+-pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String> {
+-    let selection = tokio::task::spawn_blocking(crate::orchestration::load)
++pub async fn select() -> Result<Option<AgentConfig>, String> {
++    let selection = tokio::task::spawn_blocking(crate::intelligence::orchestrator::load)
+         .await
+         .map_err(|_| "Falha ao consultar a seleção global de IAs.".to_string())?
+         .map_err(|_| "Falha ao consultar a seleção global no SQLite.".to_string())?;
+-    let records = tokio::task::spawn_blocking(crate::provider_store::list_provider_connections)
++    let records = tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections)
+         .await
+         .map_err(|_| "Falha ao consultar conexões cadastradas.".to_string())?
+         .map_err(|_| "Falha ao consultar conexões cadastradas no SQLite.".to_string())?;
+@@ -126,7 +126,7 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
+                 ));
+                 continue;
+             }
+-            let config = match build_config(record, &secrets, legacy) {
++            let config = match build_config(record, &secrets) {
+                 Ok(config) => config,
+                 Err(error) => {
+                     failures.push(format!("{}: {error}", record.name));
+@@ -152,7 +152,7 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
+     // Sem seleção global, mantém o comportamento legado por prioridade,
+     // agora evitando escolher uma conexão que já esteja indisponível.
+     for record in records.iter().filter(|record| eligible(record, false)) {
+-        if let Ok(config) = build_config(record, &secrets, legacy) {
++        if let Ok(config) = build_config(record, &secrets) {
+             if probe(record, &config).await.is_ok() {
+                 return Ok(Some(config));
+             }
+@@ -162,9 +162,8 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
+ }
+ 
+ fn build_config(
+-    record: &crate::provider_store::ProviderConnectionRecord,
++    record: &crate::intelligence::providers::store::ProviderConnectionRecord,
+     secrets: &HashMap<String, String>,
+-    legacy: &AgentConfig,
+ ) -> Result<AgentConfig, String> {
+     if !safe_endpoint(&record.base_url) {
+         return Err("O endereço da IA principal não passou pela validação de segurança.".into());
+@@ -186,7 +185,6 @@ fn build_config(
+         base_url: record.base_url.clone(),
+         api_key: key,
+         model: record.model.clone(),
+-        agent_folder: legacy.agent_folder.clone(),
+     })
+ }
+ 
+@@ -200,8 +198,8 @@ mod tests {
+         enabled: bool,
+         model: &str,
+         base_url: &str,
+-    ) -> crate::provider_store::ProviderConnectionRecord {
+-        crate::provider_store::ProviderConnectionRecord {
++    ) -> crate::intelligence::providers::store::ProviderConnectionRecord {
++        crate::intelligence::providers::store::ProviderConnectionRecord {
+             id: 1,
+             name: "teste".into(),
+             provider: "ollama".into(),
+diff --git a/src/provider_store.rs b/src/intelligence/providers/store.rs
+similarity index 100%
+rename from src/provider_store.rs
+rename to src/intelligence/providers/store.rs
+diff --git a/src/llama_runtime.rs b/src/intelligence/runtime/llama.rs
+similarity index 100%
+rename from src/llama_runtime.rs
+rename to src/intelligence/runtime/llama.rs
+diff --git a/src/intelligence/runtime/mod.rs b/src/intelligence/runtime/mod.rs
+new file mode 100644
+index 0000000..ea62f62
+--- /dev/null
++++ b/src/intelligence/runtime/mod.rs
+@@ -0,0 +1,3 @@
++//! Runtimes locais de modelos.
++
++pub mod llama;
+diff --git a/src/runner.rs b/src/intelligence/single.rs
+similarity index 96%
+rename from src/runner.rs
+rename to src/intelligence/single.rs
+index 6a7435c..d4f6f0c 100644
+--- a/src/runner.rs
++++ b/src/intelligence/single.rs
+@@ -16,7 +16,7 @@
+ 
+ use async_trait::async_trait;
+ use axum::{
+-    extract::State,
++    extract::{Extension, State},
+     http::StatusCode,
+     response::{
+         sse::{Event, KeepAlive, Sse},
+@@ -40,9 +40,10 @@ use yoagent::{
+     ToolContext, Usage,
+ };
+ 
+-use crate::config::AgentConfig;
+-use crate::git;
+-use crate::server::SharedConfig;
++use crate::intelligence::config::{AgentConfig, SharedConfig};
++use crate::system::config::{current_folder, SharedSystemConfig};
++use crate::system::filesystem::{self, PathError};
++use crate::system::git;
+ 
+ /// Janela de contexto que o Yoagent assume para o modelo. Ajuste para o
+ /// valor com que o Llamafile foi iniciado (opção -c / --ctx-size).
+@@ -144,44 +145,22 @@ fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
+     tools
+ }
+ 
+-const MAX_WORKSPACE_FILE_BYTES: u64 = 200_000;
++const MAX_WORKSPACE_FILE_BYTES: u64 = filesystem::MAX_FILE_BYTES;
+ 
++/// A IA não decide o que está dentro da pasta autorizada: pede ao módulo Sistema
++/// (`system::filesystem`) e apenas traduz o motivo da recusa para erro de ferramenta.
+ fn resolve_workspace_file(root: &Path, requested: &str) -> Result<PathBuf, ToolError> {
+-    let canonical_root = root
+-        .canonicalize()
+-        .map_err(|e| ToolError::Failed(format!("Pasta autorizada indisponível: {e}")))?;
+-    let requested_path = Path::new(requested.trim());
+-    if requested.trim().is_empty() {
+-        return Err(ToolError::InvalidArgs(
+-            "Informe o caminho do arquivo.".into(),
+-        ));
+-    }
+-    let candidate = if requested_path.is_absolute() {
+-        requested_path.to_path_buf()
+-    } else {
+-        canonical_root.join(requested_path)
+-    };
+-    let canonical = candidate
+-        .canonicalize()
+-        .map_err(|e| ToolError::NotFound(format!("Arquivo não encontrado: {e}")))?;
+-    if !canonical.starts_with(&canonical_root) {
+-        return Err(ToolError::InvalidArgs(
+-            "Caminho fora da pasta autorizada.".into(),
+-        ));
+-    }
+-    let metadata = std::fs::metadata(&canonical)
+-        .map_err(|e| ToolError::Failed(format!("Não foi possível consultar o arquivo: {e}")))?;
+-    if !metadata.is_file() {
+-        return Err(ToolError::InvalidArgs(
+-            "O caminho não é um arquivo regular.".into(),
+-        ));
+-    }
+-    if metadata.len() > MAX_WORKSPACE_FILE_BYTES {
+-        return Err(ToolError::InvalidArgs(
+-            "Arquivo excede o limite de 200 KB.".into(),
+-        ));
+-    }
+-    Ok(canonical)
++    filesystem::resolve_file(root, requested, MAX_WORKSPACE_FILE_BYTES).map_err(|error| {
++        let message = error.to_string();
++        match error {
++            PathError::NotFound => ToolError::NotFound(message),
++            PathError::RootUnavailable | PathError::Io(_) => ToolError::Failed(message),
++            PathError::EmptyPath
++            | PathError::OutsideRoot
++            | PathError::NotRegularFile
++            | PathError::TooLarge { .. } => ToolError::InvalidArgs(message),
++        }
++    })
+ }
+ 
+ fn sha256_hex(bytes: &[u8]) -> String {
+@@ -457,7 +436,7 @@ impl AgentTool for SymbolIndexTool {
+         json!({"type":"object","properties":{},"required":[]})
+     }
+     async fn execute(&self, _params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
+-        let result = crate::symbols::index_async(self.root.to_string_lossy().to_string())
++        let result = crate::system::symbols::index_async(self.root.to_string_lossy().to_string())
+             .await
+             .map_err(ToolError::Failed)?;
+         Ok(ToolResult {
+@@ -491,7 +470,7 @@ impl AgentTool for ChangedSymbolsTool {
+         let path = params["path"]
+             .as_str()
+             .ok_or_else(|| ToolError::InvalidArgs("Informe path.".into()))?;
+-        let result = crate::symbols::changed_symbols_async(
++        let result = crate::system::symbols::changed_symbols_async(
+             self.root.to_string_lossy().to_string(),
+             path.to_string(),
+         )
+@@ -529,7 +508,7 @@ impl AgentTool for SymbolImpactTool {
+             .as_str()
+             .ok_or_else(|| ToolError::InvalidArgs("Informe path.".into()))?;
+         let result =
+-            crate::symbols::impact_async(self.root.to_string_lossy().to_string(), path.to_string())
++            crate::system::symbols::impact_async(self.root.to_string_lossy().to_string(), path.to_string())
+                 .await
+                 .map_err(ToolError::Failed)?;
+         Ok(ToolResult {
+@@ -683,6 +662,11 @@ fn describe_params(schema: &Value) -> String {
+ }
+ 
+ fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>], free_mode: bool) -> String {
++    let folder = if folder.trim().is_empty() {
++        "nenhuma ainda (o usuário não autorizou uma pasta)"
++    } else {
++        folder
++    };
+     let mut prompt = if free_mode {
+         format!(
+             "Você é uma IA externa trabalhando por meio do Grifo Agente. \
+@@ -942,7 +926,11 @@ async fn mark_mission_interrupted(mission_id: Option<i64>) {
+                 .await;
+     }
+ }
+-pub async fn chat(State(state): State<SharedConfig>, Json(input): Json<ChatRequest>) -> Response {
++pub async fn chat(
++    State(state): State<SharedConfig>,
++    Extension(system_state): Extension<SharedSystemConfig>,
++    Json(input): Json<ChatRequest>,
++) -> Response {
+     let config: AgentConfig = match state.read().await.clone() {
+         Some(config) => config,
+         None => {
+@@ -955,7 +943,7 @@ pub async fn chat(State(state): State<SharedConfig>, Json(input): Json<ChatReque
+ 
+     // A seleção global tem precedência. Erros na IA principal escolhida são
+     // apresentados ao usuário; não trocamos silenciosamente para outro modelo.
+-    let selected_config = match crate::provider_runtime::select(&config).await {
++    let selected_config = match crate::intelligence::providers::runtime::select().await {
+         Ok(value) => value,
+         Err(error) => return json_error(StatusCode::BAD_GATEWAY, &error),
+     };
+@@ -999,7 +987,14 @@ pub async fn chat(State(state): State<SharedConfig>, Json(input): Json<ChatReque
+ 
+     let use_tools = input.tools || input.write;
+     let write = input.write;
+-    let folder = config.agent_folder.clone();
++    // A pasta autorizada vem do módulo Sistema; a configuração da IA não a conhece.
++    let folder = current_folder(&system_state).await.unwrap_or_default();
++    if use_tools && folder.trim().is_empty() {
++        return json_error(
++            StatusCode::BAD_REQUEST,
++            "Configure a pasta autorizada antes de usar as ferramentas do Grifo.",
++        );
++    }
+     let api_key = config.api_key_or_dummy();
+ 
+     let mission_task_id = extract_work_task_id(&last.content);
+diff --git a/src/main.rs b/src/main.rs
+index ab14a45..d93d8e2 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,33 +1,22 @@
+ mod ant_hat;
+-mod config;
+ mod core;
+ mod database;
+ mod database_intelligence;
+-mod git;
+-mod git_history;
+ mod handoff;
+ mod history_memory;
+ mod indices;
+-mod llama_runtime;
+-mod llm;
+-mod modules;
++mod intelligence;
+ mod octopus_hat;
+-mod orchestration;
+-mod provider_catalog;
+-mod provider_runtime;
+-mod provider_store;
+-mod providers;
+-mod runner;
+ mod sentinel;
+ mod server;
+ mod storage;
+-mod symbols;
+-mod tree;
++mod system;
+ 
+-use config::{AgentConfig, SystemConfig};
+ use core::{resource_budget::ResourceBudget, scheduler::TaskScheduler};
+-use server::{create_router, SharedConfig};
++use intelligence::config::{AgentConfig, SharedConfig};
++use server::create_router;
+ use std::sync::Arc;
++use system::config::{SharedSystemConfig, SystemConfig};
+ use tokio::sync::RwLock;
+ 
+ #[tokio::main]
+@@ -117,12 +106,6 @@ async fn main() {
+         }),
+     };
+ 
+-    let mut saved_config = saved_config;
+-    if let (Some(ai), Some(system)) = (saved_config.as_mut(), saved_system_config.as_ref()) {
+-        // Compatibilidade temporária com consumidores ainda migrando para SystemConfig.
+-        ai.agent_folder = system.agent_folder.clone();
+-    }
+-
+     if startup.degraded() {
+         eprintln!(
+             "Modo degradado: os bancos SQLite não foram inicializados para não criar bancos novos \
+@@ -132,10 +115,10 @@ async fn main() {
+         if let Err(error) = database::initialize() {
+             eprintln!("Erro ao inicializar banco SQLite: {error}");
+         }
+-        if let Err(error) = provider_store::initialize() {
++        if let Err(error) = intelligence::providers::store::initialize() {
+             eprintln!("Erro ao inicializar conexões de provedores: {error}");
+         }
+-        if let Err(error) = git_history::initialize() {
++        if let Err(error) = system::git_history::initialize() {
+             eprintln!("Erro ao inicializar histórico Git: {error}");
+         }
+         if let Err(error) = indices::initialize() {
+@@ -147,10 +130,10 @@ async fn main() {
+         if let Err(error) = sentinel::initialize() {
+             eprintln!("Erro ao inicializar diário do Sentinela: {error}");
+         }
+-        if let Err(error) = modules::workspace::projects::initialize() {
++        if let Err(error) = system::workspace::projects::initialize() {
+             eprintln!("Erro ao inicializar banco de projetos: {error}");
+         }
+-        if let Err(error) = symbols::initialize() {
++        if let Err(error) = system::symbols::initialize() {
+             eprintln!("Erro ao inicializar índice de símbolos: {error}");
+         }
+         if let Err(error) = storage::task_repository::initialize() {
+@@ -168,13 +151,13 @@ async fn main() {
+     }
+ 
+     let state: SharedConfig = Arc::new(RwLock::new(saved_config));
+-    let system_state: server::SharedSystemConfig = Arc::new(RwLock::new(saved_system_config));
++    let system_state: SharedSystemConfig = Arc::new(RwLock::new(saved_system_config));
+     let budget = ResourceBudget::low_memory();
+     let scheduler = Arc::new(TaskScheduler::new(budget.clone()));
+     if let Err(error) = scheduler.register(
+         "workspace.inventory",
+-        modules::workspace::inventory::task_class(),
+-        modules::workspace::inventory::handler(system_state.clone()),
++        system::workspace::inventory::task_class(),
++        system::workspace::inventory::handler(system_state.clone()),
+     ) {
+         eprintln!("Não foi possível registrar inventário: {error}");
+     }
+diff --git a/src/modules/mod.rs b/src/modules/mod.rs
+deleted file mode 100644
+index b91220b..0000000
+--- a/src/modules/mod.rs
++++ /dev/null
+@@ -1 +0,0 @@
+-pub mod workspace;
+diff --git a/src/octopus_hat/code_symbols.rs b/src/octopus_hat/code_symbols.rs
+index d5f37f5..90d4ad6 100644
+--- a/src/octopus_hat/code_symbols.rs
++++ b/src/octopus_hat/code_symbols.rs
+@@ -20,7 +20,7 @@ pub fn load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
+ 
+     loop {
+         let snapshot =
+-            crate::symbols::knowledge_snapshot(workspace, symbol_offset, call_offset, PAGE_SIZE)?;
++            crate::system::symbols::knowledge_snapshot(workspace, symbol_offset, call_offset, PAGE_SIZE)?;
+         let symbols = snapshot
+             .get("symbols")
+             .and_then(Value::as_array)
+@@ -132,7 +132,7 @@ mod tests {
+         )
+         .unwrap();
+ 
+-        crate::symbols::index(workspace.to_str().unwrap()).unwrap();
++        crate::system::symbols::index(workspace.to_str().unwrap()).unwrap();
+         let database = crate::storage::paths::data_file(crate::storage::paths::DB_SYMBOLS);
+         let before = std::fs::read(&database).unwrap();
+         let bundle = load_code_symbol_knowledge(workspace.to_str().unwrap()).unwrap();
+diff --git a/src/octopus_hat/git_history_source.rs b/src/octopus_hat/git_history_source.rs
+index c134145..aeca104 100644
+--- a/src/octopus_hat/git_history_source.rs
++++ b/src/octopus_hat/git_history_source.rs
+@@ -18,7 +18,7 @@ pub fn load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
+     let mut offset = 0usize;
+ 
+     loop {
+-        let snapshot = crate::git_history::knowledge_snapshot(workspace, offset, PAGE_SIZE)?;
++        let snapshot = crate::system::git_history::knowledge_snapshot(workspace, offset, PAGE_SIZE)?;
+         let commits = snapshot
+             .get("commits")
+             .and_then(Value::as_array)
+@@ -107,7 +107,7 @@ pub fn load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use crate::git_history::GitCommitRecord;
++    use crate::system::git_history::GitCommitRecord;
+ 
+     #[test]
+     fn loads_persisted_history_as_historical_unverified_without_modifying_database() {
+@@ -120,7 +120,7 @@ mod tests {
+             .to_string_lossy()
+             .into_owned();
+ 
+-        crate::git_history::store_git_history(
++        crate::system::git_history::store_git_history(
+             &workspace_text,
+             "main",
+             "abc123",
+diff --git a/src/octopus_hat/git_impact.rs b/src/octopus_hat/git_impact.rs
+index 4127632..fb871e7 100644
+--- a/src/octopus_hat/git_impact.rs
++++ b/src/octopus_hat/git_impact.rs
+@@ -20,7 +20,7 @@ pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, S
+     let root = PathBuf::from(workspace)
+         .canonicalize()
+         .map_err(|e| format!("Pasta autorizada indisponível: {e}"))?;
+-    let changes = crate::git_history::search_changed_files(
++    let changes = crate::system::git_history::search_changed_files(
+         &root.to_string_lossy(),
+         query,
+         limit.clamp(1, 30) * 10,
+@@ -39,7 +39,7 @@ pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, S
+             unmatched.push(json!({"commit":short_hash,"path":changed_path,"reason":"arquivo ausente ou fora da pasta autorizada"}));
+             continue;
+         };
+-        let linked = crate::tree::impact_for_file(&root, &changed_abs);
++        let linked = crate::system::tree::impact_for_file(&root, &changed_abs);
+         if linked.is_empty() {
+             unmatched.push(json!({"commit":short_hash,"path":changed_path,"reason":"arquivo ainda não está vinculado a um nó de árvore"}));
+         } else {
+diff --git a/src/octopus_hat/workspace_trees.rs b/src/octopus_hat/workspace_trees.rs
+index ba9b29d..b9c6b5d 100644
+--- a/src/octopus_hat/workspace_trees.rs
++++ b/src/octopus_hat/workspace_trees.rs
+@@ -20,7 +20,7 @@ fn tree_path(name: &str) -> PathBuf {
+ 
+ /// Carrega uma árvore específica usando exclusivamente a API read-only de tree.rs.
+ pub fn load_workspace_tree_knowledge(name: &str) -> Result<KnowledgeBundle, String> {
+-    if !crate::tree::valid(name) {
++    if !crate::system::tree::valid(name) {
+         return Err("Nome de workspace inválido para consulta da árvore.".into());
+     }
+ 
+@@ -48,7 +48,7 @@ pub fn load_workspace_tree_knowledge(name: &str) -> Result<KnowledgeBundle, Stri
+         return Err("O caminho da árvore está fora do diretório autorizado.".into());
+     }
+ 
+-    let graph = crate::tree::load(name)?;
++    let graph = crate::system::tree::load(name)?;
+     let content = serde_json::to_string_pretty(&graph)
+         .map_err(|error| format!("Não foi possível serializar a árvore '{name}': {error}"))?;
+ 
+@@ -86,7 +86,7 @@ pub fn load_workspace_tree_knowledge(name: &str) -> Result<KnowledgeBundle, Stri
+ /// Descobre as árvores existentes pela API do módulo proprietário e carrega até o limite
+ /// do pacote. Falhas individuais são registradas sem interromper as demais consultas.
+ pub fn load_all_workspace_tree_knowledge() -> Result<KnowledgeBundle, String> {
+-    let listing = crate::tree::list()?;
++    let listing = crate::system::tree::list()?;
+     let names = listing
+         .get("trees")
+         .and_then(Value::as_array)
+@@ -142,7 +142,7 @@ mod tests {
+     #[test]
+     fn loads_existing_tree_through_owner_module_as_observed() {
+         let _guard = crate::storage::paths::TestDataDir::new("octopus-tree-adapter");
+-        crate::tree::create("Projeto Teste").unwrap();
++        crate::system::tree::create("Projeto Teste").unwrap();
+ 
+         let bundle = load_workspace_tree_knowledge("Projeto Teste").unwrap();
+         assert_eq!(bundle.items.len(), 1);
+diff --git a/src/server.rs b/src/server.rs
+index b0eb684..ac8b4dc 100644
+--- a/src/server.rs
++++ b/src/server.rs
+@@ -11,14 +11,12 @@ use serde_json::{json, Value};
+ use sha2::{Digest, Sha256};
+ use std::path::PathBuf;
+ use std::sync::Arc;
+-use tokio::sync::RwLock;
+ use tower_http::services::ServeDir;
+ 
+-use crate::config::{AgentConfig, SystemConfig};
+-use crate::tree;
+-
+-pub type SharedConfig = Arc<RwLock<Option<AgentConfig>>>;
+-pub type SharedSystemConfig = Arc<RwLock<Option<SystemConfig>>>;
++use crate::intelligence::config::{AgentConfig, SharedConfig};
++use crate::system::config::{current_folder, SharedSystemConfig, SystemConfig};
++use crate::system::filesystem;
++use crate::system::tree;
+ 
+ #[derive(Debug, Deserialize)]
+ struct SubmitTaskInput {
+@@ -127,11 +125,11 @@ struct ArchiveConversationBody {
+ }
+ 
+ async fn archive_project_conversation(
+-    State(state): State<SharedConfig>,
++    Extension(system_state): Extension<SharedSystemConfig>,
+     Json(body): Json<ArchiveConversationBody>,
+ ) -> Response {
+-    let workspace = match state.read().await.as_ref() {
+-        Some(config) => config.agent_folder.clone(),
++    let workspace = match current_folder(&system_state).await {
++        Some(folder) => folder,
+         None => {
+             return error_response(
+                 StatusCode::BAD_REQUEST,
+@@ -157,12 +155,11 @@ async fn archive_project_conversation(
+     }
+ }
+ 
+-async fn get_work_task_context(State(state): State<SharedConfig>, Path(id): Path<i64>) -> Response {
+-    let workspace = state
+-        .read()
+-        .await
+-        .as_ref()
+-        .map(|config| config.agent_folder.clone());
++async fn get_work_task_context(
++    Extension(system_state): Extension<SharedSystemConfig>,
++    Path(id): Path<i64>,
++) -> Response {
++    let workspace = current_folder(&system_state).await;
+     match tokio::task::spawn_blocking(move || {
+         crate::ant_hat::context_packet_with_workspace(id, workspace.as_deref())
+     })
+@@ -180,14 +177,10 @@ async fn get_work_task_context(State(state): State<SharedConfig>, Path(id): Path
+ }
+ 
+ async fn create_work_task_handoff(
+-    State(state): State<SharedConfig>,
++    Extension(system_state): Extension<SharedSystemConfig>,
+     Path(id): Path<i64>,
+ ) -> Response {
+-    let workspace = state
+-        .read()
+-        .await
+-        .as_ref()
+-        .map(|config| config.agent_folder.clone());
++    let workspace = current_folder(&system_state).await;
+     match tokio::task::spawn_blocking(move || {
+         crate::ant_hat::create_handoff_with_workspace(id, workspace.as_deref())
+     })
+@@ -271,12 +264,11 @@ async fn get_work_task_status_history(Path(id): Path<i64>) -> Response {
+     }
+ }
+ 
+-async fn get_work_task_packet(State(state): State<SharedConfig>, Path(id): Path<i64>) -> Response {
+-    let workspace = state
+-        .read()
+-        .await
+-        .as_ref()
+-        .map(|config| config.agent_folder.clone());
++async fn get_work_task_packet(
++    Extension(system_state): Extension<SharedSystemConfig>,
++    Path(id): Path<i64>,
++) -> Response {
++    let workspace = current_folder(&system_state).await;
+     match tokio::task::spawn_blocking(move || {
+         crate::ant_hat::context_packet_with_workspace(id, workspace.as_deref())
+     })
+@@ -363,7 +355,7 @@ fn valid_provider_slug(value: &str) -> bool {
+ }
+ 
+ fn provider_public(
+-    record: &crate::provider_store::ProviderConnectionRecord,
++    record: &crate::intelligence::providers::store::ProviderConnectionRecord,
+     api_key_set: bool,
+ ) -> Value {
+     json!({
+@@ -382,7 +374,7 @@ async fn list_providers() -> Response {
+             return error_response(StatusCode::INTERNAL_SERVER_ERROR, error).into_response()
+         }
+     };
+-    match tokio::task::spawn_blocking(crate::provider_store::list_provider_connections).await {
++    match tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections).await {
+         Ok(Ok(records)) => {
+             let items: Vec<Value> = records
+                 .iter()
+@@ -501,7 +493,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
+         String::new()
+     };
+     let saved_id = match tokio::task::spawn_blocking(move || {
+-        crate::provider_store::save_provider_connection(
++        crate::intelligence::providers::store::save_provider_connection(
+             input.id,
+             &input.name,
+             &input.provider,
+@@ -529,7 +521,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
+     let final_ref = format!("provider:{saved_id}");
+     let ref_for_db = final_ref.clone();
+     match tokio::task::spawn_blocking(move || {
+-        crate::provider_store::set_provider_secret_ref(saved_id, &ref_for_db)
++        crate::intelligence::providers::store::set_provider_secret_ref(saved_id, &ref_for_db)
+     })
+     .await
+     {
+@@ -556,7 +548,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
+     }
+ 
+     let record =
+-        match tokio::task::spawn_blocking(crate::provider_store::list_provider_connections).await {
++        match tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections).await {
+             Ok(Ok(records)) => records.into_iter().find(|record| record.id == saved_id),
+             _ => None,
+         };
+@@ -569,7 +561,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
+ async fn delete_provider(Path(id): Path<i64>) -> Response {
+     let _guard = PROVIDER_SECRET_LOCK.lock().await;
+     let deleted = match tokio::task::spawn_blocking(move || {
+-        crate::provider_store::delete_provider_connection(id)
++        crate::intelligence::providers::store::delete_provider_connection(id)
+     })
+     .await
+     {
+@@ -615,7 +607,7 @@ struct ProjectFileQuery {
+ }
+ 
+ async fn projects_list() -> Response {
+-    match tokio::task::spawn_blocking(crate::modules::workspace::projects::list).await {
++    match tokio::task::spawn_blocking(crate::system::workspace::projects::list).await {
+         Ok(Ok(value)) => (StatusCode::OK, Json(value)).into_response(),
+         Ok(Err(error)) => error_response(StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+         Err(_) => error_response(
+@@ -627,21 +619,20 @@ async fn projects_list() -> Response {
+ }
+ 
+ async fn projects_create(
+-    State(state): State<SharedConfig>,
++    Extension(system_state): Extension<SharedSystemConfig>,
+     Json(body): Json<CreateProjectBody>,
+ ) -> Response {
+-    let config = match state.read().await.clone() {
+-        Some(config) => config,
++    let workspace = match current_folder(&system_state).await {
++        Some(folder) => folder,
+         None => {
+-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
++            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada primeiro.")
+                 .into_response()
+         }
+     };
+     let name = body.name.trim().to_string();
+     let relative = body.path.trim().to_string();
+-    let workspace = config.agent_folder;
+     match tokio::task::spawn_blocking(move || {
+-        crate::modules::workspace::projects::create_under_workspace(&name, &relative, &workspace)
++        crate::system::workspace::projects::create_under_workspace(&name, &relative, &workspace)
+     })
+     .await
+     {
+@@ -653,7 +644,7 @@ async fn projects_create(
+ }
+ 
+ async fn projects_get(Path(id): Path<i64>) -> Response {
+-    match tokio::task::spawn_blocking(move || crate::modules::workspace::projects::get(id)).await {
++    match tokio::task::spawn_blocking(move || crate::system::workspace::projects::get(id)).await {
+         Ok(Ok(value)) => (StatusCode::OK, Json(value)).into_response(),
+         Ok(Err(error)) => error_response(StatusCode::NOT_FOUND, error).into_response(),
+         Err(_) => error_response(
+@@ -665,7 +656,7 @@ async fn projects_get(Path(id): Path<i64>) -> Response {
+ }
+ 
+ async fn projects_refresh(Path(id): Path<i64>) -> Response {
+-    match tokio::task::spawn_blocking(move || crate::modules::workspace::projects::refresh(id))
++    match tokio::task::spawn_blocking(move || crate::system::workspace::projects::refresh(id))
+         .await
+     {
+         Ok(Ok(value)) => (StatusCode::OK, Json(value)).into_response(),
+@@ -684,7 +675,7 @@ async fn projects_files(
+ ) -> Response {
+     let directory = query.directory.unwrap_or_default();
+     match tokio::task::spawn_blocking(move || {
+-        crate::modules::workspace::projects::files(id, &directory)
++        crate::system::workspace::projects::files(id, &directory)
+     })
+     .await
+     {
+@@ -700,7 +691,7 @@ async fn projects_files(
+ 
+ async fn projects_file(Path(id): Path<i64>, Query(query): Query<ProjectFileQuery>) -> Response {
+     match tokio::task::spawn_blocking(move || {
+-        crate::modules::workspace::projects::read_file(id, &query.path)
++        crate::system::workspace::projects::read_file(id, &query.path)
+     })
+     .await
+     {
+@@ -718,7 +709,7 @@ async fn projects_symbols(Path(id): Path<i64>, Query(query): Query<ProjectFileQu
+         Some(query.path)
+     };
+     match tokio::task::spawn_blocking(move || {
+-        crate::modules::workspace::projects::read_symbols(id, path.as_deref())
++        crate::system::workspace::projects::read_symbols(id, path.as_deref())
+     })
+     .await
+     {
+@@ -744,13 +735,13 @@ struct SentinelPowerInput {
+     enabled: bool,
+ }
+ async fn sentinel_runtime_status() -> Response {
+-    (StatusCode::OK, Json(crate::llama_runtime::status().await)).into_response()
++    (StatusCode::OK, Json(crate::intelligence::runtime::llama::status().await)).into_response()
+ }
+ async fn sentinel_runtime_power(Json(input): Json<SentinelPowerInput>) -> Response {
+     let result = if input.enabled {
+-        crate::llama_runtime::start().await
++        crate::intelligence::runtime::llama::start().await
+     } else {
+-        crate::llama_runtime::stop().await
++        crate::intelligence::runtime::llama::stop().await
+     };
+     match result {
+         Ok(v) => (StatusCode::OK, Json(v)).into_response(),
+@@ -826,7 +817,7 @@ async fn sentinel_task_continuity(Path(id): Path<i64>) -> Response {
+ }
+ 
+ async fn get_orchestration_selection() -> Response {
+-    match tokio::task::spawn_blocking(crate::orchestration::load).await {
++    match tokio::task::spawn_blocking(crate::intelligence::orchestrator::load).await {
+         Ok(Ok(selection)) => (
+             StatusCode::OK,
+             Json(json!({"success":true,"selection":selection})),
+@@ -849,7 +840,7 @@ async fn save_orchestration_selection(Json(input): Json<OrchestrationSelectionIn
+         .into_response();
+     }
+     let records =
+-        match tokio::task::spawn_blocking(crate::provider_store::list_provider_connections).await {
++        match tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections).await {
+             Ok(Ok(records)) => records,
+             _ => {
+                 return error_response(
+@@ -878,11 +869,11 @@ async fn save_orchestration_selection(Json(input): Json<OrchestrationSelectionIn
+         )
+         .into_response();
+     }
+-    let selection = crate::orchestration::Selection {
++    let selection = crate::intelligence::orchestrator::Selection {
+         primary_id: input.primary_id,
+         alternative_ids: input.alternative_ids,
+     };
+-    match tokio::task::spawn_blocking(move || crate::orchestration::save(&selection)).await {
++    match tokio::task::spawn_blocking(move || crate::intelligence::orchestrator::save(&selection)).await {
+         Ok(Ok(())) => get_orchestration_selection().await,
+         _ => error_response(
+             StatusCode::INTERNAL_SERVER_ERROR,
+@@ -972,9 +963,9 @@ pub fn create_router(
+             "/api/sentinel/tasks/{id}/continuity",
+             get(sentinel_task_continuity),
+         )
+-        .merge(crate::provider_catalog::routes())
++        .merge(crate::intelligence::providers::catalog::routes())
+         .route("/api/test", post(test_connection))
+-        .route("/api/chat", post(crate::runner::chat))
++        .route("/api/chat", post(crate::intelligence::single::chat))
+         .route("/api/history", get(get_history).post(save_history))
+         .route(
+             "/api/memory/conversations",
+@@ -1044,15 +1035,7 @@ async fn save_config(
+             }
+         }
+     }
+-    // A configuração da IA não grava nem valida a pasta. Ela apenas recebe
+-    // uma cópia do caminho atual para manter compatibilidade com consumidores legados.
+-    input.agent_folder = system_state
+-        .read()
+-        .await
+-        .as_ref()
+-        .map(|config| config.agent_folder.clone())
+-        .unwrap_or_default();
+-
++    // A configuração da IA não conhece a pasta autorizada: ela pertence ao módulo Sistema.
+     let config = match input.validate() {
+         Ok(config) => config,
+         Err(error) => {
+@@ -1101,12 +1084,17 @@ async fn save_config(
+ 
+     *state.write().await = Some(config.clone());
+ 
++    // Somente leitura e só para a resposta: o front-end exibe a pasta ao lado da IA.
++    // A config de IA não guarda nem grava a pasta (ela pertence ao módulo Sistema).
++    let mut public = config.public();
++    public["agent_folder"] = json!(current_folder(&system_state).await.unwrap_or_default());
++
+     (
+         StatusCode::OK,
+         Json(json!({
+             "success": true,
+             "message": "Configurações salvas.",
+-            "config": config.public()
++            "config": public
+         })),
+     )
+ }
+@@ -1118,7 +1106,6 @@ struct AgentFolderInput {
+ 
+ /// Salva somente a pasta autorizada, sem validar nem alterar a configuração do provedor.
+ async fn save_agent_folder(
+-    State(ai_state): State<SharedConfig>,
+     Extension(system_state): Extension<SharedSystemConfig>,
+     Json(input): Json<AgentFolderInput>,
+ ) -> impl IntoResponse {
+@@ -1143,11 +1130,6 @@ async fn save_agent_folder(
+         );
+     }
+ 
+-    // Compatibilidade temporária: consumidores ainda migrando para SystemConfig
+-    // recebem o caminho atualizado quando uma configuração de IA já existe.
+-    if let Some(ai) = ai_state.write().await.as_mut() {
+-        ai.agent_folder = system_config.agent_folder.clone();
+-    }
+     *system_state.write().await = Some(system_config.clone());
+ 
+     (
+@@ -1181,12 +1163,7 @@ async fn get_config(
+     State(state): State<SharedConfig>,
+     Extension(system_state): Extension<SharedSystemConfig>,
+ ) -> impl IntoResponse {
+-    let folder = system_state
+-        .read()
+-        .await
+-        .as_ref()
+-        .map(|config| config.agent_folder.clone())
+-        .unwrap_or_default();
++    let folder = current_folder(&system_state).await.unwrap_or_default();
+     match state.read().await.as_ref() {
+         Some(config) => {
+             let mut public = config.public();
+@@ -1307,32 +1284,12 @@ struct PathQuery {
+     path: Option<String>,
+ }
+ 
+-const MAX_READ_BYTES: u64 = 200_000;
++const MAX_READ_BYTES: u64 = filesystem::MAX_FILE_BYTES;
+ 
+-/// Junta o caminho pedido à pasta autorizada e garante que o resultado
+-/// continua dentro dela (bloqueia "../" e links simbólicos para fora).
++/// Resolve um caminho dentro da pasta autorizada. A política de caminhos é do módulo
++/// Sistema (`system::filesystem`); aqui só traduzimos o erro para texto de resposta HTTP.
+ fn resolve_inside(root: &str, requested: &str) -> Result<PathBuf, String> {
+-    let root = PathBuf::from(root)
+-        .canonicalize()
+-        .map_err(|_| "A pasta autorizada não existe mais.".to_string())?;
+-
+-    let requested = requested.trim();
+-    // Aceita caminho absoluto desde que comece na pasta autorizada
+-    // (é o que /listar mostra e o que o modelo costuma usar)
+-    let joined = if std::path::Path::new(requested).starts_with(&root) {
+-        PathBuf::from(requested)
+-    } else {
+-        root.join(requested.trim_start_matches('/'))
+-    };
+-    let full = joined
+-        .canonicalize()
+-        .map_err(|_| "Caminho não encontrado.".to_string())?;
+-
+-    if !full.starts_with(&root) {
+-        return Err("Esse caminho está fora da pasta autorizada.".into());
+-    }
+-
+-    Ok(full)
++    filesystem::resolve_inside(root, requested).map_err(|error| error.to_string())
+ }
+ 
+ async fn fs_list(
+@@ -1470,7 +1427,7 @@ async fn git_sync(
+             .into_response()
+         }
+     };
+-    match crate::git::sync_history_async(
++    match crate::system::git::sync_history_async(
+         config.agent_folder,
+         body.limit.unwrap_or(30).clamp(1, 100),
+     )
+@@ -1495,7 +1452,7 @@ async fn git_history(
+             .into_response()
+         }
+     };
+-    match crate::git::search_history_async(
++    match crate::system::git::search_history_async(
+         config.agent_folder,
+         query.q.unwrap_or_default(),
+         query.limit.unwrap_or(20).clamp(1, 100),
+@@ -1518,7 +1475,7 @@ async fn symbols_index(Extension(system_state): Extension<SharedSystemConfig>) -
+             .into_response()
+         }
+     };
+-    match crate::symbols::index_async(config.agent_folder).await {
++    match crate::system::symbols::index_async(config.agent_folder).await {
+         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
+         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
+     }
+@@ -1548,7 +1505,7 @@ async fn symbols_changed(
+             .into_response()
+         }
+     };
+-    match crate::symbols::changed_symbols_async(config.agent_folder, query.path).await {
++    match crate::system::symbols::changed_symbols_async(config.agent_folder, query.path).await {
+         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
+         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
+     }
+@@ -1568,7 +1525,7 @@ async fn symbols_impact(
+             .into_response()
+         }
+     };
+-    match crate::symbols::impact_async(config.agent_folder, query.path).await {
++    match crate::system::symbols::impact_async(config.agent_folder, query.path).await {
+         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
+         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
+     }
+@@ -1615,7 +1572,7 @@ async fn git_inspect(
+             .into_response()
+         }
+     };
+-    match crate::git::inspect_async(config.agent_folder, operation, query.limit.unwrap_or(10)).await
++    match crate::system::git::inspect_async(config.agent_folder, operation, query.limit.unwrap_or(10)).await
+     {
+         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
+         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
+@@ -1831,7 +1788,7 @@ async fn fs_patch(
+ 
+ #[derive(Debug, Deserialize)]
+ struct HistoryPayload {
+-    messages: Vec<crate::runner::ChatMessage>,
++    messages: Vec<crate::intelligence::single::ChatMessage>,
+ }
+ 
+ async fn get_history() -> axum::response::Response {
+@@ -2109,13 +2066,22 @@ não use markdown, numeração nem marcadores. Se não houver funções, respond
+ 
+ async fn trees_analyze(
+     State(state): State<SharedConfig>,
++    Extension(system_state): Extension<SharedSystemConfig>,
+     Path(name): Path<String>,
+     Json(body): Json<AnalyzeBody>,
+ ) -> Response {
++    // A análise usa duas capacidades independentes: a IA (config de modelo) e o Sistema (pasta).
+     let config = match state.read().await.clone() {
+         Some(config) => config,
+         None => {
+-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
++            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações da IA primeiro.")
++                .into_response()
++        }
++    };
++    let folder = match current_folder(&system_state).await {
++        Some(folder) => folder,
++        None => {
++            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada primeiro.")
+                 .into_response()
+         }
+     };
+@@ -2126,7 +2092,7 @@ async fn trees_analyze(
+         )
+         .into_response();
+     }
+-    let file = match resolve_inside(&config.agent_folder, &body.path) {
++    let file = match resolve_inside(&folder, &body.path) {
+         Ok(path) => path,
+         Err(error) => return error_response(StatusCode::BAD_REQUEST, error).into_response(),
+     };
+@@ -2180,7 +2146,7 @@ async fn trees_analyze(
+                 parts.len(),
+                 part
+             );
+-            match crate::llm::complete(&config, ANALYZE_SYSTEM, &user, out_tokens(ctx)).await {
++            match crate::intelligence::llm::complete(&config, ANALYZE_SYSTEM, &user, out_tokens(ctx)).await {
+                 Ok(text) => {
+                     answers.push_str(&text);
+                     answers.push('\n');
+diff --git a/src/storage/catalog.rs b/src/storage/catalog.rs
+index b0183ca..f08fd74 100644
+--- a/src/storage/catalog.rs
++++ b/src/storage/catalog.rs
+@@ -44,7 +44,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
+         owns: "projects, project_files e project_symbols.",
+         lifecycle: Lifecycle::Active,
+         rebuildable: true,
+-        writer: "modules/workspace/projects.rs",
++        writer: "system/workspace/projects.rs",
+         reader: "Workspace Manager e ant_hat.rs",
+     },
+     DatabaseSpec {
+@@ -64,8 +64,8 @@ pub const DATABASES: &[DatabaseSpec] = &[
+         owns: "tree_nodes, tree_arrows, tree_functions e tree_meta.",
+         lifecycle: Lifecycle::PerWorkspace,
+         rebuildable: false,
+-        writer: "tree.rs e editor web/grifo",
+-        reader: "tree.rs, octopus_hat::git_impact e ant_hat.rs",
++        writer: "system/tree.rs e editor web/grifo",
++        reader: "system/tree.rs, octopus_hat::git_impact e ant_hat.rs",
+     },
+     DatabaseSpec {
+         id: "conversation-memory",
+@@ -84,8 +84,8 @@ pub const DATABASES: &[DatabaseSpec] = &[
+         owns: "git_repositories, git_commits e git_commit_files.",
+         lifecycle: Lifecycle::Active,
+         rebuildable: true,
+-        writer: "git_history.rs — sincronização explícita do histórico.",
+-        reader: "git.rs e octopus_hat::git_impact por API proprietária.",
++        writer: "system/git_history.rs — sincronização explícita do histórico.",
++        reader: "system/git.rs e octopus_hat::git_impact por API proprietária.",
+     },
+     DatabaseSpec {
+         id: "providers",
+@@ -94,8 +94,8 @@ pub const DATABASES: &[DatabaseSpec] = &[
+         owns: "provider_connections.",
+         lifecycle: Lifecycle::Active,
+         rebuildable: false,
+-        writer: "provider_store.rs — CRUD explícito e referências de segredo.",
+-        reader: "provider_runtime.rs e server.rs por API proprietária.",
++        writer: "intelligence/providers/store.rs — CRUD explícito e referências de segredo.",
++        reader: "intelligence/providers/runtime.rs e server.rs por API proprietária.",
+     },
+     DatabaseSpec {
+         id: "logical-indices",
+@@ -114,8 +114,8 @@ pub const DATABASES: &[DatabaseSpec] = &[
+         owns: "code_symbols e code_calls.",
+         lifecycle: Lifecycle::Active,
+         rebuildable: true,
+-        writer: "symbols.rs — indexação lexical sob demanda.",
+-        reader: "symbols.rs — análise de impacto e símbolos alterados; consumidores adicionais devem usar a API do módulo.",
++        writer: "system/symbols.rs — indexação lexical sob demanda.",
++        reader: "system/symbols.rs — análise de impacto e símbolos alterados; consumidores adicionais devem usar a API do módulo.",
+     },
+     DatabaseSpec {
+         id: "work-tasks",
+diff --git a/src/storage/path_consistency_tests.rs b/src/storage/path_consistency_tests.rs
+index b654182..abd1766 100644
+--- a/src/storage/path_consistency_tests.rs
++++ b/src/storage/path_consistency_tests.rs
+@@ -14,10 +14,12 @@
+ //! `every_sqlite_name_in_the_sources_is_inventoried` (storage::paths) exige que todo literal fora
+ //! de `paths.rs` esteja no inventário, então este arquivo usa as constantes de `storage::paths`.
+ use crate::database;
+-use crate::git_history::{self, GitCommitRecord};
++use crate::system::git_history::{self, GitCommitRecord};
+ use crate::octopus_hat::git_impact;
+ use crate::storage::paths::{self, TestDataDir};
+-use crate::{ant_hat, indices, modules, provider_store, sentinel, symbols, tree};
++use crate::intelligence::providers::store as provider_store;
++use crate::system::{symbols, tree, workspace};
++use crate::{ant_hat, indices, sentinel};
+ use rusqlite::{Connection, OpenFlags};
+ use serde_json::Value;
+ use sha2::{Digest, Sha256};
+@@ -90,7 +92,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
+     indices::initialize().unwrap();
+     ant_hat::initialize().unwrap();
+     sentinel::initialize().unwrap();
+-    modules::workspace::projects::initialize().unwrap();
++    workspace::projects::initialize().unwrap();
+     crate::storage::task_repository::initialize().unwrap();
+ 
+     // Workspace de teste com duas funções que se chamam.
+diff --git a/src/system/config.rs b/src/system/config.rs
+new file mode 100644
+index 0000000..eb4c62c
+--- /dev/null
++++ b/src/system/config.rs
+@@ -0,0 +1,101 @@
++//! Configuração do módulo Sistema: pasta autorizada e (futuramente) políticas locais.
++//!
++//! Esta configuração é independente da configuração de IA: pode ser salva, consultada e
++//! alterada sem qualquer provedor, modelo ou chave de API.
++
++use serde::{Deserialize, Serialize};
++use serde_json::{json, Value};
++use std::path::PathBuf;
++use std::sync::Arc;
++use tokio::sync::RwLock;
++
++/// Estado compartilhado da configuração do Sistema.
++pub type SharedSystemConfig = Arc<RwLock<Option<SystemConfig>>>;
++
++/// Configuração independente das capacidades locais do Grifo.
++#[derive(Debug, Clone, Serialize, Deserialize)]
++pub struct SystemConfig {
++    #[serde(default)]
++    pub agent_folder: String,
++}
++
++impl SystemConfig {
++    pub fn validate(mut self) -> Result<Self, String> {
++        let raw = self.agent_folder.trim();
++        if raw.is_empty() {
++            return Err("Informe o caminho da pasta.".into());
++        }
++        let canonical = PathBuf::from(raw)
++            .canonicalize()
++            .map_err(|_| "A pasta informada não existe ou não pode ser acessada.".to_string())?;
++        if !canonical.is_dir() {
++            return Err("O caminho informado não é uma pasta.".into());
++        }
++        self.agent_folder = canonical.to_string_lossy().to_string();
++        Ok(self)
++    }
++
++    pub fn public(&self) -> Value {
++        json!({ "agent_folder": self.agent_folder })
++    }
++}
++
++/// Lê a pasta autorizada atual sem expor o resto da configuração.
++/// `None` quando o Sistema ainda não foi configurado.
++pub async fn current_folder(state: &SharedSystemConfig) -> Option<String> {
++    state
++        .read()
++        .await
++        .as_ref()
++        .map(|config| config.agent_folder.clone())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn system_config_rejects_empty_folder() {
++        let config = SystemConfig {
++            agent_folder: String::new(),
++        };
++
++        assert!(config.validate().is_err());
++    }
++
++    #[test]
++    fn system_config_rejects_missing_folder_and_files() {
++        let missing = SystemConfig {
++            agent_folder: "/caminho/que/nao/existe/grifo".into(),
++        };
++        assert!(missing.validate().is_err());
++
++        let file = std::env::temp_dir().join(format!("grifo-sys-cfg-{}", std::process::id()));
++        std::fs::write(&file, "x").unwrap();
++        let not_dir = SystemConfig {
++            agent_folder: file.to_string_lossy().into(),
++        };
++        assert!(not_dir.validate().is_err());
++        std::fs::remove_file(file).unwrap();
++    }
++
++    #[test]
++    fn system_config_is_valid_without_any_ai_configuration() {
++        let dir = std::env::temp_dir();
++        let config = SystemConfig {
++            agent_folder: dir.to_string_lossy().into(),
++        };
++        let valid = config.validate().unwrap();
++        assert!(PathBuf::from(&valid.agent_folder).is_dir());
++    }
++
++    #[tokio::test]
++    async fn current_folder_is_none_until_configured() {
++        let state: SharedSystemConfig = Arc::new(RwLock::new(None));
++        assert_eq!(current_folder(&state).await, None);
++        *state.write().await = Some(SystemConfig {
++            agent_folder: "/x".into(),
++        });
++        assert_eq!(current_folder(&state).await.as_deref(), Some("/x"));
++    }
++}
+diff --git a/src/system/filesystem.rs b/src/system/filesystem.rs
+new file mode 100644
+index 0000000..ef782b5
+--- /dev/null
++++ b/src/system/filesystem.rs
+@@ -0,0 +1,229 @@
++//! Capacidades de arquivo do módulo Sistema.
++//!
++//! Este é o único lugar onde o Grifo decide se um caminho pedido está dentro da pasta
++//! autorizada. A API HTTP (`server.rs`), as ferramentas da Single IA e qualquer outro
++//! consumidor interno (Tree, AntHAT, Sentinela, Orquestrador) devem chamar estas funções
++//! em vez de implementar a própria política de caminhos.
++//!
++//! Regras mantidas:
++//! - o caminho é canonicalizado no momento da operação (resolve `..` e links simbólicos);
++//! - o resultado precisa continuar dentro da pasta autorizada;
++//! - nada aqui depende de provedor, modelo ou chave de IA.
++
++use std::fmt;
++use std::path::{Path, PathBuf};
++
++/// Limite padrão de leitura/edição de um único arquivo (200 KB).
++pub const MAX_FILE_BYTES: u64 = 200_000;
++
++/// Motivo pelo qual um caminho foi recusado. Cada consumidor traduz para o seu formato
++/// (resposta HTTP, erro de ferramenta de IA, etc.).
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum PathError {
++    /// A pasta autorizada não existe mais ou não pode ser acessada.
++    RootUnavailable,
++    /// O chamador não informou nenhum caminho.
++    EmptyPath,
++    /// O caminho não existe dentro da pasta autorizada.
++    NotFound,
++    /// O caminho resolvido (após `..` e links simbólicos) fica fora da pasta autorizada.
++    OutsideRoot,
++    /// O caminho existe, mas não é um arquivo regular.
++    NotRegularFile,
++    /// O arquivo excede o limite de tamanho da operação.
++    TooLarge { limit_bytes: u64 },
++    /// Falha de E/S ao consultar o arquivo.
++    Io(String),
++}
++
++impl fmt::Display for PathError {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        match self {
++            PathError::RootUnavailable => f.write_str("A pasta autorizada não existe mais."),
++            PathError::EmptyPath => f.write_str("Informe o caminho do arquivo."),
++            PathError::NotFound => f.write_str("Caminho não encontrado."),
++            PathError::OutsideRoot => f.write_str("Esse caminho está fora da pasta autorizada."),
++            PathError::NotRegularFile => f.write_str("O caminho não é um arquivo regular."),
++            PathError::TooLarge { limit_bytes } => {
++                write!(f, "Arquivo excede o limite de {} KB.", limit_bytes / 1000)
++            }
++            PathError::Io(detail) => write!(f, "Não foi possível consultar o arquivo: {detail}"),
++        }
++    }
++}
++
++impl std::error::Error for PathError {}
++
++/// Junta o caminho pedido à pasta autorizada e garante que o resultado continua dentro
++/// dela (bloqueia `../` e links simbólicos para fora). O caminho precisa existir.
++///
++/// Aceita caminho absoluto desde que comece na pasta autorizada (é o que a listagem
++/// mostra e o que os modelos costumam usar). Qualquer outro caminho é tratado como
++/// relativo à pasta autorizada.
++pub fn resolve_inside(root: &str, requested: &str) -> Result<PathBuf, PathError> {
++    let root = PathBuf::from(root)
++        .canonicalize()
++        .map_err(|_| PathError::RootUnavailable)?;
++
++    let requested = requested.trim();
++    let joined = if Path::new(requested).starts_with(&root) {
++        PathBuf::from(requested)
++    } else {
++        root.join(requested.trim_start_matches('/'))
++    };
++    let full = joined.canonicalize().map_err(|_| PathError::NotFound)?;
++
++    if !full.starts_with(&root) {
++        return Err(PathError::OutsideRoot);
++    }
++
++    Ok(full)
++}
++
++/// Como [`resolve_inside`], mas exige um arquivo regular com no máximo `max_bytes`.
++/// É a validação usada antes de ler ou alterar o conteúdo de um arquivo.
++pub fn resolve_file(root: &Path, requested: &str, max_bytes: u64) -> Result<PathBuf, PathError> {
++    if requested.trim().is_empty() {
++        return Err(PathError::EmptyPath);
++    }
++    let file = resolve_inside(&root.to_string_lossy(), requested)?;
++    let metadata = std::fs::metadata(&file).map_err(|e| PathError::Io(e.to_string()))?;
++    if !metadata.is_file() {
++        return Err(PathError::NotRegularFile);
++    }
++    if metadata.len() > max_bytes {
++        return Err(PathError::TooLarge {
++            limit_bytes: max_bytes,
++        });
++    }
++    Ok(file)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    struct TempRoot(PathBuf);
++
++    impl TempRoot {
++        fn new(name: &str) -> Self {
++            let unique = format!(
++                "grifo-fs-{name}-{}-{}",
++                std::process::id(),
++                std::time::SystemTime::now()
++                    .duration_since(std::time::UNIX_EPOCH)
++                    .unwrap()
++                    .as_nanos()
++            );
++            let root = std::env::temp_dir().join(unique);
++            std::fs::create_dir_all(root.join("workspace/src")).unwrap();
++            std::fs::write(root.join("workspace/src/main.rs"), "fn main() {}").unwrap();
++            std::fs::write(root.join("secret.txt"), "fora da pasta").unwrap();
++            TempRoot(root)
++        }
++
++        fn workspace(&self) -> String {
++            self.0.join("workspace").to_string_lossy().into()
++        }
++    }
++
++    impl Drop for TempRoot {
++        fn drop(&mut self) {
++            let _ = std::fs::remove_dir_all(&self.0);
++        }
++    }
++
++    #[test]
++    fn resolves_relative_and_absolute_paths_inside_the_folder() {
++        let tmp = TempRoot::new("inside");
++        let root = tmp.workspace();
++        let relative = resolve_inside(&root, "src/main.rs").unwrap();
++        assert!(relative.ends_with("src/main.rs"));
++
++        let absolute = resolve_inside(&root, &relative.to_string_lossy()).unwrap();
++        assert_eq!(relative, absolute);
++
++        // Barra inicial é tratada como relativa à pasta autorizada.
++        let leading_slash = resolve_inside(&root, "/src/main.rs").unwrap();
++        assert_eq!(relative, leading_slash);
++
++        // Vazio = a própria pasta.
++        let itself = resolve_inside(&root, "").unwrap();
++        assert!(itself.is_dir());
++    }
++
++    #[test]
++    fn blocks_parent_traversal() {
++        let tmp = TempRoot::new("traversal");
++        let root = tmp.workspace();
++        assert_eq!(
++            resolve_inside(&root, "../secret.txt"),
++            Err(PathError::OutsideRoot)
++        );
++        assert_eq!(
++            resolve_inside(&root, "src/../../secret.txt"),
++            Err(PathError::OutsideRoot)
++        );
++    }
++
++    #[test]
++    fn absolute_paths_outside_the_folder_never_leave_it() {
++        let tmp = TempRoot::new("absolute");
++        let root = tmp.workspace();
++        let outside = tmp.0.join("secret.txt");
++        // Um caminho absoluto fora da pasta é reinterpretado como relativo e não existe lá.
++        let result = resolve_inside(&root, &outside.to_string_lossy());
++        assert!(matches!(
++            result,
++            Err(PathError::NotFound) | Err(PathError::OutsideRoot)
++        ));
++    }
++
++    #[cfg(unix)]
++    #[test]
++    fn blocks_symlinks_that_escape_the_folder() {
++        let tmp = TempRoot::new("symlink");
++        let root = tmp.workspace();
++        std::os::unix::fs::symlink(tmp.0.join("secret.txt"), tmp.0.join("workspace/link.txt"))
++            .unwrap();
++        assert_eq!(
++            resolve_inside(&root, "link.txt"),
++            Err(PathError::OutsideRoot)
++        );
++    }
++
++    #[test]
++    fn reports_missing_path_and_missing_root() {
++        let tmp = TempRoot::new("missing");
++        let root = tmp.workspace();
++        assert_eq!(resolve_inside(&root, "nao-existe.rs"), Err(PathError::NotFound));
++        assert_eq!(
++            resolve_inside("/pasta/que/nao/existe/grifo", "x"),
++            Err(PathError::RootUnavailable)
++        );
++    }
++
++    #[test]
++    fn resolve_file_requires_a_regular_file_within_the_limit() {
++        let tmp = TempRoot::new("file");
++        let root = PathBuf::from(tmp.workspace());
++
++        assert!(resolve_file(&root, "src/main.rs", MAX_FILE_BYTES).is_ok());
++        assert_eq!(
++            resolve_file(&root, "   ", MAX_FILE_BYTES),
++            Err(PathError::EmptyPath)
++        );
++        assert_eq!(
++            resolve_file(&root, "src", MAX_FILE_BYTES),
++            Err(PathError::NotRegularFile)
++        );
++        assert_eq!(
++            resolve_file(&root, "src/main.rs", 4),
++            Err(PathError::TooLarge { limit_bytes: 4 })
++        );
++        assert_eq!(
++            resolve_file(&root, "../secret.txt", MAX_FILE_BYTES),
++            Err(PathError::OutsideRoot)
++        );
++    }
++}
+diff --git a/src/git.rs b/src/system/git.rs
+similarity index 99%
+rename from src/git.rs
+rename to src/system/git.rs
+index 83cb526..5c73c01 100644
+--- a/src/git.rs
++++ b/src/system/git.rs
+@@ -5,7 +5,7 @@
+ //! altera arquivos, branches ou commits do repositório. A raiz Git precisa ser
+ //! exatamente a pasta autorizada pelo usuário.
+ 
+-use crate::git_history::{self, GitCommitRecord};
++use crate::system::git_history::{self, GitCommitRecord};
+ use serde_json::{json, Value};
+ use std::io::Read;
+ use std::path::{Path, PathBuf};
+diff --git a/src/git_history.rs b/src/system/git_history.rs
+similarity index 100%
+rename from src/git_history.rs
+rename to src/system/git_history.rs
+diff --git a/src/system/mod.rs b/src/system/mod.rs
+new file mode 100644
+index 0000000..66cfa94
+--- /dev/null
++++ b/src/system/mod.rs
+@@ -0,0 +1,60 @@
++//! Módulo Sistema: tudo que fala com o computador local.
++//!
++//! Responsabilidades: pasta autorizada, resolução segura de caminhos, leitura/escrita de
++//! arquivos, inventário e projetos, Git, índice de símbolos e Tree.
++//!
++//! Regra de dependência: este módulo **não conhece** `crate::intelligence` nem
++//! `crate::server`. Ele funciona com todas as IAs desligadas. Quem precisa de uma
++//! capacidade local (Single IA, Orquestrador, Tree, Sentinela, AntHAT, API HTTP) pede a
++//! operação a este módulo; ele valida o escopo e executa.
++
++pub mod config;
++pub mod filesystem;
++pub mod git;
++pub mod git_history;
++pub mod symbols;
++pub mod tree;
++pub mod workspace;
++
++#[cfg(test)]
++mod architecture_tests {
++    use std::path::{Path, PathBuf};
++
++    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
++        for entry in std::fs::read_dir(dir).unwrap().flatten() {
++            let path = entry.path();
++            if path.is_dir() {
++                rust_files(&path, out);
++            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
++                out.push(path);
++            }
++        }
++    }
++
++    /// O Sistema nunca pode depender das Inteligências nem do servidor HTTP.
++    #[test]
++    fn system_module_does_not_depend_on_intelligence_or_server() {
++        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/system");
++        let this_file = root.join("mod.rs");
++        let forbidden = [
++            concat!("crate::", "intelligence"),
++            concat!("crate::", "server"),
++        ];
++        let mut files = Vec::new();
++        rust_files(&root, &mut files);
++
++        let mut violations = Vec::new();
++        for file in files.into_iter().filter(|f| f != &this_file) {
++            let text = std::fs::read_to_string(&file).unwrap();
++            for needle in forbidden {
++                if text.contains(needle) {
++                    violations.push(format!("{} usa {needle}", file.display()));
++                }
++            }
++        }
++        assert!(
++            violations.is_empty(),
++            "O módulo Sistema não pode depender de IA/servidor: {violations:?}"
++        );
++    }
++}
+diff --git a/src/symbols.rs b/src/system/symbols.rs
+similarity index 100%
+rename from src/symbols.rs
+rename to src/system/symbols.rs
+diff --git a/src/tree.rs b/src/system/tree.rs
+similarity index 100%
+rename from src/tree.rs
+rename to src/system/tree.rs
+diff --git a/src/modules/workspace/inventory.rs b/src/system/workspace/inventory.rs
+similarity index 98%
+rename from src/modules/workspace/inventory.rs
+rename to src/system/workspace/inventory.rs
+index 4a82dd7..2faabf7 100644
+--- a/src/modules/workspace/inventory.rs
++++ b/src/system/workspace/inventory.rs
+@@ -1,8 +1,7 @@
+ //! Inventário leve e limitado da pasta autorizada do projeto.
+ use crate::{
+-    config::SystemConfig,
+     core::{scheduler::TaskHandler, task::TaskClass},
+-    server::SharedSystemConfig,
++    system::config::{SharedSystemConfig, SystemConfig},
+ };
+ use async_trait::async_trait;
+ use serde_json::{json, Value};
+diff --git a/src/modules/workspace/mod.rs b/src/system/workspace/mod.rs
+similarity index 100%
+rename from src/modules/workspace/mod.rs
+rename to src/system/workspace/mod.rs
+diff --git a/src/modules/workspace/projects.rs b/src/system/workspace/projects.rs
+similarity index 100%
+rename from src/modules/workspace/projects.rs
+rename to src/system/workspace/projects.rs
+diff --git a/web/shared/shared.js b/web/shared/shared.js
+index 2b6f072..b86ed0a 100644
+--- a/web/shared/shared.js
++++ b/web/shared/shared.js
+@@ -663,7 +663,6 @@ function getConfig() {
+         base_url: el.llamafileInput.value.trim(),
+         api_key: el.apiKeyInput ? el.apiKeyInput.value.trim() : "",
+         model: el.modelInput ? el.modelInput.value.trim() : "",
+-        agent_folder: el.folderInput ? el.folderInput.value.trim() : "",
+     };
+ }
+ 
+@@ -675,8 +674,13 @@ function applyConfig(config) {
+     if (el.apiKeyInput) el.apiKeyInput.value = "";
+     keyAlreadySaved = !!config.api_key_set;
+     syncProvider();
+-    if (el.folderInput) el.folderInput.value = config.agent_folder || "";
+-    if (el.folderLabel) el.folderLabel.textContent = `Pasta autorizada: ${config.agent_folder}`;
++    // A pasta pertence ao módulo Sistema: só atualiza a tela se a resposta a trouxer.
++    if (config.agent_folder !== undefined) {
++        if (el.folderInput) el.folderInput.value = config.agent_folder || "";
++        if (el.folderLabel) el.folderLabel.textContent = config.agent_folder
++            ? `Pasta autorizada: ${config.agent_folder}`
++            : "Pasta autorizada: não definida";
++    }
+     configured = true;
+ }
+ 

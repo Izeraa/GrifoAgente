@@ -39,7 +39,7 @@ Base local padrão: `http://127.0.0.1:3000`.
 - A rota de patch exige `write: true`, hash SHA-256 esperado e trecho literal único.
 - O patch cria backup e revalida o arquivo antes de substituir.
 - Não remover canonicalização, bloqueio de traversal ou verificação de hash.
-- Confira os limites em `server.rs` e `runner.rs`; limites de rota HTTP e ferramentas Yoagent não são necessariamente idênticos.
+- Confira os limites em `server.rs` e `intelligence/single.rs`; limites de rota HTTP e ferramentas Yoagent não são necessariamente idênticos.
 
 ## 3. Gerenciador de Projetos
 
@@ -91,7 +91,7 @@ O índice é lexical e precisa ser atualizado após alterações. Não resolve c
 | GET | `/api/tree/manifest` | Rota de compatibilidade para manifesto |
 | GET | `/api/tree/functions` | Rota de compatibilidade para funções |
 
-Cada subprojeto tem seu banco SQLite. Consulte `src/tree.rs` e `docs/SQLITE-ARCHITECTURE.md` para schema e semântica de relações.
+Cada subprojeto tem seu banco SQLite. Consulte `src/system/tree.rs` e `docs/SQLITE-ARCHITECTURE.md` para schema e semântica de relações.
 
 ## 7. Tarefas em segundo plano
 

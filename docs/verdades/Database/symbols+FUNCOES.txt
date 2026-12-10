@@ -6,31 +6,31 @@ LEITURA CORRETA
 - 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
 - 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
 
-MÓDULO src/symbols.rs
+MÓDULO src/system/symbols.rs
 A. Infraestrutura (conexão, criação de schema, validação)
-- src/symbols.rs:106 privada db_path() — abre/valida a conexão
-- src/symbols.rs:135 pub initialize() — cria o schema e grava user_version
-- src/symbols.rs:162 privada validate_schema() — valida o schema
-- src/symbols.rs:175 privada connect() — abre/valida a conexão
+- src/system/symbols.rs:106 privada db_path() — abre/valida a conexão
+- src/system/symbols.rs:135 pub initialize() — cria o schema e grava user_version
+- src/system/symbols.rs:162 privada validate_schema() — valida o schema
+- src/system/symbols.rs:175 privada connect() — abre/valida a conexão
 B. Funções que acessam tabelas deste banco
-- src/symbols.rs:184 pub fn index(workspace:&str)->Result<Value,String>
+- src/system/symbols.rs:184 pub fn index(workspace:&str)->Result<Value,String>
     tabelas: code_symbols: apaga/grava; code_calls: apaga/grava
     chamada por: (nenhum chamador direto em outro arquivo encontrado)
-- src/symbols.rs:216 pub fn impact(workspace:&str,path:&str)->Result<Value,String>
+- src/system/symbols.rs:216 pub fn impact(workspace:&str,path:&str)->Result<Value,String>
     tabelas: code_symbols: lê; code_calls: lê
     chamada por: (nenhum chamador direto em outro arquivo encontrado)
-- src/symbols.rs:238 pub fn changed_symbols(workspace:&str,path:&str)->Result<Value,String>
+- src/system/symbols.rs:238 pub fn changed_symbols(workspace:&str,path:&str)->Result<Value,String>
     tabelas: code_symbols: lê
     chamada por: (nenhum chamador direto em outro arquivo encontrado)
 C. API pública sem SQL próprio (delega a outras funções)
-- src/symbols.rs:289 fn changed_symbols_async(workspace:String,path:String)->Result<Value,String> — chamada por src/runner.rs:execute(), src/server.rs:symbols_changed()
-- src/symbols.rs:293 fn index_async(workspace:String)->Result<Value,String> — chamada por src/runner.rs:execute(), src/server.rs:symbols_index()
-- src/symbols.rs:294 fn impact_async(workspace:String,path:String)->Result<Value,String> — chamada por src/runner.rs:execute(), src/server.rs:symbols_impact()
+- src/system/symbols.rs:289 fn changed_symbols_async(workspace:String,path:String)->Result<Value,String> — chamada por src/intelligence/single.rs:execute(), src/server.rs:symbols_changed()
+- src/system/symbols.rs:293 fn index_async(workspace:String)->Result<Value,String> — chamada por src/intelligence/single.rs:execute(), src/server.rs:symbols_index()
+- src/system/symbols.rs:294 fn impact_async(workspace:String,path:String)->Result<Value,String> — chamada por src/intelligence/single.rs:execute(), src/server.rs:symbols_impact()
 D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
-- src/symbols.rs:302 extracts_function_spans_and_call_references
-- src/symbols.rs:319 extracts_non_function_declarations
-- src/symbols.rs:327 creates_versioned_symbols_database_and_passes_integrity_check
-- src/symbols.rs:345 refuses_unknown_nonempty_database_without_modifying_it
+- src/system/symbols.rs:302 extracts_function_spans_and_call_references
+- src/system/symbols.rs:319 extracts_non_function_declarations
+- src/system/symbols.rs:327 creates_versioned_symbols_database_and_passes_integrity_check
+- src/system/symbols.rs:345 refuses_unknown_nonempty_database_without_modifying_it
 
 E. Acessos às tabelas deste banco feitos por OUTROS módulos
 - (nenhum)

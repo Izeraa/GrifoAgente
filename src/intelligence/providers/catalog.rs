@@ -246,8 +246,8 @@ async fn list(Path(id): Path<i64>) -> Response {
         .into_response()
 }
 
-pub fn routes() -> Router<crate::server::SharedConfig> {
-    Router::<crate::server::SharedConfig>::new()
+pub fn routes() -> Router<crate::intelligence::config::SharedConfig> {
+    Router::<crate::intelligence::config::SharedConfig>::new()
         .route("/api/providers/{id}/discover", post(discover))
         .route("/api/providers/{id}/models", get(list))
 }

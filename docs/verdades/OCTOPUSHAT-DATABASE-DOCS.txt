@@ -189,7 +189,7 @@ APIs:
 - load_all_workspace_tree_knowledge() -> Result<KnowledgeBundle, String>
 
 Propriedade e fluxo:
-- src/tree.rs continua proprietário do schema, das consultas e da validação das árvores.
+- src/system/tree.rs continua proprietário do schema, das consultas e da validação das árvores.
 - O adaptador consulta tree::load (leitura) e tree::list (inventário).
 - Não abre SQLite diretamente, não grava, não migra e não altera árvores.
 - Antes de consultar uma árvore, valida o nome e confirma que o caminho canônico
@@ -282,7 +282,7 @@ Implementado:
 - API load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, String>
 
 Propriedade:
-- src/symbols.rs continua proprietário do parser lexical, do schema, da indexação
+- src/system/symbols.rs continua proprietário do parser lexical, do schema, da indexação
   e das operações de análise de impacto.
 - O adaptador não percorre arquivos Rust, não executa parser e não indexa novamente.
 - Foi adicionada em symbols.rs a API knowledge_snapshot(workspace, symbol_offset,
@@ -333,7 +333,7 @@ Implementado:
 - API load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, String>
 
 Propriedade e leitura:
-- src/git_history.rs continua proprietário do schema, da persistência e das consultas
+- src/system/git_history.rs continua proprietário do schema, da persistência e das consultas
   do histórico Git.
 - Foi adicionada em git_history.rs a API knowledge_snapshot(workspace, offset, limit).
 - A API resolve o workspace para caminho canônico, calcula a mesma identidade usada

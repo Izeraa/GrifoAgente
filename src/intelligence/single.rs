@@ -16,7 +16,7 @@
 
 use async_trait::async_trait;
 use axum::{
-    extract::State,
+    extract::{Extension, State},
     http::StatusCode,
     response::{
         sse::{Event, KeepAlive, Sse},
@@ -40,9 +40,10 @@ use yoagent::{
     ToolContext, Usage,
 };
 
-use crate::config::AgentConfig;
-use crate::git;
-use crate::server::SharedConfig;
+use crate::intelligence::config::{AgentConfig, SharedConfig};
+use crate::system::config::{current_folder, SharedSystemConfig};
+use crate::system::filesystem::{self, PathError};
+use crate::system::git;
 
 /// Janela de contexto que o Yoagent assume para o modelo. Ajuste para o
 /// valor com que o Llamafile foi iniciado (opção -c / --ctx-size).
@@ -144,44 +145,22 @@ fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
     tools
 }
 
-const MAX_WORKSPACE_FILE_BYTES: u64 = 200_000;
+const MAX_WORKSPACE_FILE_BYTES: u64 = filesystem::MAX_FILE_BYTES;
 
+/// A IA não decide o que está dentro da pasta autorizada: pede ao módulo Sistema
+/// (`system::filesystem`) e apenas traduz o motivo da recusa para erro de ferramenta.
 fn resolve_workspace_file(root: &Path, requested: &str) -> Result<PathBuf, ToolError> {
-    let canonical_root = root
-        .canonicalize()
-        .map_err(|e| ToolError::Failed(format!("Pasta autorizada indisponível: {e}")))?;
-    let requested_path = Path::new(requested.trim());
-    if requested.trim().is_empty() {
-        return Err(ToolError::InvalidArgs(
-            "Informe o caminho do arquivo.".into(),
-        ));
-    }
-    let candidate = if requested_path.is_absolute() {
-        requested_path.to_path_buf()
-    } else {
-        canonical_root.join(requested_path)
-    };
-    let canonical = candidate
-        .canonicalize()
-        .map_err(|e| ToolError::NotFound(format!("Arquivo não encontrado: {e}")))?;
-    if !canonical.starts_with(&canonical_root) {
-        return Err(ToolError::InvalidArgs(
-            "Caminho fora da pasta autorizada.".into(),
-        ));
-    }
-    let metadata = std::fs::metadata(&canonical)
-        .map_err(|e| ToolError::Failed(format!("Não foi possível consultar o arquivo: {e}")))?;
-    if !metadata.is_file() {
-        return Err(ToolError::InvalidArgs(
-            "O caminho não é um arquivo regular.".into(),
-        ));
-    }
-    if metadata.len() > MAX_WORKSPACE_FILE_BYTES {
-        return Err(ToolError::InvalidArgs(
-            "Arquivo excede o limite de 200 KB.".into(),
-        ));
-    }
-    Ok(canonical)
+    filesystem::resolve_file(root, requested, MAX_WORKSPACE_FILE_BYTES).map_err(|error| {
+        let message = error.to_string();
+        match error {
+            PathError::NotFound => ToolError::NotFound(message),
+            PathError::RootUnavailable | PathError::Io(_) => ToolError::Failed(message),
+            PathError::EmptyPath
+            | PathError::OutsideRoot
+            | PathError::NotRegularFile
+            | PathError::TooLarge { .. } => ToolError::InvalidArgs(message),
+        }
+    })
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -457,7 +436,7 @@ impl AgentTool for SymbolIndexTool {
         json!({"type":"object","properties":{},"required":[]})
     }
     async fn execute(&self, _params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
-        let result = crate::symbols::index_async(self.root.to_string_lossy().to_string())
+        let result = crate::system::symbols::index_async(self.root.to_string_lossy().to_string())
             .await
             .map_err(ToolError::Failed)?;
         Ok(ToolResult {
@@ -491,7 +470,7 @@ impl AgentTool for ChangedSymbolsTool {
         let path = params["path"]
             .as_str()
             .ok_or_else(|| ToolError::InvalidArgs("Informe path.".into()))?;
-        let result = crate::symbols::changed_symbols_async(
+        let result = crate::system::symbols::changed_symbols_async(
             self.root.to_string_lossy().to_string(),
             path.to_string(),
         )
@@ -529,7 +508,7 @@ impl AgentTool for SymbolImpactTool {
             .as_str()
             .ok_or_else(|| ToolError::InvalidArgs("Informe path.".into()))?;
         let result =
-            crate::symbols::impact_async(self.root.to_string_lossy().to_string(), path.to_string())
+            crate::system::symbols::impact_async(self.root.to_string_lossy().to_string(), path.to_string())
                 .await
                 .map_err(ToolError::Failed)?;
         Ok(ToolResult {
@@ -683,6 +662,11 @@ fn describe_params(schema: &Value) -> String {
 }
 
 fn system_prompt(folder: &str, tools: &[Box<dyn AgentTool>], free_mode: bool) -> String {
+    let folder = if folder.trim().is_empty() {
+        "nenhuma ainda (o usuário não autorizou uma pasta)"
+    } else {
+        folder
+    };
     let mut prompt = if free_mode {
         format!(
             "Você é uma IA externa trabalhando por meio do Grifo Agente. \
@@ -942,7 +926,11 @@ async fn mark_mission_interrupted(mission_id: Option<i64>) {
                 .await;
     }
 }
-pub async fn chat(State(state): State<SharedConfig>, Json(input): Json<ChatRequest>) -> Response {
+pub async fn chat(
+    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
+    Json(input): Json<ChatRequest>,
+) -> Response {
     let config: AgentConfig = match state.read().await.clone() {
         Some(config) => config,
         None => {
@@ -955,7 +943,7 @@ pub async fn chat(State(state): State<SharedConfig>, Json(input): Json<ChatReque
 
     // A seleção global tem precedência. Erros na IA principal escolhida são
     // apresentados ao usuário; não trocamos silenciosamente para outro modelo.
-    let selected_config = match crate::provider_runtime::select(&config).await {
+    let selected_config = match crate::intelligence::providers::runtime::select().await {
         Ok(value) => value,
         Err(error) => return json_error(StatusCode::BAD_GATEWAY, &error),
     };
@@ -999,7 +987,14 @@ pub async fn chat(State(state): State<SharedConfig>, Json(input): Json<ChatReque
 
     let use_tools = input.tools || input.write;
     let write = input.write;
-    let folder = config.agent_folder.clone();
+    // A pasta autorizada vem do módulo Sistema; a configuração da IA não a conhece.
+    let folder = current_folder(&system_state).await.unwrap_or_default();
+    if use_tools && folder.trim().is_empty() {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "Configure a pasta autorizada antes de usar as ferramentas do Grifo.",
+        );
+    }
     let api_key = config.api_key_or_dummy();
 
     let mission_task_id = extract_work_task_id(&last.content);

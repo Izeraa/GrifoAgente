@@ -20,7 +20,7 @@ Ferramentas do Yoagent (list_files, read_file, search, write_file, edit_file)
     devolve o resultado. Não precisa de --jinja nem de nada especial no
     Llamafile do celular.
 
-Ajustes no código (src/runner.rs):
+Ajustes no código (src/intelligence/single.rs):
   CONTEXT_TOKENS    = tamanho de contexto do Llamafile (-c)
   MAX_OUTPUT_TOKENS = limite de tokens por resposta
 
@@ -87,7 +87,7 @@ SendSqlite(file_name) — manda uma árvore (.sqlite) para a IA
   Chat:    /enviar-arvore [subprojeto] | <objetivo>   (sem "|" usa a árvore "principal")
   Editor:  botão "📨 Enviar à IA" (leva o prompt pronto para o chat do Modo Grifo)
   API:     GET /api/trees/{nome}/prompt?goal=...&sub=1   (sub=0 = sem os subprojetos)
-  O texto do prompt fica nas constantes PROMPT_* em src/tree.rs.
+  O texto do prompt fica nas constantes PROMPT_* em src/system/tree.rs.
 
 Estrutura .txt (editor da árvore → botão "Estrutura .txt")
   - Cole ou carregue uma árvore em texto (├── └── │, ícones 📁📄 e "← descrição") e clique em "Criar na árvore":

@@ -11,14 +11,12 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::RwLock;
 use tower_http::services::ServeDir;
 
-use crate::config::{AgentConfig, SystemConfig};
-use crate::tree;
-
-pub type SharedConfig = Arc<RwLock<Option<AgentConfig>>>;
-pub type SharedSystemConfig = Arc<RwLock<Option<SystemConfig>>>;
+use crate::intelligence::config::{AgentConfig, SharedConfig};
+use crate::system::config::{current_folder, SharedSystemConfig, SystemConfig};
+use crate::system::filesystem;
+use crate::system::tree;
 
 #[derive(Debug, Deserialize)]
 struct SubmitTaskInput {
@@ -127,11 +125,11 @@ struct ArchiveConversationBody {
 }
 
 async fn archive_project_conversation(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Json(body): Json<ArchiveConversationBody>,
 ) -> Response {
-    let workspace = match state.read().await.as_ref() {
-        Some(config) => config.agent_folder.clone(),
+    let workspace = match current_folder(&system_state).await {
+        Some(folder) => folder,
         None => {
             return error_response(
                 StatusCode::BAD_REQUEST,
@@ -157,12 +155,11 @@ async fn archive_project_conversation(
     }
 }
 
-async fn get_work_task_context(State(state): State<SharedConfig>, Path(id): Path<i64>) -> Response {
-    let workspace = state
-        .read()
-        .await
-        .as_ref()
-        .map(|config| config.agent_folder.clone());
+async fn get_work_task_context(
+    Extension(system_state): Extension<SharedSystemConfig>,
+    Path(id): Path<i64>,
+) -> Response {
+    let workspace = current_folder(&system_state).await;
     match tokio::task::spawn_blocking(move || {
         crate::ant_hat::context_packet_with_workspace(id, workspace.as_deref())
     })
@@ -180,14 +177,10 @@ async fn get_work_task_context(State(state): State<SharedConfig>, Path(id): Path
 }
 
 async fn create_work_task_handoff(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Path(id): Path<i64>,
 ) -> Response {
-    let workspace = state
-        .read()
-        .await
-        .as_ref()
-        .map(|config| config.agent_folder.clone());
+    let workspace = current_folder(&system_state).await;
     match tokio::task::spawn_blocking(move || {
         crate::ant_hat::create_handoff_with_workspace(id, workspace.as_deref())
     })
@@ -271,12 +264,11 @@ async fn get_work_task_status_history(Path(id): Path<i64>) -> Response {
     }
 }
 
-async fn get_work_task_packet(State(state): State<SharedConfig>, Path(id): Path<i64>) -> Response {
-    let workspace = state
-        .read()
-        .await
-        .as_ref()
-        .map(|config| config.agent_folder.clone());
+async fn get_work_task_packet(
+    Extension(system_state): Extension<SharedSystemConfig>,
+    Path(id): Path<i64>,
+) -> Response {
+    let workspace = current_folder(&system_state).await;
     match tokio::task::spawn_blocking(move || {
         crate::ant_hat::context_packet_with_workspace(id, workspace.as_deref())
     })
@@ -363,7 +355,7 @@ fn valid_provider_slug(value: &str) -> bool {
 }
 
 fn provider_public(
-    record: &crate::provider_store::ProviderConnectionRecord,
+    record: &crate::intelligence::providers::store::ProviderConnectionRecord,
     api_key_set: bool,
 ) -> Value {
     json!({
@@ -382,7 +374,7 @@ async fn list_providers() -> Response {
             return error_response(StatusCode::INTERNAL_SERVER_ERROR, error).into_response()
         }
     };
-    match tokio::task::spawn_blocking(crate::provider_store::list_provider_connections).await {
+    match tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections).await {
         Ok(Ok(records)) => {
             let items: Vec<Value> = records
                 .iter()
@@ -501,7 +493,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
         String::new()
     };
     let saved_id = match tokio::task::spawn_blocking(move || {
-        crate::provider_store::save_provider_connection(
+        crate::intelligence::providers::store::save_provider_connection(
             input.id,
             &input.name,
             &input.provider,
@@ -529,7 +521,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
     let final_ref = format!("provider:{saved_id}");
     let ref_for_db = final_ref.clone();
     match tokio::task::spawn_blocking(move || {
-        crate::provider_store::set_provider_secret_ref(saved_id, &ref_for_db)
+        crate::intelligence::providers::store::set_provider_secret_ref(saved_id, &ref_for_db)
     })
     .await
     {
@@ -556,7 +548,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
     }
 
     let record =
-        match tokio::task::spawn_blocking(crate::provider_store::list_provider_connections).await {
+        match tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections).await {
             Ok(Ok(records)) => records.into_iter().find(|record| record.id == saved_id),
             _ => None,
         };
@@ -569,7 +561,7 @@ async fn save_provider(Json(mut input): Json<ProviderConnectionInput>) -> Respon
 async fn delete_provider(Path(id): Path<i64>) -> Response {
     let _guard = PROVIDER_SECRET_LOCK.lock().await;
     let deleted = match tokio::task::spawn_blocking(move || {
-        crate::provider_store::delete_provider_connection(id)
+        crate::intelligence::providers::store::delete_provider_connection(id)
     })
     .await
     {
@@ -615,7 +607,7 @@ struct ProjectFileQuery {
 }
 
 async fn projects_list() -> Response {
-    match tokio::task::spawn_blocking(crate::modules::workspace::projects::list).await {
+    match tokio::task::spawn_blocking(crate::system::workspace::projects::list).await {
         Ok(Ok(value)) => (StatusCode::OK, Json(value)).into_response(),
         Ok(Err(error)) => error_response(StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
         Err(_) => error_response(
@@ -627,21 +619,20 @@ async fn projects_list() -> Response {
 }
 
 async fn projects_create(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Json(body): Json<CreateProjectBody>,
 ) -> Response {
-    let config = match state.read().await.clone() {
-        Some(config) => config,
+    let workspace = match current_folder(&system_state).await {
+        Some(folder) => folder,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
+            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada primeiro.")
                 .into_response()
         }
     };
     let name = body.name.trim().to_string();
     let relative = body.path.trim().to_string();
-    let workspace = config.agent_folder;
     match tokio::task::spawn_blocking(move || {
-        crate::modules::workspace::projects::create_under_workspace(&name, &relative, &workspace)
+        crate::system::workspace::projects::create_under_workspace(&name, &relative, &workspace)
     })
     .await
     {
@@ -653,7 +644,7 @@ async fn projects_create(
 }
 
 async fn projects_get(Path(id): Path<i64>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::modules::workspace::projects::get(id)).await {
+    match tokio::task::spawn_blocking(move || crate::system::workspace::projects::get(id)).await {
         Ok(Ok(value)) => (StatusCode::OK, Json(value)).into_response(),
         Ok(Err(error)) => error_response(StatusCode::NOT_FOUND, error).into_response(),
         Err(_) => error_response(
@@ -665,7 +656,7 @@ async fn projects_get(Path(id): Path<i64>) -> Response {
 }
 
 async fn projects_refresh(Path(id): Path<i64>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::modules::workspace::projects::refresh(id))
+    match tokio::task::spawn_blocking(move || crate::system::workspace::projects::refresh(id))
         .await
     {
         Ok(Ok(value)) => (StatusCode::OK, Json(value)).into_response(),
@@ -684,7 +675,7 @@ async fn projects_files(
 ) -> Response {
     let directory = query.directory.unwrap_or_default();
     match tokio::task::spawn_blocking(move || {
-        crate::modules::workspace::projects::files(id, &directory)
+        crate::system::workspace::projects::files(id, &directory)
     })
     .await
     {
@@ -700,7 +691,7 @@ async fn projects_files(
 
 async fn projects_file(Path(id): Path<i64>, Query(query): Query<ProjectFileQuery>) -> Response {
     match tokio::task::spawn_blocking(move || {
-        crate::modules::workspace::projects::read_file(id, &query.path)
+        crate::system::workspace::projects::read_file(id, &query.path)
     })
     .await
     {
@@ -718,7 +709,7 @@ async fn projects_symbols(Path(id): Path<i64>, Query(query): Query<ProjectFileQu
         Some(query.path)
     };
     match tokio::task::spawn_blocking(move || {
-        crate::modules::workspace::projects::read_symbols(id, path.as_deref())
+        crate::system::workspace::projects::read_symbols(id, path.as_deref())
     })
     .await
     {
@@ -744,13 +735,13 @@ struct SentinelPowerInput {
     enabled: bool,
 }
 async fn sentinel_runtime_status() -> Response {
-    (StatusCode::OK, Json(crate::llama_runtime::status().await)).into_response()
+    (StatusCode::OK, Json(crate::intelligence::runtime::llama::status().await)).into_response()
 }
 async fn sentinel_runtime_power(Json(input): Json<SentinelPowerInput>) -> Response {
     let result = if input.enabled {
-        crate::llama_runtime::start().await
+        crate::intelligence::runtime::llama::start().await
     } else {
-        crate::llama_runtime::stop().await
+        crate::intelligence::runtime::llama::stop().await
     };
     match result {
         Ok(v) => (StatusCode::OK, Json(v)).into_response(),
@@ -826,7 +817,7 @@ async fn sentinel_task_continuity(Path(id): Path<i64>) -> Response {
 }
 
 async fn get_orchestration_selection() -> Response {
-    match tokio::task::spawn_blocking(crate::orchestration::load).await {
+    match tokio::task::spawn_blocking(crate::intelligence::orchestrator::load).await {
         Ok(Ok(selection)) => (
             StatusCode::OK,
             Json(json!({"success":true,"selection":selection})),
@@ -849,7 +840,7 @@ async fn save_orchestration_selection(Json(input): Json<OrchestrationSelectionIn
         .into_response();
     }
     let records =
-        match tokio::task::spawn_blocking(crate::provider_store::list_provider_connections).await {
+        match tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections).await {
             Ok(Ok(records)) => records,
             _ => {
                 return error_response(
@@ -878,11 +869,11 @@ async fn save_orchestration_selection(Json(input): Json<OrchestrationSelectionIn
         )
         .into_response();
     }
-    let selection = crate::orchestration::Selection {
+    let selection = crate::intelligence::orchestrator::Selection {
         primary_id: input.primary_id,
         alternative_ids: input.alternative_ids,
     };
-    match tokio::task::spawn_blocking(move || crate::orchestration::save(&selection)).await {
+    match tokio::task::spawn_blocking(move || crate::intelligence::orchestrator::save(&selection)).await {
         Ok(Ok(())) => get_orchestration_selection().await,
         _ => error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -972,9 +963,9 @@ pub fn create_router(
             "/api/sentinel/tasks/{id}/continuity",
             get(sentinel_task_continuity),
         )
-        .merge(crate::provider_catalog::routes())
+        .merge(crate::intelligence::providers::catalog::routes())
         .route("/api/test", post(test_connection))
-        .route("/api/chat", post(crate::runner::chat))
+        .route("/api/chat", post(crate::intelligence::single::chat))
         .route("/api/history", get(get_history).post(save_history))
         .route(
             "/api/memory/conversations",
@@ -1044,15 +1035,7 @@ async fn save_config(
             }
         }
     }
-    // A configuração da IA não grava nem valida a pasta. Ela apenas recebe
-    // uma cópia do caminho atual para manter compatibilidade com consumidores legados.
-    input.agent_folder = system_state
-        .read()
-        .await
-        .as_ref()
-        .map(|config| config.agent_folder.clone())
-        .unwrap_or_default();
-
+    // A configuração da IA não conhece a pasta autorizada: ela pertence ao módulo Sistema.
     let config = match input.validate() {
         Ok(config) => config,
         Err(error) => {
@@ -1101,12 +1084,17 @@ async fn save_config(
 
     *state.write().await = Some(config.clone());
 
+    // Somente leitura e só para a resposta: o front-end exibe a pasta ao lado da IA.
+    // A config de IA não guarda nem grava a pasta (ela pertence ao módulo Sistema).
+    let mut public = config.public();
+    public["agent_folder"] = json!(current_folder(&system_state).await.unwrap_or_default());
+
     (
         StatusCode::OK,
         Json(json!({
             "success": true,
             "message": "Configurações salvas.",
-            "config": config.public()
+            "config": public
         })),
     )
 }
@@ -1118,7 +1106,6 @@ struct AgentFolderInput {
 
 /// Salva somente a pasta autorizada, sem validar nem alterar a configuração do provedor.
 async fn save_agent_folder(
-    State(ai_state): State<SharedConfig>,
     Extension(system_state): Extension<SharedSystemConfig>,
     Json(input): Json<AgentFolderInput>,
 ) -> impl IntoResponse {
@@ -1143,11 +1130,6 @@ async fn save_agent_folder(
         );
     }
 
-    // Compatibilidade temporária: consumidores ainda migrando para SystemConfig
-    // recebem o caminho atualizado quando uma configuração de IA já existe.
-    if let Some(ai) = ai_state.write().await.as_mut() {
-        ai.agent_folder = system_config.agent_folder.clone();
-    }
     *system_state.write().await = Some(system_config.clone());
 
     (
@@ -1181,12 +1163,7 @@ async fn get_config(
     State(state): State<SharedConfig>,
     Extension(system_state): Extension<SharedSystemConfig>,
 ) -> impl IntoResponse {
-    let folder = system_state
-        .read()
-        .await
-        .as_ref()
-        .map(|config| config.agent_folder.clone())
-        .unwrap_or_default();
+    let folder = current_folder(&system_state).await.unwrap_or_default();
     match state.read().await.as_ref() {
         Some(config) => {
             let mut public = config.public();
@@ -1307,32 +1284,12 @@ struct PathQuery {
     path: Option<String>,
 }
 
-const MAX_READ_BYTES: u64 = 200_000;
+const MAX_READ_BYTES: u64 = filesystem::MAX_FILE_BYTES;
 
-/// Junta o caminho pedido à pasta autorizada e garante que o resultado
-/// continua dentro dela (bloqueia "../" e links simbólicos para fora).
+/// Resolve um caminho dentro da pasta autorizada. A política de caminhos é do módulo
+/// Sistema (`system::filesystem`); aqui só traduzimos o erro para texto de resposta HTTP.
 fn resolve_inside(root: &str, requested: &str) -> Result<PathBuf, String> {
-    let root = PathBuf::from(root)
-        .canonicalize()
-        .map_err(|_| "A pasta autorizada não existe mais.".to_string())?;
-
-    let requested = requested.trim();
-    // Aceita caminho absoluto desde que comece na pasta autorizada
-    // (é o que /listar mostra e o que o modelo costuma usar)
-    let joined = if std::path::Path::new(requested).starts_with(&root) {
-        PathBuf::from(requested)
-    } else {
-        root.join(requested.trim_start_matches('/'))
-    };
-    let full = joined
-        .canonicalize()
-        .map_err(|_| "Caminho não encontrado.".to_string())?;
-
-    if !full.starts_with(&root) {
-        return Err("Esse caminho está fora da pasta autorizada.".into());
-    }
-
-    Ok(full)
+    filesystem::resolve_inside(root, requested).map_err(|error| error.to_string())
 }
 
 async fn fs_list(
@@ -1470,7 +1427,7 @@ async fn git_sync(
             .into_response()
         }
     };
-    match crate::git::sync_history_async(
+    match crate::system::git::sync_history_async(
         config.agent_folder,
         body.limit.unwrap_or(30).clamp(1, 100),
     )
@@ -1495,7 +1452,7 @@ async fn git_history(
             .into_response()
         }
     };
-    match crate::git::search_history_async(
+    match crate::system::git::search_history_async(
         config.agent_folder,
         query.q.unwrap_or_default(),
         query.limit.unwrap_or(20).clamp(1, 100),
@@ -1518,7 +1475,7 @@ async fn symbols_index(Extension(system_state): Extension<SharedSystemConfig>) -
             .into_response()
         }
     };
-    match crate::symbols::index_async(config.agent_folder).await {
+    match crate::system::symbols::index_async(config.agent_folder).await {
         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
     }
@@ -1548,7 +1505,7 @@ async fn symbols_changed(
             .into_response()
         }
     };
-    match crate::symbols::changed_symbols_async(config.agent_folder, query.path).await {
+    match crate::system::symbols::changed_symbols_async(config.agent_folder, query.path).await {
         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
     }
@@ -1568,7 +1525,7 @@ async fn symbols_impact(
             .into_response()
         }
     };
-    match crate::symbols::impact_async(config.agent_folder, query.path).await {
+    match crate::system::symbols::impact_async(config.agent_folder, query.path).await {
         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
     }
@@ -1615,7 +1572,7 @@ async fn git_inspect(
             .into_response()
         }
     };
-    match crate::git::inspect_async(config.agent_folder, operation, query.limit.unwrap_or(10)).await
+    match crate::system::git::inspect_async(config.agent_folder, operation, query.limit.unwrap_or(10)).await
     {
         Ok(result) => (StatusCode::OK, Json(result)).into_response(),
         Err(error) => error_response(StatusCode::BAD_REQUEST, error).into_response(),
@@ -1831,7 +1788,7 @@ async fn fs_patch(
 
 #[derive(Debug, Deserialize)]
 struct HistoryPayload {
-    messages: Vec<crate::runner::ChatMessage>,
+    messages: Vec<crate::intelligence::single::ChatMessage>,
 }
 
 async fn get_history() -> axum::response::Response {
@@ -2109,13 +2066,22 @@ não use markdown, numeração nem marcadores. Se não houver funções, respond
 
 async fn trees_analyze(
     State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Path(name): Path<String>,
     Json(body): Json<AnalyzeBody>,
 ) -> Response {
+    // A análise usa duas capacidades independentes: a IA (config de modelo) e o Sistema (pasta).
     let config = match state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
+            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações da IA primeiro.")
+                .into_response()
+        }
+    };
+    let folder = match current_folder(&system_state).await {
+        Some(folder) => folder,
+        None => {
+            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada primeiro.")
                 .into_response()
         }
     };
@@ -2126,7 +2092,7 @@ async fn trees_analyze(
         )
         .into_response();
     }
-    let file = match resolve_inside(&config.agent_folder, &body.path) {
+    let file = match resolve_inside(&folder, &body.path) {
         Ok(path) => path,
         Err(error) => return error_response(StatusCode::BAD_REQUEST, error).into_response(),
     };
@@ -2180,7 +2146,7 @@ async fn trees_analyze(
                 parts.len(),
                 part
             );
-            match crate::llm::complete(&config, ANALYZE_SYSTEM, &user, out_tokens(ctx)).await {
+            match crate::intelligence::llm::complete(&config, ANALYZE_SYSTEM, &user, out_tokens(ctx)).await {
                 Ok(text) => {
                     answers.push_str(&text);
                     answers.push('\n');

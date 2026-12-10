@@ -20,7 +20,7 @@ fn tree_path(name: &str) -> PathBuf {
 
 /// Carrega uma árvore específica usando exclusivamente a API read-only de tree.rs.
 pub fn load_workspace_tree_knowledge(name: &str) -> Result<KnowledgeBundle, String> {
-    if !crate::tree::valid(name) {
+    if !crate::system::tree::valid(name) {
         return Err("Nome de workspace inválido para consulta da árvore.".into());
     }
 
@@ -48,7 +48,7 @@ pub fn load_workspace_tree_knowledge(name: &str) -> Result<KnowledgeBundle, Stri
         return Err("O caminho da árvore está fora do diretório autorizado.".into());
     }
 
-    let graph = crate::tree::load(name)?;
+    let graph = crate::system::tree::load(name)?;
     let content = serde_json::to_string_pretty(&graph)
         .map_err(|error| format!("Não foi possível serializar a árvore '{name}': {error}"))?;
 
@@ -86,7 +86,7 @@ pub fn load_workspace_tree_knowledge(name: &str) -> Result<KnowledgeBundle, Stri
 /// Descobre as árvores existentes pela API do módulo proprietário e carrega até o limite
 /// do pacote. Falhas individuais são registradas sem interromper as demais consultas.
 pub fn load_all_workspace_tree_knowledge() -> Result<KnowledgeBundle, String> {
-    let listing = crate::tree::list()?;
+    let listing = crate::system::tree::list()?;
     let names = listing
         .get("trees")
         .and_then(Value::as_array)
@@ -142,7 +142,7 @@ mod tests {
     #[test]
     fn loads_existing_tree_through_owner_module_as_observed() {
         let _guard = crate::storage::paths::TestDataDir::new("octopus-tree-adapter");
-        crate::tree::create("Projeto Teste").unwrap();
+        crate::system::tree::create("Projeto Teste").unwrap();
 
         let bundle = load_workspace_tree_knowledge("Projeto Teste").unwrap();
         assert_eq!(bundle.items.len(), 1);

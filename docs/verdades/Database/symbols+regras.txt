@@ -12,17 +12,17 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 - Escritor declarado: symbols.rs — indexação lexical sob demanda.
 - Leitores declarados: symbols.rs — análise de impacto e símbolos alterados; consumidores adicionais devem usar a API do módulo.
 - Reconstruível: SIM, somente dados derivados
-- Módulo que define o schema: src/symbols.rs  [CÓDIGO]
+- Módulo que define o schema: src/system/symbols.rs  [CÓDIGO]
 
 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
-- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/symbols.rs]
-- foreign_keys=ON: SIM (src/symbols.rs:142).  [VERIFICADO por padrão no código]
-- busy_timeout=5s: SIM (src/symbols.rs:141).  [VERIFICADO por padrão no código]
+- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/system/symbols.rs]
+- foreign_keys=ON: SIM (src/system/symbols.rs:142).  [VERIFICADO por padrão no código]
+- busy_timeout=5s: SIM (src/system/symbols.rs:141).  [VERIFICADO por padrão no código]
 - journal_mode=WAL: NÃO detectado.  [VERIFICADO por padrão no código]
-- recusa user_version diferente de 0/1: SIM (src/symbols.rs:147).  [VERIFICADO por padrão no código]
-- recusa banco não vazio sem versão: SIM (src/symbols.rs:154).  [VERIFICADO por padrão no código]
-- cria schema em transação (BEGIN IMMEDIATE): SIM (src/symbols.rs:157).  [VERIFICADO por padrão no código]
-- valida tabelas esperadas (validate_schema): SIM (src/symbols.rs:162).  [VERIFICADO por padrão no código]
+- recusa user_version diferente de 0/1: SIM (src/system/symbols.rs:147).  [VERIFICADO por padrão no código]
+- recusa banco não vazio sem versão: SIM (src/system/symbols.rs:154).  [VERIFICADO por padrão no código]
+- cria schema em transação (BEGIN IMMEDIATE): SIM (src/system/symbols.rs:157).  [VERIFICADO por padrão no código]
+- valida tabelas esperadas (validate_schema): SIM (src/system/symbols.rs:162).  [VERIFICADO por padrão no código]
 
 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
 - PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
@@ -37,7 +37,7 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
    SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
 - code_symbols.repo_id / code_calls.repo_id -> SHA-256 do caminho canônico do workspace (texto)
     como funciona: calculado por symbols::repo_id; mesma derivação de git_history::repository_id, mas código duplicado em dois módulos
-    evidência: src/symbols.rs:182; src/symbols.rs:182  [VERIFICADO]
+    evidência: src/system/symbols.rs:182; src/system/symbols.rs:182  [VERIFICADO]
 
 5. ACESSO À TABELA FORA DO MÓDULO PROPRIETÁRIO  [VERIFICADO por análise estática de SQL]
 - Nenhum acesso encontrado.

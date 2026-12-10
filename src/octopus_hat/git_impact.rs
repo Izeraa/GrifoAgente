@@ -20,7 +20,7 @@ pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, S
     let root = PathBuf::from(workspace)
         .canonicalize()
         .map_err(|e| format!("Pasta autorizada indisponível: {e}"))?;
-    let changes = crate::git_history::search_changed_files(
+    let changes = crate::system::git_history::search_changed_files(
         &root.to_string_lossy(),
         query,
         limit.clamp(1, 30) * 10,
@@ -39,7 +39,7 @@ pub fn impact_map(workspace: &str, query: &str, limit: usize) -> Result<Value, S
             unmatched.push(json!({"commit":short_hash,"path":changed_path,"reason":"arquivo ausente ou fora da pasta autorizada"}));
             continue;
         };
-        let linked = crate::tree::impact_for_file(&root, &changed_abs);
+        let linked = crate::system::tree::impact_for_file(&root, &changed_abs);
         if linked.is_empty() {
             unmatched.push(json!({"commit":short_hash,"path":changed_path,"reason":"arquivo ainda não está vinculado a um nó de árvore"}));
         } else {

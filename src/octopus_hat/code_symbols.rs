@@ -20,7 +20,7 @@ pub fn load_code_symbol_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
 
     loop {
         let snapshot =
-            crate::symbols::knowledge_snapshot(workspace, symbol_offset, call_offset, PAGE_SIZE)?;
+            crate::system::symbols::knowledge_snapshot(workspace, symbol_offset, call_offset, PAGE_SIZE)?;
         let symbols = snapshot
             .get("symbols")
             .and_then(Value::as_array)
@@ -132,7 +132,7 @@ mod tests {
         )
         .unwrap();
 
-        crate::symbols::index(workspace.to_str().unwrap()).unwrap();
+        crate::system::symbols::index(workspace.to_str().unwrap()).unwrap();
         let database = crate::storage::paths::data_file(crate::storage::paths::DB_SYMBOLS);
         let before = std::fs::read(&database).unwrap();
         let bundle = load_code_symbol_knowledge(workspace.to_str().unwrap()).unwrap();

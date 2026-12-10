@@ -1,33 +1,22 @@
 mod ant_hat;
-mod config;
 mod core;
 mod database;
 mod database_intelligence;
-mod git;
-mod git_history;
 mod handoff;
 mod history_memory;
 mod indices;
-mod llama_runtime;
-mod llm;
-mod modules;
+mod intelligence;
 mod octopus_hat;
-mod orchestration;
-mod provider_catalog;
-mod provider_runtime;
-mod provider_store;
-mod providers;
-mod runner;
 mod sentinel;
 mod server;
 mod storage;
-mod symbols;
-mod tree;
+mod system;
 
-use config::{AgentConfig, SystemConfig};
 use core::{resource_budget::ResourceBudget, scheduler::TaskScheduler};
-use server::{create_router, SharedConfig};
+use intelligence::config::{AgentConfig, SharedConfig};
+use server::create_router;
 use std::sync::Arc;
+use system::config::{SharedSystemConfig, SystemConfig};
 use tokio::sync::RwLock;
 
 #[tokio::main]
@@ -117,12 +106,6 @@ async fn main() {
         }),
     };
 
-    let mut saved_config = saved_config;
-    if let (Some(ai), Some(system)) = (saved_config.as_mut(), saved_system_config.as_ref()) {
-        // Compatibilidade temporária com consumidores ainda migrando para SystemConfig.
-        ai.agent_folder = system.agent_folder.clone();
-    }
-
     if startup.degraded() {
         eprintln!(
             "Modo degradado: os bancos SQLite não foram inicializados para não criar bancos novos \
@@ -132,10 +115,10 @@ async fn main() {
         if let Err(error) = database::initialize() {
             eprintln!("Erro ao inicializar banco SQLite: {error}");
         }
-        if let Err(error) = provider_store::initialize() {
+        if let Err(error) = intelligence::providers::store::initialize() {
             eprintln!("Erro ao inicializar conexões de provedores: {error}");
         }
-        if let Err(error) = git_history::initialize() {
+        if let Err(error) = system::git_history::initialize() {
             eprintln!("Erro ao inicializar histórico Git: {error}");
         }
         if let Err(error) = indices::initialize() {
@@ -147,10 +130,10 @@ async fn main() {
         if let Err(error) = sentinel::initialize() {
             eprintln!("Erro ao inicializar diário do Sentinela: {error}");
         }
-        if let Err(error) = modules::workspace::projects::initialize() {
+        if let Err(error) = system::workspace::projects::initialize() {
             eprintln!("Erro ao inicializar banco de projetos: {error}");
         }
-        if let Err(error) = symbols::initialize() {
+        if let Err(error) = system::symbols::initialize() {
             eprintln!("Erro ao inicializar índice de símbolos: {error}");
         }
         if let Err(error) = storage::task_repository::initialize() {
@@ -168,13 +151,13 @@ async fn main() {
     }
 
     let state: SharedConfig = Arc::new(RwLock::new(saved_config));
-    let system_state: server::SharedSystemConfig = Arc::new(RwLock::new(saved_system_config));
+    let system_state: SharedSystemConfig = Arc::new(RwLock::new(saved_system_config));
     let budget = ResourceBudget::low_memory();
     let scheduler = Arc::new(TaskScheduler::new(budget.clone()));
     if let Err(error) = scheduler.register(
         "workspace.inventory",
-        modules::workspace::inventory::task_class(),
-        modules::workspace::inventory::handler(system_state.clone()),
+        system::workspace::inventory::task_class(),
+        system::workspace::inventory::handler(system_state.clone()),
     ) {
         eprintln!("Não foi possível registrar inventário: {error}");
     }

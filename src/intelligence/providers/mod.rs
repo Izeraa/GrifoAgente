@@ -3,6 +3,10 @@
 //! Este módulo não faz chamadas de rede nem lê segredos. Ele recebe metadados já
 //! conhecidos e produz uma lista ordenada de candidatos com justificativas.
 //! Capacidades desconhecidas nunca são tratadas como capacidades confirmadas.
+pub mod catalog;
+pub mod runtime;
+pub mod store;
+
 
 use serde::{Deserialize, Serialize};
 

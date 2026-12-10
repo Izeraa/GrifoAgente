@@ -54,7 +54,7 @@ Conexão e schema central em `src/database.rs`; outros módulos também acrescen
 - No snapshot, o roteador em runtime ainda usa o modelo selecionado diretamente em `provider_connections.model`, não escolhe automaticamente a partir de `provider_models`.
 
 ### Índice lexical de símbolos Rust
-Definido em `src/symbols.rs`:
+Definido em `src/system/symbols.rs`:
 - `code_symbols`: repo_id, path, name, kind, line_start, line_end.
 - `code_calls`: repo_id, caller_path, caller_name, target_name, line.
 - É um índice lexical. Chamadas por nome podem ser ambíguas; não representa resolução semântica completa.
@@ -89,7 +89,7 @@ Definido em `src/storage/task_repository.rs`.
 
 ## 4. Banco de Projetos — `projects.sqlite3`
 
-Definido em `src/modules/workspace/projects.rs`.
+Definido em `src/system/workspace/projects.rs`.
 
 ### `projects`
 Cadastro de cada pasta/projeto, raiz canônica, data da última varredura e contagens.
@@ -110,7 +110,7 @@ Limites do snapshot:
 
 ## 5. Bancos da Árvore — `trees/<nome>.sqlite`
 
-Cada subprojeto da Árvore tem seu próprio SQLite, definido em `src/tree.rs`.
+Cada subprojeto da Árvore tem seu próprio SQLite, definido em `src/system/tree.rs`.
 
 ### `tree_nodes`
 Nós de arquivo/diretório e outros elementos visuais:

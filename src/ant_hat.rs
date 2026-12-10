@@ -507,13 +507,13 @@ fn goal_terms(goal: &str) -> Vec<String> {
 fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
     let terms = goal_terms(goal);
     let indexed_symbols =
-        crate::modules::workspace::projects::search_symbols(workspace, &terms, 24)
+        crate::system::workspace::projects::search_symbols(workspace, &terms, 24)
             .unwrap_or_else(|_| json!({"success":false,"symbols":[]}));
     let mut candidates: Vec<(usize, String, String)> = Vec::new();
-    let tree_list = crate::tree::list().unwrap_or_else(|_| json!({"trees":[]}));
+    let tree_list = crate::system::tree::list().unwrap_or_else(|_| json!({"trees":[]}));
     if let Some(names) = tree_list["trees"].as_array() {
         for name in names.iter().filter_map(Value::as_str).take(40) {
-            if let Ok(manifest) = crate::tree::manifest(name) {
+            if let Ok(manifest) = crate::system::tree::manifest(name) {
                 let text = manifest["manifest"].as_str().unwrap_or("").to_string();
                 let haystack = format!("{} {}", name, text).to_lowercase();
                 let score = terms
@@ -543,10 +543,10 @@ fn retrieve_project_context(workspace: &str, goal: &str) -> Value {
         sections.push(json!({"tree":name,"keyword_matches":score,"manifest_excerpt":excerpt}));
     }
 
-    let git_status = crate::git::inspect(workspace, "status", 1)
+    let git_status = crate::system::git::inspect(workspace, "status", 1)
         .ok()
         .and_then(|v| v["output"].as_str().map(str::to_string));
-    let git_log = crate::git::inspect(workspace, "log", 8)
+    let git_log = crate::system::git::inspect(workspace, "log", 8)
         .ok()
         .and_then(|v| v["commits"].as_str().map(str::to_string));
 

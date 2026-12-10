@@ -5,7 +5,7 @@
 | Banco | Onde | Responsável | Conteúdo |
 |---|---|---|---|
 | `grifo.sqlite3` | raiz | `database.rs` | `chat_history(id, role, content, …)`; só as últimas 60 mensagens são lidas |
-| `trees/<nome>.sqlite` | pasta `trees/` | `tree.rs` | Um banco por **subprojeto** (cada aba/página do editor) |
+| `trees/<nome>.sqlite` | pasta `trees/` | `system/tree.rs` | Um banco por **subprojeto** (cada aba/página do editor) |
 | `handoff/` | — | — | **Planejado**, não existe |
 
 Não há dados duplicados entre o histórico e a Árvore. **Os bancos não foram fundidos**, e nenhuma fusão é recomendada agora.

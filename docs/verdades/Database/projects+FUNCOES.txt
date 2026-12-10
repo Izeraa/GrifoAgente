@@ -6,48 +6,48 @@ LEITURA CORRETA
 - 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado.
 - 'Chamada por' mostra chamadores diretos em outros arquivos (um nível) e as rotas HTTP do handler. Chamadas por `use` com nome curto não são detectadas.
 
-MÓDULO src/modules/workspace/projects.rs
+MÓDULO src/system/workspace/projects.rs
 A. Infraestrutura (conexão, criação de schema, validação)
-- src/modules/workspace/projects.rs:52 privada open_connection() — abre/valida a conexão
-- src/modules/workspace/projects.rs:60 privada validate_schema() — valida o schema
-- src/modules/workspace/projects.rs:71 pub initialize() — cria o schema e grava user_version
-- src/modules/workspace/projects.rs:90 privada connect() — abre/valida a conexão
+- src/system/workspace/projects.rs:52 privada open_connection() — abre/valida a conexão
+- src/system/workspace/projects.rs:60 privada validate_schema() — valida o schema
+- src/system/workspace/projects.rs:71 pub initialize() — cria o schema e grava user_version
+- src/system/workspace/projects.rs:90 privada connect() — abre/valida a conexão
 B. Funções que acessam tabelas deste banco
-- src/modules/workspace/projects.rs:108 pub fn list() -> Result<Value, String>
+- src/system/workspace/projects.rs:108 pub fn list() -> Result<Value, String>
     tabelas: projects: lê
     rota HTTP deste handler: GET /api/providers/{id}/models
     chamada por: src/server.rs:366 projects_list()  [GET /api/projects]
-- src/modules/workspace/projects.rs:117 pub fn create(name: &str, root: &Path) -> Result<Value, String>
+- src/system/workspace/projects.rs:117 pub fn create(name: &str, root: &Path) -> Result<Value, String>
     tabelas: projects: grava
     chamada por: (nenhum chamador direto em outro arquivo encontrado)
-- src/modules/workspace/projects.rs:131 pub fn get(id: i64) -> Result<Value, String>
+- src/system/workspace/projects.rs:131 pub fn get(id: i64) -> Result<Value, String>
     tabelas: projects: lê
     chamada por: src/server.rs:389 projects_get()  [GET /api/projects/{id}]
-- src/modules/workspace/projects.rs:139 pub fn files(id: i64, directory: &str) -> Result<Value, String>
+- src/system/workspace/projects.rs:139 pub fn files(id: i64, directory: &str) -> Result<Value, String>
     tabelas: projects: lê; project_files: lê
     chamada por: src/server.rs:406 projects_files()  [GET /api/projects/{id}/files]
-- src/modules/workspace/projects.rs:164 pub fn read_file(id: i64, relative: &str) -> Result<Value, String>
+- src/system/workspace/projects.rs:164 pub fn read_file(id: i64, relative: &str) -> Result<Value, String>
     tabelas: project_files: lê
     chamada por: src/server.rs:414 projects_file()  [GET /api/projects/{id}/file]
-- src/modules/workspace/projects.rs:227 privada fn scan(id: i64, root: PathBuf) -> Result<Value, String>
+- src/system/workspace/projects.rs:227 privada fn scan(id: i64, root: PathBuf) -> Result<Value, String>
     tabelas: project_files: apaga/grava; project_symbols: apaga/grava; projects: altera
     privada: usada dentro do próprio módulo
-- src/modules/workspace/projects.rs:291 pub fn refresh(id: i64) -> Result<Value, String>
+- src/system/workspace/projects.rs:291 pub fn refresh(id: i64) -> Result<Value, String>
     tabelas: projects: lê
     chamada por: src/server.rs:397 projects_refresh()  [POST /api/projects/{id}/refresh]
-- src/modules/workspace/projects.rs:310 pub fn read_symbols(id: i64, path: Option<&str>) -> Result<Value,String>
+- src/system/workspace/projects.rs:310 pub fn read_symbols(id: i64, path: Option<&str>) -> Result<Value,String>
     tabelas: project_symbols: lê
     chamada por: src/server.rs:423 projects_symbols()  [GET /api/projects/{id}/symbols]
-- src/modules/workspace/projects.rs:322 pub fn search_symbols(workspace: &str, terms: &[String], limit: usize) -> Result<Value,String>
+- src/system/workspace/projects.rs:322 pub fn search_symbols(workspace: &str, terms: &[String], limit: usize) -> Result<Value,String>
     tabelas: projects: lê; project_symbols: lê
     chamada por: src/task_intelligence.rs:299 retrieve_project_context()
 C. API pública sem SQL próprio (delega a outras funções)
-- src/modules/workspace/projects.rs:302 fn create_under_workspace(name: &str, relative: &str, workspace: &str) -> Result<Value,String> — chamada por src/server.rs:projects_create()
+- src/system/workspace/projects.rs:302 fn create_under_workspace(name: &str, relative: &str, workspace: &str) -> Result<Value,String> — chamada por src/server.rs:projects_create()
 D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
-- src/modules/workspace/projects.rs:375 extracts_common_function_declarations
-- src/modules/workspace/projects.rs:386 ignores_non_declaration_lines
-- src/modules/workspace/projects.rs:398 creates_versioned_projects_database
-- src/modules/workspace/projects.rs:409 refuses_unknown_nonempty_projects_database_without_modifying_it
+- src/system/workspace/projects.rs:375 extracts_common_function_declarations
+- src/system/workspace/projects.rs:386 ignores_non_declaration_lines
+- src/system/workspace/projects.rs:398 creates_versioned_projects_database
+- src/system/workspace/projects.rs:409 refuses_unknown_nonempty_projects_database_without_modifying_it
 
 E. Acessos às tabelas deste banco feitos por OUTROS módulos
 - (nenhum)

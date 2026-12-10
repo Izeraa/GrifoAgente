@@ -44,7 +44,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
         owns: "projects, project_files e project_symbols.",
         lifecycle: Lifecycle::Active,
         rebuildable: true,
-        writer: "modules/workspace/projects.rs",
+        writer: "system/workspace/projects.rs",
         reader: "Workspace Manager e ant_hat.rs",
     },
     DatabaseSpec {
@@ -64,8 +64,8 @@ pub const DATABASES: &[DatabaseSpec] = &[
         owns: "tree_nodes, tree_arrows, tree_functions e tree_meta.",
         lifecycle: Lifecycle::PerWorkspace,
         rebuildable: false,
-        writer: "tree.rs e editor web/grifo",
-        reader: "tree.rs, octopus_hat::git_impact e ant_hat.rs",
+        writer: "system/tree.rs e editor web/grifo",
+        reader: "system/tree.rs, octopus_hat::git_impact e ant_hat.rs",
     },
     DatabaseSpec {
         id: "conversation-memory",
@@ -84,8 +84,8 @@ pub const DATABASES: &[DatabaseSpec] = &[
         owns: "git_repositories, git_commits e git_commit_files.",
         lifecycle: Lifecycle::Active,
         rebuildable: true,
-        writer: "git_history.rs — sincronização explícita do histórico.",
-        reader: "git.rs e octopus_hat::git_impact por API proprietária.",
+        writer: "system/git_history.rs — sincronização explícita do histórico.",
+        reader: "system/git.rs e octopus_hat::git_impact por API proprietária.",
     },
     DatabaseSpec {
         id: "providers",
@@ -94,8 +94,8 @@ pub const DATABASES: &[DatabaseSpec] = &[
         owns: "provider_connections.",
         lifecycle: Lifecycle::Active,
         rebuildable: false,
-        writer: "provider_store.rs — CRUD explícito e referências de segredo.",
-        reader: "provider_runtime.rs e server.rs por API proprietária.",
+        writer: "intelligence/providers/store.rs — CRUD explícito e referências de segredo.",
+        reader: "intelligence/providers/runtime.rs e server.rs por API proprietária.",
     },
     DatabaseSpec {
         id: "logical-indices",
@@ -114,8 +114,8 @@ pub const DATABASES: &[DatabaseSpec] = &[
         owns: "code_symbols e code_calls.",
         lifecycle: Lifecycle::Active,
         rebuildable: true,
-        writer: "symbols.rs — indexação lexical sob demanda.",
-        reader: "symbols.rs — análise de impacto e símbolos alterados; consumidores adicionais devem usar a API do módulo.",
+        writer: "system/symbols.rs — indexação lexical sob demanda.",
+        reader: "system/symbols.rs — análise de impacto e símbolos alterados; consumidores adicionais devem usar a API do módulo.",
     },
     DatabaseSpec {
         id: "work-tasks",

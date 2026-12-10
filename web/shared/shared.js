@@ -663,7 +663,6 @@ function getConfig() {
         base_url: el.llamafileInput.value.trim(),
         api_key: el.apiKeyInput ? el.apiKeyInput.value.trim() : "",
         model: el.modelInput ? el.modelInput.value.trim() : "",
-        agent_folder: el.folderInput ? el.folderInput.value.trim() : "",
     };
 }
 
@@ -675,8 +674,13 @@ function applyConfig(config) {
     if (el.apiKeyInput) el.apiKeyInput.value = "";
     keyAlreadySaved = !!config.api_key_set;
     syncProvider();
-    if (el.folderInput) el.folderInput.value = config.agent_folder || "";
-    if (el.folderLabel) el.folderLabel.textContent = `Pasta autorizada: ${config.agent_folder}`;
+    // A pasta pertence ao módulo Sistema: só atualiza a tela se a resposta a trouxer.
+    if (config.agent_folder !== undefined) {
+        if (el.folderInput) el.folderInput.value = config.agent_folder || "";
+        if (el.folderLabel) el.folderLabel.textContent = config.agent_folder
+            ? `Pasta autorizada: ${config.agent_folder}`
+            : "Pasta autorizada: não definida";
+    }
     configured = true;
 }
 

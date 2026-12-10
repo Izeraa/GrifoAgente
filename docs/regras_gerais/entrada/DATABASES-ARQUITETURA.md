@@ -114,7 +114,7 @@ GrifoAgente/
 
 ### 3.1. Banco principal — grifo.sqlite3
 
-É o banco compartilhado por diversos módulos. O código de `database.rs`, `symbols.rs` e `indices.rs` abre esse mesmo arquivo. A documentação da Sentinela também identifica nele as tabelas de missões, eventos, artefatos e configurações.
+É o banco compartilhado por diversos módulos. O código de `database.rs`, `system/symbols.rs` e `indices.rs` abre esse mesmo arquivo. A documentação da Sentinela também identifica nele as tabelas de missões, eventos, artefatos e configurações.
 
 Domínios conhecidos incluem histórico, Git, provedores, símbolos, chamadas, índices lógicos, tarefas de trabalho e Sentinela.
 
@@ -128,7 +128,7 @@ O nome é definido como banco da fila persistente do agendador. A existência do
 
 ### 3.4. trees/*.sqlite
 
-Cada subprojeto possui um banco independente em `trees/`. O esquema é definido em `src/tree.rs` e contém `tree_nodes`, `tree_arrows`, `tree_functions` e `tree_meta`.
+Cada subprojeto possui um banco independente em `trees/`. O esquema é definido em `src/system/tree.rs` e contém `tree_nodes`, `tree_arrows`, `tree_functions` e `tree_meta`.
 
 ### 3.5. Inventário e bancos legados
 
@@ -157,7 +157,7 @@ Os módulos de símbolos e índices lógicos também definem timeout de cinco se
 
 ### 4.2. Bancos das árvores
 
-`src/tree.rs` configura igualmente WAL, chaves estrangeiras e timeout de cinco segundos ao abrir cada banco de árvore.
+`src/system/tree.rs` configura igualmente WAL, chaves estrangeiras e timeout de cinco segundos ao abrir cada banco de árvore.
 
 ### 4.3. Arquivos auxiliares WAL
 
@@ -312,7 +312,7 @@ Esses índices físicos são otimizações. Sua criação não equivale à cria�
 
 ## 7. Índice de código — code_symbols
 
-Arquivo: `src/symbols.rs`.
+Arquivo: `src/system/symbols.rs`.
 
 O módulo faz análise lexical conservadora de arquivos Rust. Não executa o código e não altera os arquivos analisados.
 
@@ -358,7 +358,7 @@ O parser usa `tokenize()` e `parse_symbols()`. Ignora espaços, comentários de 
 
 ## 8. Referências de chamadas — code_calls
 
-Também implementada em `src/symbols.rs`.
+Também implementada em `src/system/symbols.rs`.
 
 ```sql
 CREATE TABLE IF NOT EXISTS code_calls (
@@ -558,7 +558,7 @@ Um índice não representa necessariamente uma pasta. Um arquivo pode pertencer 
 
 ## 12. Árvores de conhecimento — trees/*.sqlite
 
-Arquivo: `src/tree.rs`.
+Arquivo: `src/system/tree.rs`.
 
 Cada árvore é um banco independente, cujo nome é validado antes de abrir o arquivo. O diretório é criado quando necessário. A conexão ativa WAL e chaves estrangeiras.
 
@@ -810,14 +810,14 @@ Permitir que diferentes modelos consultem o mesmo estado persistente, recebam pa
 | Tabelas Git | Esquemas confirmados em `database.rs` |
 | `provider_connections` | Esquema confirmado em `database.rs` |
 | Índices físicos de histórico/provedores | Confirmados em `database.rs` |
-| `code_symbols` e `code_calls` | Esquemas confirmados em `symbols.rs` |
-| Índices físicos de símbolos/chamadas | Confirmados em `symbols.rs` |
+| `code_symbols` e `code_calls` | Esquemas confirmados em `system/symbols.rs` |
+| Índices físicos de símbolos/chamadas | Confirmados em `system/symbols.rs` |
 | `logical_indices` | Esquema confirmado em `indices.rs` |
 | `logical_index_files` | Esquema confirmado em `indices.rs` |
 | `logical_index_nodes` | Esquema confirmado em `indices.rs` |
 | `logical_index_relations` | Esquema confirmado em `indices.rs` |
-| Esquema das árvores | Confirmado em `tree.rs` |
-| Migrações das árvores | Mecanismos identificados em `tree.rs` |
+| Esquema das árvores | Confirmado em `system/tree.rs` |
+| Migrações das árvores | Mecanismos identificados em `system/tree.rs` |
 | Tabelas da Sentinela e tarefas | Identificadas na documentação de arquitetura; inventariar DDL e migrações no código |
 | Esquema de `projects.sqlite3` | Pendente de inspeção |
 | Esquema de `tasks.sqlite3` | Pendente de inspeção |

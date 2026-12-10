@@ -12,17 +12,17 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 - Escritor declarado: modules/workspace/projects.rs
 - Leitores declarados: Workspace Manager e task_intelligence.rs
 - Reconstruível: SIM, somente dados derivados
-- Módulo que define o schema: src/modules/workspace/projects.rs  [CÓDIGO]
+- Módulo que define o schema: src/system/workspace/projects.rs  [CÓDIGO]
 
 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
-- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/modules/workspace/projects.rs]
-- foreign_keys=ON: SIM (src/modules/workspace/projects.rs:56).  [VERIFICADO por padrão no código]
-- busy_timeout=5s: SIM (src/modules/workspace/projects.rs:55).  [VERIFICADO por padrão no código]
-- journal_mode=WAL: SIM (src/modules/workspace/projects.rs:86).  [VERIFICADO por padrão no código]
-- recusa user_version diferente de 0/1: SIM (src/modules/workspace/projects.rs:77).  [VERIFICADO por padrão no código]
-- recusa banco não vazio sem versão: SIM (src/modules/workspace/projects.rs:82).  [VERIFICADO por padrão no código]
-- cria schema em transação (BEGIN IMMEDIATE): SIM (src/modules/workspace/projects.rs:83).  [VERIFICADO por padrão no código]
-- valida tabelas esperadas (validate_schema): SIM (src/modules/workspace/projects.rs:60).  [VERIFICADO por padrão no código]
+- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/system/workspace/projects.rs]
+- foreign_keys=ON: SIM (src/system/workspace/projects.rs:56).  [VERIFICADO por padrão no código]
+- busy_timeout=5s: SIM (src/system/workspace/projects.rs:55).  [VERIFICADO por padrão no código]
+- journal_mode=WAL: SIM (src/system/workspace/projects.rs:86).  [VERIFICADO por padrão no código]
+- recusa user_version diferente de 0/1: SIM (src/system/workspace/projects.rs:77).  [VERIFICADO por padrão no código]
+- recusa banco não vazio sem versão: SIM (src/system/workspace/projects.rs:82).  [VERIFICADO por padrão no código]
+- cria schema em transação (BEGIN IMMEDIATE): SIM (src/system/workspace/projects.rs:83).  [VERIFICADO por padrão no código]
+- valida tabelas esperadas (validate_schema): SIM (src/system/workspace/projects.rs:60).  [VERIFICADO por padrão no código]
 
 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
 - PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]

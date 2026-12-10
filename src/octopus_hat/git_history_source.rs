@@ -18,7 +18,7 @@ pub fn load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
     let mut offset = 0usize;
 
     loop {
-        let snapshot = crate::git_history::knowledge_snapshot(workspace, offset, PAGE_SIZE)?;
+        let snapshot = crate::system::git_history::knowledge_snapshot(workspace, offset, PAGE_SIZE)?;
         let commits = snapshot
             .get("commits")
             .and_then(Value::as_array)
@@ -107,7 +107,7 @@ pub fn load_git_history_knowledge(workspace: &str) -> Result<KnowledgeBundle, St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git_history::GitCommitRecord;
+    use crate::system::git_history::GitCommitRecord;
 
     #[test]
     fn loads_persisted_history_as_historical_unverified_without_modifying_database() {
@@ -120,7 +120,7 @@ mod tests {
             .to_string_lossy()
             .into_owned();
 
-        crate::git_history::store_git_history(
+        crate::system::git_history::store_git_history(
             &workspace_text,
             "main",
             "abc123",

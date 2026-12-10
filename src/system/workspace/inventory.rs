@@ -1,8 +1,7 @@
 //! Inventário leve e limitado da pasta autorizada do projeto.
 use crate::{
-    config::SystemConfig,
     core::{scheduler::TaskHandler, task::TaskClass},
-    server::SharedSystemConfig,
+    system::config::{SharedSystemConfig, SystemConfig},
 };
 use async_trait::async_trait;
 use serde_json::{json, Value};

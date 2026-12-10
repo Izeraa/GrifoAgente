@@ -5,7 +5,7 @@
 //! altera arquivos, branches ou commits do repositório. A raiz Git precisa ser
 //! exatamente a pasta autorizada pelo usuário.
 
-use crate::git_history::{self, GitCommitRecord};
+use crate::system::git_history::{self, GitCommitRecord};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};

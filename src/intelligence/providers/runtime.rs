@@ -3,7 +3,7 @@
 //! apontam para loopback; conexões remotas só entram quando o usuário as
 //! marcou explicitamente como gratuitas. Planos pagos e custos desconhecidos
 //! não são usados automaticamente.
-use crate::config::AgentConfig;
+use crate::intelligence::config::AgentConfig;
 use std::collections::HashMap;
 
 fn loopback_host(url: &reqwest::Url) -> bool {
@@ -18,7 +18,7 @@ fn local_http(url: &reqwest::Url) -> bool {
 }
 
 fn eligible(
-    record: &crate::provider_store::ProviderConnectionRecord,
+    record: &crate::intelligence::providers::store::ProviderConnectionRecord,
     explicitly_selected: bool,
 ) -> bool {
     record.enabled
@@ -55,7 +55,7 @@ async fn secrets() -> Result<HashMap<String, String>, String> {
 /// Verifica a disponibilidade do endpoint antes de enviar o prompt.
 /// Isso permite usar a próxima alternativa quando a conexão está fora do ar.
 async fn probe(
-    record: &crate::provider_store::ProviderConnectionRecord,
+    record: &crate::intelligence::providers::store::ProviderConnectionRecord,
     config: &AgentConfig,
 ) -> Result<(), String> {
     let url = format!("{}/models", config.base_url.trim_end_matches('/'));
@@ -91,12 +91,12 @@ async fn probe(
 /// A principal é tentada primeiro; as alternativas explícitas são testadas
 /// na ordem salva. O fallback ocorre antes de iniciar a geração, nunca no meio
 /// de uma resposta já transmitida ao usuário.
-pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String> {
-    let selection = tokio::task::spawn_blocking(crate::orchestration::load)
+pub async fn select() -> Result<Option<AgentConfig>, String> {
+    let selection = tokio::task::spawn_blocking(crate::intelligence::orchestrator::load)
         .await
         .map_err(|_| "Falha ao consultar a seleção global de IAs.".to_string())?
         .map_err(|_| "Falha ao consultar a seleção global no SQLite.".to_string())?;
-    let records = tokio::task::spawn_blocking(crate::provider_store::list_provider_connections)
+    let records = tokio::task::spawn_blocking(crate::intelligence::providers::store::list_provider_connections)
         .await
         .map_err(|_| "Falha ao consultar conexões cadastradas.".to_string())?
         .map_err(|_| "Falha ao consultar conexões cadastradas no SQLite.".to_string())?;
@@ -126,7 +126,7 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
                 ));
                 continue;
             }
-            let config = match build_config(record, &secrets, legacy) {
+            let config = match build_config(record, &secrets) {
                 Ok(config) => config,
                 Err(error) => {
                     failures.push(format!("{}: {error}", record.name));
@@ -152,7 +152,7 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
     // Sem seleção global, mantém o comportamento legado por prioridade,
     // agora evitando escolher uma conexão que já esteja indisponível.
     for record in records.iter().filter(|record| eligible(record, false)) {
-        if let Ok(config) = build_config(record, &secrets, legacy) {
+        if let Ok(config) = build_config(record, &secrets) {
             if probe(record, &config).await.is_ok() {
                 return Ok(Some(config));
             }
@@ -162,9 +162,8 @@ pub async fn select(legacy: &AgentConfig) -> Result<Option<AgentConfig>, String>
 }
 
 fn build_config(
-    record: &crate::provider_store::ProviderConnectionRecord,
+    record: &crate::intelligence::providers::store::ProviderConnectionRecord,
     secrets: &HashMap<String, String>,
-    legacy: &AgentConfig,
 ) -> Result<AgentConfig, String> {
     if !safe_endpoint(&record.base_url) {
         return Err("O endereço da IA principal não passou pela validação de segurança.".into());
@@ -186,7 +185,6 @@ fn build_config(
         base_url: record.base_url.clone(),
         api_key: key,
         model: record.model.clone(),
-        agent_folder: legacy.agent_folder.clone(),
     })
 }
 
@@ -200,8 +198,8 @@ mod tests {
         enabled: bool,
         model: &str,
         base_url: &str,
-    ) -> crate::provider_store::ProviderConnectionRecord {
-        crate::provider_store::ProviderConnectionRecord {
+    ) -> crate::intelligence::providers::store::ProviderConnectionRecord {
+        crate::intelligence::providers::store::ProviderConnectionRecord {
             id: 1,
             name: "teste".into(),
             provider: "ollama".into(),

@@ -12,22 +12,22 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 - Escritor declarado: Nenhum módulo ativo.
 - Leitores declarados: Nenhum módulo ativo; não abrir nem inspecionar.
 - Reconstruível: NÃO, preservar como dado permanente
-- Módulo que define o schema: src/orchestration.rs + src/provider_catalog.rs  [CÓDIGO]
+- Módulo que define o schema: src/intelligence/orchestrator.rs + src/intelligence/providers/catalog.rs  [CÓDIGO]
 
 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
 - NÃO há SCHEMA_VERSION: as tabelas são criadas com CREATE TABLE IF NOT EXISTS, sem user_version (fica 0).  [CÓDIGO]
-  em src/orchestration.rs:
-- foreign_keys=ON: SIM (src/orchestration.rs:15).  [VERIFICADO por padrão no código]
-- busy_timeout=5s: SIM (src/orchestration.rs:14).  [VERIFICADO por padrão no código]
+  em src/intelligence/orchestrator.rs:
+- foreign_keys=ON: SIM (src/intelligence/orchestrator.rs:15).  [VERIFICADO por padrão no código]
+- busy_timeout=5s: SIM (src/intelligence/orchestrator.rs:14).  [VERIFICADO por padrão no código]
 - journal_mode=WAL: NÃO detectado.  [VERIFICADO por padrão no código]
 - recusa user_version diferente de 0/1: NÃO detectado.  [VERIFICADO por padrão no código]
 - recusa banco não vazio sem versão: NÃO detectado.  [VERIFICADO por padrão no código]
 - cria schema em transação (BEGIN IMMEDIATE): NÃO detectado.  [VERIFICADO por padrão no código]
 - valida tabelas esperadas (validate_schema): NÃO detectado.  [VERIFICADO por padrão no código]
-  em src/provider_catalog.rs:
-- foreign_keys=ON: SIM (src/provider_catalog.rs:29).  [VERIFICADO por padrão no código]
-- busy_timeout=5s: SIM (src/provider_catalog.rs:28).  [VERIFICADO por padrão no código]
-- journal_mode=WAL: SIM (src/provider_catalog.rs:29).  [VERIFICADO por padrão no código]
+  em src/intelligence/providers/catalog.rs:
+- foreign_keys=ON: SIM (src/intelligence/providers/catalog.rs:29).  [VERIFICADO por padrão no código]
+- busy_timeout=5s: SIM (src/intelligence/providers/catalog.rs:28).  [VERIFICADO por padrão no código]
+- journal_mode=WAL: SIM (src/intelligence/providers/catalog.rs:29).  [VERIFICADO por padrão no código]
 - recusa user_version diferente de 0/1: NÃO detectado.  [VERIFICADO por padrão no código]
 - recusa banco não vazio sem versão: NÃO detectado.  [VERIFICADO por padrão no código]
 - cria schema em transação (BEGIN IMMEDIATE): NÃO detectado.  [VERIFICADO por padrão no código]
@@ -44,10 +44,10 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
    SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
 - orchestration_settings.primary_connection_id; alternative_connection_ids (JSON) -> provider_connections.id em providers.sqlite3
     como funciona: referência entre bancos sem validação de existência (orchestration::save só remove duplicatas)
-    evidência: src/orchestration.rs:19; src/orchestration.rs:42  [VERIFICADO]
+    evidência: src/intelligence/orchestrator.rs:19; src/intelligence/orchestrator.rs:42  [VERIFICADO]
 - provider_models.provider_id -> provider_connections.id em providers.sqlite3
     como funciona: referência entre bancos; provider_catalog::connection consulta provider_connections pela conexão aberta em grifo.sqlite3
-    evidência: src/provider_catalog.rs:31  [VERIFICADO]
+    evidência: src/intelligence/providers/catalog.rs:31  [VERIFICADO]
 - orchestration_settings: colunas que parecem referências e NÃO têm FK declarada: primary_connection_id.  [BANCO; semântica só vale onde há evidência acima]
 
 5. ACESSO À TABELA FORA DO MÓDULO PROPRIETÁRIO  [VERIFICADO por análise estática de SQL]
@@ -55,11 +55,11 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 
 6. DIVERGÊNCIAS ENTRE DOCUMENTAÇÃO E CÓDIGO QUE AFETAM ESTE BANCO
 - O catálogo declara grifo.sqlite3 como legado desativado ('não abrir'), mas o runtime ainda o abre e cria tabelas nele (orchestration_settings e provider_models), sem user_version.
-    evidência: src/storage/catalog.rs:33; src/orchestration.rs:13; src/provider_catalog.rs:27
+    evidência: src/storage/catalog.rs:33; src/intelligence/orchestrator.rs:13; src/intelligence/providers/catalog.rs:27
 - provider_catalog::connection() consulta provider_connections usando a conexão db(), que abre grifo.sqlite3. A tabela pertence a providers.sqlite3. Por leitura estática, numa instalação nova a consulta falha com 'no such table' (NÃO executado).
-    evidência: src/provider_catalog.rs:51; src/provider_catalog.rs:27
+    evidência: src/intelligence/providers/catalog.rs:51; src/intelligence/providers/catalog.rs:27
 - docs/DATABASE-REGRAS-GERAIS.txt (regra 9) proíbe CREATE TABLE IF NOT EXISTS como substituto de validação de versão; estes módulos fazem exatamente isso.
-    evidência: src/orchestration.rs:16; src/provider_catalog.rs:30
+    evidência: src/intelligence/orchestrator.rs:16; src/intelligence/providers/catalog.rs:30
 
 7. REGRAS GERAIS (declaradas em docs; NÃO são comportamento verificado)  [DOCUMENTO]
 - docs/DATABASE-REGRAS-GERAIS.txt e docs/DATABASE-ARQUITETURA-NOVA.txt: um módulo proprietário por banco; nunca apagar banco existente; não migrar schema desconhecido; reindexar código nunca apaga dados manuais; backup consistente antes de operação destrutiva.

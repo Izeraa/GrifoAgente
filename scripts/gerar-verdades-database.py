@@ -31,20 +31,20 @@ MARK_LEIAME = "GRIFO AGENT — VERDADES: ACHADOS E MÉTODO"
 # Bancos cujo DDL vem de `const SCHEMA_SQL`/`const SCHEMA` (arquivo Rust -> arquivo .sqlite).
 OWNERS = {
     "src/database.rs": "memory.sqlite3",
-    "src/git_history.rs": "git.sqlite3",
-    "src/provider_store.rs": "providers.sqlite3",
+    "src/system/git_history.rs": "git.sqlite3",
+    "src/intelligence/providers/store.rs": "providers.sqlite3",
     "src/indices.rs": "logical_indices.sqlite3",
-    "src/symbols.rs": "symbols.sqlite3",
+    "src/system/symbols.rs": "symbols.sqlite3",
     "src/task_intelligence.rs": "work_tasks.sqlite3",
     "src/sentinel.rs": "sentinel.sqlite3",
-    "src/modules/workspace/projects.rs": "projects.sqlite3",
+    "src/system/workspace/projects.rs": "projects.sqlite3",
     "src/storage/task_repository.rs": "tasks.sqlite3",
-    "src/tree.rs": "trees/<nome>.sqlite",
+    "src/system/tree.rs": "trees/<nome>.sqlite",
 }
 # Tabelas criadas FORA do padrão (sem user_version) em grifo.sqlite3.
 LEGACY_TABLE_SOURCES = {
-    "src/orchestration.rs": ["orchestration_settings"],
-    "src/provider_catalog.rs": ["provider_models"],
+    "src/intelligence/orchestrator.rs": ["orchestration_settings"],
+    "src/intelligence/providers/catalog.rs": ["provider_models"],
 }
 # Quais bancos o runtime configura em WAL é DETECTADO no código; esta lista só dá a ordem.
 ORDER = [
@@ -509,15 +509,15 @@ def curated_refs(an):
         ok = all(r[0] for r in results)
         refs[db].append({"columns": columns, "target": target, "how": how, "ok": ok, "evidence": [r[0] for r in results if r[0]], "missing": [f"{r[1]} /{r[2]}/" for r in results if not r[0]]})
 
-    add("git.sqlite3", "git_repositories.id (repo_id nas demais tabelas)", "SHA-256 do caminho da raiz do workspace (texto)", "calculado por git_history::repository_id; sem FK entre bancos", [("src/git_history.rs", r"pub fn repository_id", 0), ("src/git_history.rs", r"Sha256::digest\(root_path", 0)])
+    add("git.sqlite3", "git_repositories.id (repo_id nas demais tabelas)", "SHA-256 do caminho da raiz do workspace (texto)", "calculado por git_history::repository_id; sem FK entre bancos", [("src/system/git_history.rs", r"pub fn repository_id", 0), ("src/system/git_history.rs", r"Sha256::digest\(root_path", 0)])
     add("git.sqlite3", "git_commit_files.path", "arquivo do workspace e tree_nodes.path (trees/*.sqlite)", "knowledge::impact_map resolve o caminho e procura nós correspondentes nas árvores; referência lógica", [("src/knowledge.rs", r"fn canonical_file", 0), ("src/knowledge.rs", r"git_history::search_changed_files", 0)])
-    add("symbols.sqlite3", "code_symbols.repo_id / code_calls.repo_id", "SHA-256 do caminho canônico do workspace (texto)", "calculado por symbols::repo_id; mesma derivação de git_history::repository_id, mas código duplicado em dois módulos", [("src/symbols.rs", r"fn repo_id\(root:&Path\)", 0), ("src/symbols.rs", r"Sha256::digest\(root\.to_string_lossy", 0)])
+    add("symbols.sqlite3", "code_symbols.repo_id / code_calls.repo_id", "SHA-256 do caminho canônico do workspace (texto)", "calculado por symbols::repo_id; mesma derivação de git_history::repository_id, mas código duplicado em dois módulos", [("src/system/symbols.rs", r"fn repo_id\(root:&Path\)", 0), ("src/system/symbols.rs", r"Sha256::digest\(root\.to_string_lossy", 0)])
     add("logical_indices.sqlite3", "logical_index_nodes.tree_name + tree_node_id; logical_index_files.source_tree + source_node_id", "trees/<tree_name>.sqlite -> tree_nodes.id", "sem FK possível (arquivos distintos); indices::sync_map só exige tree_node_id > 0 e NÃO consulta o banco da árvore", [("src/indices.rs", r"tree_node_id<=0", 0)])
     add("logical_indices.sqlite3", "logical_indices.project_key", "texto livre do chamador; task_intelligence passa o caminho do workspace", "sem tabela de projetos de destino; consulta por texto", [("src/task_intelligence.rs", r"indices::search\(workspace", 0)])
     add("sentinel.sqlite3", "sentinel_missions.work_task_id; sentinel_artifacts.task_id", "work_tasks.id em work_tasks.sqlite3", "referência entre bancos; a Sentinela consulta a tarefa por task_intelligence::get e muda estado por set_status_with_source", [("src/sentinel.rs", r"task_intelligence::get\(", 0), ("src/sentinel.rs", r"task_intelligence::set_status_with_source", 0)])
-    add("providers.sqlite3", "provider_connections.secret_ref", "chave no arquivo grifo-secrets.json (não é banco)", "provider_runtime/provider_catalog leem o arquivo de segredos e usam secret_ref como chave", [("src/provider_runtime.rs", r"grifo-secrets\.json", 0), ("src/provider_catalog.rs", r"HashMap<String,\s*String>", 0)])
-    add("grifo.sqlite3", "orchestration_settings.primary_connection_id; alternative_connection_ids (JSON)", "provider_connections.id em providers.sqlite3", "referência entre bancos sem validação de existência (orchestration::save só remove duplicatas)", [("src/orchestration.rs", r"alternative_connection_ids TEXT", 0), ("src/orchestration.rs", r"unique\.contains", 0)])
-    add("grifo.sqlite3", "provider_models.provider_id", "provider_connections.id em providers.sqlite3", "referência entre bancos; provider_catalog::connection consulta provider_connections pela conexão aberta em grifo.sqlite3", [("src/provider_catalog.rs", r"provider_id INTEGER NOT NULL", 0)])
+    add("providers.sqlite3", "provider_connections.secret_ref", "chave no arquivo grifo-secrets.json (não é banco)", "provider_runtime/provider_catalog leem o arquivo de segredos e usam secret_ref como chave", [("src/intelligence/providers/runtime.rs", r"grifo-secrets\.json", 0), ("src/intelligence/providers/catalog.rs", r"HashMap<String,\s*String>", 0)])
+    add("grifo.sqlite3", "orchestration_settings.primary_connection_id; alternative_connection_ids (JSON)", "provider_connections.id em providers.sqlite3", "referência entre bancos sem validação de existência (orchestration::save só remove duplicatas)", [("src/intelligence/orchestrator.rs", r"alternative_connection_ids TEXT", 0), ("src/intelligence/orchestrator.rs", r"unique\.contains", 0)])
+    add("grifo.sqlite3", "provider_models.provider_id", "provider_connections.id em providers.sqlite3", "referência entre bancos; provider_catalog::connection consulta provider_connections pela conexão aberta em grifo.sqlite3", [("src/intelligence/providers/catalog.rs", r"provider_id INTEGER NOT NULL", 0)])
     return refs
 
 
@@ -534,9 +534,9 @@ def negative_checks(an):
         "src/indices.rs (nenhuma ocorrência de fs::, Path, PathBuf, metadata, exists, is_file, canonicalize fora de testes)",
     ))
     # tree.rs: parent_id
-    tsrc = ev.text("src/tree.rs")
+    tsrc = ev.text("src/system/tree.rs")
     body = tsrc.split("#[cfg(test)]")[0]
-    fns = {f.name: f for f in an.fns["src/tree.rs"] if not f.is_test}
+    fns = {f.name: f for f in an.fns["src/system/tree.rs"] if not f.is_test}
     save_sql = " ".join(fns["save"].__dict__.get("sql", [])) if "save" in fns else ""
     stores = re.search(r"params!\[n\.id, n\.name, path, kind, n\.emoji, n\.parent_id", body)
     arrow_check = re.search(r"!keep\.contains\(&a\.from_node_id\)\s*\|\|\s*!keep\.contains\(&a\.to_node_id\)", body)
@@ -546,14 +546,14 @@ def negative_checks(an):
     # subconsultas (SELECT COUNT(*) ... WHERE f.node_id=...) não filtram a árvore; olha só a consulta externa
     where_on_parent = [m for m in loads if "WHERE" in re.sub(r"\(SELECT(?:[^()]|\([^()]*\))*\)", "", m.group(0))]
     def L(m):
-        return f"src/tree.rs:{line_of(tsrc, m.start())}"
+        return f"src/system/tree.rs:{line_of(tsrc, m.start())}"
     if stores and arrow_check and not parent_check:
         out["trees/<nome>.sqlite"].append((
             "tree::save grava tree_nodes.parent_id exatamente como recebido (sem checar se o pai existe ou se há ciclo); já as setas são descartadas quando origem ou destino não está no conjunto de nós enviado",
             True, f"parent_id gravado em {L(stores)}; validação só de setas em {L(arrow_check)}; nenhuma checagem de parent_id contra o conjunto de nós",
         ))
     else:
-        out["trees/<nome>.sqlite"].append(("tree::save e parent_id: padrão esperado não encontrado; não afirmar", False, "src/tree.rs"))
+        out["trees/<nome>.sqlite"].append(("tree::save e parent_id: padrão esperado não encontrado; não afirmar", False, "src/system/tree.rs"))
     if full_replace:
         out["trees/<nome>.sqlite"].append((
             "tree::save é substituição completa: apaga os nós que não vieram no payload e apaga TODAS as setas antes de recriar só as do payload",
@@ -561,7 +561,7 @@ def negative_checks(an):
         ))
     out["trees/<nome>.sqlite"].append((
         "a única leitura de parent_id é o carregamento completo da árvore (tree::load: SELECT sem WHERE na consulta externa); não há rotina de validação de hierarquia",
-        bool(loads) and not where_on_parent, "; ".join(L(m) for m in loads) or "src/tree.rs",
+        bool(loads) and not where_on_parent, "; ".join(L(m) for m in loads) or "src/system/tree.rs",
     ))
     return out
 
@@ -753,17 +753,17 @@ facts_structure_cache = {}
 def divergences_list(an, policies):
     ev = an.ev
     divs = []
-    loc_pc = ev.find("src/provider_catalog.rs", r'data_file\("grifo\.sqlite3"\)')
-    loc_or = ev.find("src/orchestration.rs", r'data_file\("grifo\.sqlite3"\)')
+    loc_pc = ev.find("src/intelligence/providers/catalog.rs", r'data_file\("grifo\.sqlite3"\)')
+    loc_or = ev.find("src/intelligence/orchestrator.rs", r'data_file\("grifo\.sqlite3"\)')
     loc_cat = ev.find("src/storage/catalog.rs", r"Banco central legado desativado")
     if loc_pc and loc_or and loc_cat:
         divs.append({"db": "grifo.sqlite3", "text": "O catálogo declara grifo.sqlite3 como legado desativado ('não abrir'), mas o runtime ainda o abre e cria tabelas nele (orchestration_settings e provider_models), sem user_version.", "evidence": f"{loc_cat}; {loc_or}; {loc_pc}"})
-    cs = ev.find("src/provider_catalog.rs", r"FROM provider_connections WHERE id=\?1")
+    cs = ev.find("src/intelligence/providers/catalog.rs", r"FROM provider_connections WHERE id=\?1")
     if cs and loc_pc:
         text = "provider_catalog::connection() consulta provider_connections usando a conexão db(), que abre grifo.sqlite3. A tabela pertence a providers.sqlite3. Por leitura estática, numa instalação nova a consulta falha com 'no such table' (NÃO executado)."
         divs.append({"db": "providers.sqlite3", "text": text, "evidence": f"{cs}; {loc_pc}"})
         divs.append({"db": "grifo.sqlite3", "text": text, "evidence": f"{cs}; {loc_pc}"})
-    ifs = [l for l in (ev.find("src/orchestration.rs", r"CREATE TABLE IF NOT EXISTS"), ev.find("src/provider_catalog.rs", r"CREATE TABLE IF NOT EXISTS")) if l]
+    ifs = [l for l in (ev.find("src/intelligence/orchestrator.rs", r"CREATE TABLE IF NOT EXISTS"), ev.find("src/intelligence/providers/catalog.rs", r"CREATE TABLE IF NOT EXISTS")) if l]
     if ifs:
         divs.append({"db": "grifo.sqlite3", "text": "docs/DATABASE-REGRAS-GERAIS.txt (regra 9) proíbe CREATE TABLE IF NOT EXISTS como substituto de validação de versão; estes módulos fazem exatamente isso.", "evidence": "; ".join(ifs)})
     for rel, facts in policies.items():
@@ -974,10 +974,10 @@ def main():
     # grifo legado em uso
     stem = "grifo-legado-em-uso"
     log.append(write_file(os.path.join(out_root, f"{stem}+sql.txt"), legacy_text, RUNTIME_MARK_SQL, force_marker_check=False))
-    pseudo_info = {"file": "src/orchestration.rs + src/provider_catalog.rs", "version": None}
-    regras = render_regras(an, "grifo.sqlite3", pseudo_info, [("src/orchestration.rs", policies["src/orchestration.rs"]), ("src/provider_catalog.rs", policies["src/provider_catalog.rs"])], legacy_rep, refs, cross, neg, divs, legacy_label)
+    pseudo_info = {"file": "src/intelligence/orchestrator.rs + src/intelligence/providers/catalog.rs", "version": None}
+    regras = render_regras(an, "grifo.sqlite3", pseudo_info, [("src/intelligence/orchestrator.rs", policies["src/intelligence/orchestrator.rs"]), ("src/intelligence/providers/catalog.rs", policies["src/intelligence/providers/catalog.rs"])], legacy_rep, refs, cross, neg, divs, legacy_label)
     log.append(write_file(os.path.join(out_root, f"{stem}+regras.txt"), regras, MARK_REGRAS))
-    funcoes = render_funcoes(an, "grifo.sqlite3", ["src/orchestration.rs", "src/provider_catalog.rs"], cross, legacy_label)
+    funcoes = render_funcoes(an, "grifo.sqlite3", ["src/intelligence/orchestrator.rs", "src/intelligence/providers/catalog.rs"], cross, legacy_label)
     log.append(write_file(os.path.join(out_root, f"{stem}+FUNCOES.txt"), funcoes, MARK_FUNCOES))
     findings = global_findings(an, policies)
     log.append(write_file(os.path.join(out_root, "ACHADOS-E-METODO.txt"), render_leiame(an, findings), MARK_LEIAME))

@@ -96,19 +96,25 @@ Contém ou referencia:
 
 A configuração de IA não deve exigir uma pasta autorizada para ser válida. A configuração de Sistema não deve exigir provedor, modelo ou chave de API.
 
-## 5. Situação encontrada no código atual
+## 5. Situação atual do código (atualizada em 10/12/2026)
 
-Esta seção registra o estado observado no repositório na data deste documento; não descreve uma implementação concluída.
+O estado abaixo foi verificado por compilação e testes (`cargo check`, `cargo test`).
 
-- `src/config.rs` define `AgentConfig` com provedor, URL, chave, modelo e `agent_folder` na mesma estrutura.
-- `AgentConfig::validate` valida os dados do provedor e também exige que `agent_folder` exista e seja um diretório.
-- `src/server.rs` define `SharedConfig` como `Arc<RwLock<Option<AgentConfig>>>`.
-- A operação `/api/config/folder` depende desse estado combinado. Se não existir um `AgentConfig`, a pasta não pode ser salva.
-- O inventário em `src/modules/workspace/inventory.rs` também consulta `SharedConfig` e extrai a pasta de dentro de `AgentConfig`.
-- O servidor e diversos recursos locais recebem o mesmo estado combinado.
-- O projeto já possui componentes que devem ser aproveitados, não duplicados: `src/modules/workspace`, `src/core`, `src/provider_store.rs`, `src/provider_runtime.rs`, `src/orchestration.rs` e `src/octopus_hat.rs`.
+Já implementado:
+- Organização física: `src/system/` (config, filesystem, git, git_history, symbols, tree, workspace) e `src/intelligence/` (config, llm, orchestrator, single, providers/{catalog,runtime,store}, runtime/llama).
+- Configurações e estados independentes: `SystemConfig`/`SharedSystemConfig` (`grifo-system-config.json`) e `AgentConfig`/`SharedConfig` (`grifo-config.json`).
+- `AgentConfig` não contém mais a pasta autorizada. O campo antigo `agent_folder` do JSON legado é ignorado na leitura; a pasta é recuperada pelo `main.rs` para o Sistema sem apagar o arquivo original.
+- Todos os consumidores da pasta (arquivos, Git, símbolos, Tree, projetos, arquivamento de conversas, contexto/handoff de tarefas, inventário e chat) leem `SharedSystemConfig`.
+- Política única de caminhos em `system/filesystem.rs`, usada pela API HTTP e pelas ferramentas da Single IA.
+- Teste de arquitetura: `system/` não pode importar `intelligence` nem `server`.
 
-Portanto, a falha ao salvar a pasta sem IA é consequência de acoplamento no modelo de configuração e no estado compartilhado, não de uma necessidade técnica do sistema de arquivos.
+Ainda pendente:
+- `permissions.rs`: política explícita de escopos (leitura/escrita) por consumidor.
+- Contrato do Sistema para Tree, AntHAT e Sentinela (hoje recebem a pasta como texto).
+- Ferramentas embutidas do Yoagent (listar, ler, buscar, escrever) ainda usam o próprio sandbox, não `system::filesystem`.
+- Endpoints de arquivos, Git, símbolos e Tree continuam em `server.rs`.
+- Orquestrador como executor: `orchestrator.rs` hoje só seleciona IA principal e alternativas.
+- Auditoria da Sentinela distinguindo solicitação, autorização, operação e resultado.
 
 ## 6. Plano de evolução incremental
 

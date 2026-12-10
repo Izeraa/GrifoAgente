@@ -14,10 +14,12 @@
 //! `every_sqlite_name_in_the_sources_is_inventoried` (storage::paths) exige que todo literal fora
 //! de `paths.rs` esteja no inventário, então este arquivo usa as constantes de `storage::paths`.
 use crate::database;
-use crate::git_history::{self, GitCommitRecord};
+use crate::system::git_history::{self, GitCommitRecord};
 use crate::octopus_hat::git_impact;
 use crate::storage::paths::{self, TestDataDir};
-use crate::{ant_hat, indices, modules, provider_store, sentinel, symbols, tree};
+use crate::intelligence::providers::store as provider_store;
+use crate::system::{symbols, tree, workspace};
+use crate::{ant_hat, indices, sentinel};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -90,7 +92,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
     indices::initialize().unwrap();
     ant_hat::initialize().unwrap();
     sentinel::initialize().unwrap();
-    modules::workspace::projects::initialize().unwrap();
+    workspace::projects::initialize().unwrap();
     crate::storage::task_repository::initialize().unwrap();
 
     // Workspace de teste com duas funções que se chamam.
