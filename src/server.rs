@@ -1336,10 +1336,10 @@ fn resolve_inside(root: &str, requested: &str) -> Result<PathBuf, String> {
 }
 
 async fn fs_list(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Query(query): Query<PathQuery>,
 ) -> impl IntoResponse {
-    let config = match state.read().await.clone() {
+    let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro."),
     };
@@ -1385,10 +1385,10 @@ async fn fs_list(
 }
 
 async fn fs_read(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Query(query): Query<PathQuery>,
 ) -> impl IntoResponse {
-    let config = match state.read().await.clone() {
+    let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro."),
     };
@@ -1606,10 +1606,10 @@ struct RangeQuery {
 }
 
 async fn fs_read_range(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Query(query): Query<RangeQuery>,
 ) -> impl IntoResponse {
-    let config = match state.read().await.clone() {
+    let config = match system_state.read().await.clone() {
         Some(c) => c,
         None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro."),
     };
@@ -1679,7 +1679,7 @@ struct PatchBody {
 }
 
 async fn fs_patch(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Json(body): Json<PatchBody>,
 ) -> impl IntoResponse {
     if !body.write {
@@ -1692,7 +1692,7 @@ async fn fs_patch(
     {
         return error_response(StatusCode::BAD_REQUEST, "Trecho inválido ou grande demais.");
     }
-    let config = match state.read().await.clone() {
+    let config = match system_state.read().await.clone() {
         Some(c) => c,
         None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro."),
     };
@@ -2011,7 +2011,7 @@ struct WriteBody {
 }
 
 async fn fs_write(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Json(body): Json<WriteBody>,
 ) -> impl IntoResponse {
     if !body.write {
@@ -2020,7 +2020,7 @@ async fn fs_write(
             "A escrita de arquivos está desligada nas configurações.",
         );
     }
-    let config = match state.read().await.clone() {
+    let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro."),
     };
