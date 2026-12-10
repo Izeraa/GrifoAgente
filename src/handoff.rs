@@ -678,8 +678,14 @@ mod tests {
     #[test]
     fn rejects_snapshot_stored_under_another_task_id() {
         let conn = test_connection();
-        insert_snapshot(&conn, 1, &sample());
-        assert!(get_version_from(&conn, 8, 1).unwrap().is_none());
+        let snapshot = sample();
+        conn.execute(
+            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json)
+             VALUES(8, 1, ?1)",
+            [serde_json::to_string(&snapshot).unwrap()],
+        )
+        .expect("persistir snapshot com chave divergente");
+        assert!(get_version_from(&conn, 8, 1).is_err());
     }
 
     #[test]
