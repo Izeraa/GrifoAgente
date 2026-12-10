@@ -110,3 +110,8 @@ input[type=color]{padding:0;width:30px;height:26px}
 .node .port.in{filter:brightness(1.18)}
 .node .port.out{box-shadow:0 0 0 2px rgba(4,9,18,.72),0 0 8px currentColor}
 #aty optgroup{background:var(--panel-2);color:var(--muted)}
+
+.port-key{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:11px}
+.port-key i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:4px}
+.port-key .structural{background:var(--amber);box-shadow:0 0 0 1px #30210d}
+.port-key .logical{background:#38c8ff;box-shadow:0 0 0 1px #09283a}
