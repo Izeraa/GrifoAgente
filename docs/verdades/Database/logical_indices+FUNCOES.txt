@@ -45,8 +45,8 @@ C. API pública sem SQL próprio (delega a outras funções)
 - src/indices.rs:209 fn search(project:&str,terms:&[String],limit:usize)->R<Value> — chamada por src/task_intelligence.rs:retrieve_project_context()
 - src/indices.rs:217 fn manifest(project:&str)->R<String> — chamada por src/server.rs:indices_manifest(), src/tree.rs:manifest(), src/tree.rs:prompt()
 D. Testes que existem no módulo (a EXECUÇÃO não foi verificada)
-- src/indices.rs:258 accepts_one_to_five_components
-- src/indices.rs:259 rejects_invalid_or_excessive_depth
+- src/indices.rs: tests accepts_arbitrarily_deep_hierarchical_codes
+- src/indices.rs: tests rejects_invalid_components_and_oversized_codes
 - src/indices.rs:267 creates_versioned_logical_indices_database
 - src/indices.rs:288 refuses_unknown_nonempty_database_without_modifying_it
 
