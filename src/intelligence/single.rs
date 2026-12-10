@@ -169,6 +169,7 @@ fn resolve_workspace_file(root: &Path, requested: &str) -> Result<PathBuf, ToolE
             PathError::EmptyPath
             | PathError::OutsideRoot
             | PathError::NotRegularFile
+            | PathError::NotDirectory
             | PathError::TooLarge { .. } => ToolError::InvalidArgs(message),
         }
     })
