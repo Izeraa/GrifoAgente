@@ -103,3 +103,8 @@ A sincronização `git_sync_history` (ou `POST /api/git/sync`) lê até 100 comm
 A evolução separa registro de conexões, catálogo de modelos, adaptadores de protocolo, roteador de tarefas, sessão de execução, métricas/saúde e armazenamento de segredos. O modelo selecionado não é dono da memória nem do estado da tarefa. A política escolhida é gratuita-primeiro, com serviços pagos apenas quando habilitados explicitamente. Capacidades e custos desconhecidos permanecem desconhecidos.
 
 O módulo providers.rs introduz os tipos de domínio e a função pura rank_candidates. Ele filtra candidatos desabilitados, indisponíveis, fora da política de custo ou incapazes de satisfazer requisitos declarados; depois ordena por nível de acesso, saúde, prioridade, latência e identificadores estáveis. Não realiza I/O, não consulta provedores, não armazena chaves e ainda não está integrado ao runner. O plano completo está em docs/PROVIDER-ORCHESTRATION.md.
+
+
+## Leitura textual de arquivos pelo Sistema
+
+A ferramenta `read_file` do executor Single IA é um adaptador: arquivos textuais regulares são resolvidos e lidos por `system::filesystem::read_text_page_streaming`, executado em `spawn_blocking`. O leitor percorre blocos de 64 KiB, suporta arquivos de até 50 MB, limita a página a 64 KiB e cada linha a 16 KiB, conta linhas totais e consulta cancelamento entre blocos. O resultado sinaliza truncamento de página e de linha. Imagens continuam no leitor especializado do Yoagent; essa exceção é deliberada enquanto o Sistema não possuir uma saída multimodal própria.
