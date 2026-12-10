@@ -66,3 +66,24 @@ input[type=color]{padding:0;width:30px;height:26px}
 .node.rel-active{filter:drop-shadow(0 0 8px var(--ok))}
 .graph-mode #cv{background-color:#081326}
 .graph-mode #graphMode{border-color:var(--primary);color:var(--cream);background:rgba(168,85,247,.22)}
+
+
+/* Ações de análise: separação visual entre listar e chamar IA */
+#scan{border-color:var(--line)}
+#anAll{border-color:var(--primary-dim);background:rgba(168,85,247,.2);font-weight:700}
+#anAll:hover:not(:disabled){background:rgba(168,85,247,.32)}
+#ian:disabled{opacity:.45}
+@media(max-width:900px){
+  #info{width:230px}
+  #cv{right:230px}
+  #bar{gap:6px;padding:0 8px}
+}
+@media(max-width:680px){
+  #info{width:190px;padding:8px}
+  #cv{left:88px;right:190px}
+  #pal{width:88px}
+  #bar{height:52px}
+  #cv{top:52px}
+  #pal{top:52px}
+  #info{top:52px}
+}
