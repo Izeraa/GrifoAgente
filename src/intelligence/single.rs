@@ -34,7 +34,7 @@ use tokio_stream::{wrappers::UnboundedReceiverStream, StreamExt};
 use yoagent::types::{ToolError, ToolResult};
 
 use yoagent::provider::ModelConfig;
-use yoagent::tools::{EditFileTool, ListFilesTool, ReadFileTool, SearchTool, WriteFileTool};
+use yoagent::tools::{EditFileTool, ReadFileTool, SearchTool, WriteFileTool};
 use yoagent::{
     Agent, AgentEvent, AgentMessage, AgentTool, Content, Message, StopReason, StreamDelta,
     ToolContext, Usage,
@@ -105,11 +105,131 @@ fn json_error(status: StatusCode, message: &str) -> Response {
         .into_response()
 }
 
+struct SystemListFilesTool {
+    root: PathBuf,
+}
+
+#[async_trait]
+impl AgentTool for SystemListFilesTool {
+    fn name(&self) -> &str {
+        "list_files"
+    }
+
+    fn label(&self) -> &str {
+        "List Files"
+    }
+
+    fn description(&self) -> &str {
+        "List files and directories. Optionally filter by glob pattern. Use to explore project structure before reading specific files."
+    }
+
+    fn parameters_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Directory to list (default: current directory)"
+                },
+                "pattern": {
+                    "type": "string",
+                    "description": "Glob pattern to filter files, e.g. '*.rs' (optional)"
+                },
+                "max_depth": {
+                    "type": "integer",
+                    "description": "Maximum directory depth (default: 3)"
+                },
+                "max_results": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "description": "Maximum number of paths to return (default: 200)"
+                }
+            }
+        })
+    }
+
+    async fn execute(
+        &self,
+        params: Value,
+        ctx: ToolContext,
+    ) -> Result<ToolResult, ToolError> {
+        if ctx.cancel.is_cancelled() {
+            return Err(ToolError::Cancelled);
+        }
+
+        let path = params["path"].as_str().unwrap_or(".");
+        let pattern = params["pattern"].as_str();
+        let max_depth = params["max_depth"].as_u64().unwrap_or(3).min(64) as usize;
+        let max_results = params["max_results"]
+            .as_u64()
+            .unwrap_or(200)
+            .clamp(1, 1000) as usize;
+
+        let listing = filesystem::list_files(
+            &self.root,
+            path,
+            pattern,
+            max_depth,
+            max_results,
+        )
+        .map_err(|error| {
+            let message = error.to_string();
+            match error {
+                PathError::NotFound => ToolError::NotFound(message),
+                PathError::RootUnavailable | PathError::Io(_) => ToolError::Failed(message),
+                PathError::EmptyPath
+                | PathError::OutsideRoot
+                | PathError::NotRegularFile
+                | PathError::NotDirectory
+                | PathError::TooLarge { .. } => ToolError::InvalidArgs(message),
+            }
+        })?;
+
+        let mut output = if listing.paths.is_empty() {
+            format!("No files found in {}", path)
+        } else if listing.truncated {
+            format!(
+                "{}\n\n... ({} files, showing first {})",
+                listing.paths.join("\n"),
+                listing.total,
+                listing.paths.len()
+            )
+        } else {
+            format!(
+                "{}\n\n({} files)",
+                listing.paths.join("\n"),
+                listing.total
+            )
+        };
+
+        if !listing.warnings.is_empty() {
+            output.push_str(&format!(
+                "\nWarnings from filesystem listing (the listing may be incomplete):\n{}",
+                listing.warnings.join("\n")
+            ));
+        }
+
+        let details = json!({
+            "total": listing.total,
+            "truncated": listing.truncated,
+            "warnings": listing.warnings
+        });
+
+        Ok(ToolResult {
+            content: vec![Content::Text { text: output }],
+            details,
+        })
+    }
+}
+
 fn build_tools(folder: &str, write: bool) -> Vec<Box<dyn AgentTool>> {
     let allowed = vec![folder.to_string()];
 
     let mut tools: Vec<Box<dyn AgentTool>> = vec![
-        Box::new(ListFilesTool::default().with_allowed_paths(allowed.clone())),
+        Box::new(SystemListFilesTool {
+            root: PathBuf::from(folder),
+        }),
         Box::new(ReadFileTool::default().with_allowed_paths(allowed.clone())),
         Box::new(
             SearchTool::default()
