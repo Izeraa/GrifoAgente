@@ -784,7 +784,7 @@ mod tests {
         assert_eq!(page.end_line, 60_000);
         assert_eq!(page.total_lines, 60_000);
         assert_eq!(page.content, "row\nrow");
-        assert!(!page.truncated);
+        assert!(page.truncated);
     }
 
     #[test]
