@@ -637,9 +637,12 @@ mod tests {
     }
     #[test]
     fn rejects_invalid_components_and_oversized_codes() {
-        for s in ["", "1..2", "1.a", ".1", "1.", "1.".to_string().repeat(600).as_str()] {
-            assert!(normalize_code(s).is_err(), "{s}");
+        for code in ["", "1..2", "1.a", ".1", "1."] {
+            assert!(normalize_code(code).is_err(), "{code}");
         }
+        let oversized = format!("{}.1", vec!["1"; 513].join("."));
+        assert!(normalize_code(&oversized).is_err());
+        assert!(normalize_code("1.1234567890").is_err());
     }
 }
 
