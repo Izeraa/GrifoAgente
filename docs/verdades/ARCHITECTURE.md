@@ -115,8 +115,7 @@ O armazenamento é dividido por **propriedade dos dados**, não apenas por tipo 
 
 1. **Dados internos do GrifoAgente** pertencem à instalação/área de dados do próprio Grifo e permanecem nela. Incluem configurações internas, conexões e metadados de provedores, histórico geral, tarefas internas, agendamentos e registros próprios da Sentinela. Esses bancos não devem ser criados dentro da pasta de um projeto escolhido.
 2. **Dados estruturais de cada projeto** pertencem ao projeto e devem ficar dentro de uma pasta própria chamada `GrifoAgenteProjeto/`, criada na raiz escolhida pelo usuário. Dentro dela, os bancos SQLite ficam em `ArquivosSqlite/`. Incluem informações e configurações específicas do projeto, sua árvore estrutural (`Tree.sqlite`), arquivos, funções, caminhos locais, símbolos, índices e relações entre componentes.
-3. **Documentos do Grifo relacionados ao projeto** ficam em uma pasta separada chamada `GrifoAgenteDocumentos/`, também na raiz escolhida pelo usuário. Ela é destinada a documentos e materiais de referência do Grifo referentes àquele projeto; não deve ser confundida com os bancos SQLite nem com a documentação-fonte que pertence ao próprio projeto.
-4. **Histórico do projeto** fica na área de documentos do usuário, em `~/Documentos/GrifoAgenteDocumentos/nome-do-projeto/`. Esse histórico não deve ser confundido com os documentos auxiliares mantidos junto à raiz do projeto.
+3. **Histórico do projeto** fica na área de documentos do usuário, em `~/Documentos/GrifoAgenteDocumentos/nome-do-projeto/`. A pasta `GrifoAgenteDocumentos/` é a pasta-base que guarda os históricos dos projetos; ela não é criada dentro da raiz de cada projeto.
 
 Exemplo ilustrativo da organização de um projeto:
 
@@ -128,8 +127,6 @@ MeuProjeto/
 │       ├── Tree.sqlite
 │       ├── Simbolos.sqlite
 │       └── ...
-├── GrifoAgenteDocumentos/
-│   └── ...                    # Documentos do Grifo referentes ao projeto
 ├── src/
 ├── docs/                      # Documentação que pertence ao próprio projeto
 ├── assets/
@@ -142,15 +139,15 @@ Os nomes e a quantidade final dos bancos especializados podem evoluir conforme s
 
 - O Grifo guarda o que pertence ao Grifo; cada projeto guarda o que pertence àquele projeto.
 - A seleção ou abertura de um projeto deve permitir ao Sistema localizar ou inicializar `GrifoAgenteProjeto/` na raiz autorizada e, dentro dela, `ArquivosSqlite/` para os bancos SQLite.
-- `GrifoAgenteDocumentos/` é uma área separada para documentos do Grifo referentes ao projeto; não deve receber os bancos SQLite nem substituir a pasta `docs/` que pertence ao próprio projeto.
-- O histórico do projeto deve ser localizado em `~/Documentos/GrifoAgenteDocumentos/nome-do-projeto/`, separado tanto dos bancos do projeto quanto dos documentos auxiliares na raiz do projeto.
+- `GrifoAgenteDocumentos/` existe na área de documentos do usuário, como pasta-base dos históricos dos projetos; dentro dela, cada projeto tem sua própria subpasta.
+- O histórico do projeto deve ser localizado em `~/Documentos/GrifoAgenteDocumentos/nome-do-projeto/`, e não dentro da raiz do projeto.
 - A árvore e os índices estruturais de um projeto não devem ser gravados no banco interno global do Grifo. O banco interno pode manter referências/catálogos necessários para localizar projetos e seus bancos, sem duplicar o conteúdo pertencente ao projeto.
 - Os caminhos dos bancos devem ser resolvidos por uma responsabilidade central do módulo Sistema; módulos consumidores não devem montar caminhos independentes nem presumir diretórios.
 - Os dados de um projeto devem continuar acompanhando o projeto quando ele for aberto por outra instalação compatível do Grifo. Isso não significa que segredos ou configurações privadas da instalação devam ser copiados para dentro dele.
 - A ausência de `GrifoAgenteProjeto/` ou de `ArquivosSqlite/` pode ser tratada como inicialização do armazenamento daquele projeto. A criação deve ser controlada e não pode sobrescrever bancos existentes.
 - Não mover, apagar, renomear ou migrar bancos antigos silenciosamente. Qualquer migração de localização precisa ser explícita, preservar os dados, prever backup e manter compatibilidade durante a transição.
 
-A especificação histórica anterior mencionava `projeto/GrifoAgente` para dados do projeto e `~/Documentos/GrifoAgente/nome-do-projeto` para o histórico. Esta decisão atualiza esses nomes: `GrifoAgenteProjeto/` substitui o antigo diretório dentro do projeto, e `GrifoAgenteDocumentos/` passa a identificar a área de documentos e histórico do Grifo. Não se deve interpretar os nomes antigos como caminhos paralelos a serem criados.
+A especificação histórica anterior mencionava `projeto/GrifoAgente` para dados do projeto e `~/Documentos/GrifoAgente/nome-do-projeto` para o histórico. Esta decisão atualiza esses nomes: `GrifoAgenteProjeto/` substitui o antigo diretório dentro do projeto, e `GrifoAgenteDocumentos/` identifica a pasta-base dos históricos na área de documentos do usuário. Não se deve interpretar os nomes antigos como caminhos paralelos a serem criados.
 
 Esta seção registra a decisão arquitetural para o Modo Grifo Lego. Ela define a separação desejada; não afirma, por si só, que a descoberta, criação ou migração desses caminhos já esteja implementada.
 
