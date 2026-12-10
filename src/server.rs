@@ -1961,7 +1961,11 @@ async fn trees_rename(Path(name): Path<String>, Json(b): Json<RenameBody>) -> Re
 }
 
 /// Varre a pasta autorizada (ou uma subpasta dela) e grava no .sqlite do subprojeto.
-async fn scan_into(system_state: SharedSystemConfig, name: String, sub: Option<String>) -> Response {
+async fn scan_into(
+    system_state: SharedSystemConfig,
+    name: String,
+    sub: Option<String>,
+) -> Response {
     let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
