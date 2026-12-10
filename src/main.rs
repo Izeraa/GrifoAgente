@@ -154,7 +154,7 @@ async fn main() {
     if let Err(error) = scheduler.register(
         "workspace.inventory",
         modules::workspace::inventory::task_class(),
-        modules::workspace::inventory::handler(state.clone()),
+        modules::workspace::inventory::handler(system_state.clone()),
     ) {
         eprintln!("Não foi possível registrar inventário: {error}");
     }
