@@ -205,9 +205,12 @@ A ferramenta `read_file` da Single IA usa esse leitor para arquivos textuais reg
 | Escopo | Localização | Conteúdo |
 |---|---|---|
 | Instalação/área de dados do GrifoAgente | Área interna do próprio Grifo | Bancos e arquivos necessários ao funcionamento geral: configurações internas, provedores, histórico geral, tarefas e registros internos da Sentinela. |
-| Projeto selecionado | `<raiz-do-projeto>/ArquivosSqlite/` | Bancos específicos do projeto, incluindo informações do projeto, árvore (`Tree.sqlite`), arquivos, funções, caminhos, símbolos, índices e relações. |
+| Projeto selecionado | `<raiz-do-projeto>/GrifoAgenteProjeto/ArquivosSqlite/` | A pasta `GrifoAgenteProjeto/` identifica os dados auxiliares pertencentes àquele projeto; `ArquivosSqlite/` contém os bancos específicos, incluindo informações do projeto, árvore (`Tree.sqlite`), arquivos, funções, caminhos, símbolos, índices e relações. |
 
-**Regra:** o Grifo guarda o que pertence ao Grifo; o projeto guarda o que pertence ao projeto. A árvore e os índices estruturais não devem ficar misturados nos bancos internos globais do Grifo. O Sistema deve centralizar a resolução dos caminhos. A estrutura detalhada e as regras de ciclo de vida estão em [ARCHITECTURE.md](ARCHITECTURE.md#separação-de-armazenamento-grifo-e-projetos).
+**Regra:** o Grifo guarda o que pertence ao Grifo; o projeto guarda o que pertence ao projeto. Na raiz de cada projeto escolhido, o Grifo utiliza uma pasta própria chamada `GrifoAgenteProjeto/`; os bancos SQLite ficam em seu interior, em `ArquivosSqlite/`. A árvore e os índices estruturais não devem ficar misturados nos bancos internos globais do Grifo. O Sistema deve centralizar a resolução dos caminhos. A estrutura detalhada e as regras de ciclo de vida estão em [ARCHITECTURE.md](ARCHITECTURE.md#separação-de-armazenamento-grifo-e-projetos).
 
 **Status honesto:** decisão documentada; implementação e migração dos caminhos ainda precisam ser verificadas no código. Não mover nem recriar bancos existentes automaticamente. Uma futura migração deve ser explícita, com backup e preservação dos dados.
 
+
+
+**Nome da pasta do projeto:** foi adotado `GrifoAgenteProjeto/` como nome explícito e em português. A intenção é distingui-la da instalação do aplicativo (`GrifoAgente`) e reduzir a chance de uma IA confundir dados internos do programa com dados auxiliares pertencentes ao projeto. Essa pasta fica dentro da raiz selecionada pelo usuário; não é criada na raiz do repositório/instalação do GrifoAgente.
