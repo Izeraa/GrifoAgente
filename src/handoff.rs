@@ -698,8 +698,7 @@ mod tests {
         )
         .expect("persistir registro corrompido");
 
-        let error = get_version_from(&conn, 7, 1)
-            .expect_err("JSON corrompido deve ser rejeitado");
+        let error = get_version_from(&conn, 7, 1).expect_err("JSON corrompido deve ser rejeitado");
         assert!(error.contains("Snapshot legado ou inválido"));
 
         let stored: String = conn
