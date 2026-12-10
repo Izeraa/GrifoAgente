@@ -683,43 +683,11 @@ pub fn packet(id: i64) -> Result<Value, String> {
 
 pub fn create_handoff_with_workspace(id: i64, workspace: Option<&str>) -> Result<Value, String> {
     let context = context_packet_with_workspace(id, workspace)?;
-    let snapshot = serde_json::to_string(&context).map_err(|e| e.to_string())?;
-    let conn = db().map_err(|e| e.to_string())?;
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    let version: i64 = tx
-        .query_row(
-            "SELECT COALESCE(MAX(version),0)+1 FROM work_task_handoffs WHERE task_id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .map_err(|e| e.to_string())?;
-    tx.execute(
-        "INSERT INTO work_task_handoffs(task_id,version,snapshot_json) VALUES(?1,?2,?3)",
-        params![id, version, snapshot],
-    )
-    .map_err(|e| e.to_string())?;
-    let handoff_id = tx.last_insert_rowid();
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(
-        json!({"success":true,"handoff_id":handoff_id,"task_id":id,"version":version,"snapshot":context}),
-    )
+    crate::handoff::create_from_context(id, context)
 }
 
 pub fn list_handoffs(id: i64) -> rusqlite::Result<Vec<Value>> {
-    let conn = db()?;
-    let mut stmt = conn.prepare(
-        "SELECT id,version,snapshot_json,created_at FROM work_task_handoffs WHERE task_id=?1 ORDER BY version DESC LIMIT 50"
-    )?;
-    let rows = stmt.query_map([id], |row| {
-        let raw: String = row.get(2)?;
-        Ok(json!({
-            "id": row.get::<_,i64>(0)?,
-            "version": row.get::<_,i64>(1)?,
-            "snapshot": serde_json::from_str::<Value>(&raw).unwrap_or(Value::Null),
-            "created_at": row.get::<_,String>(3)?
-        }))
-    })?;
-    rows.collect()
+    crate::handoff::list(id)
 }
 
 #[cfg(test)]
