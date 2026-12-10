@@ -87,3 +87,26 @@ input[type=color]{padding:0;width:30px;height:26px}
   #pal{top:52px}
   #info{top:52px}
 }
+
+
+/* Quatro portas independentes: estrutura (vertical) e lógica (horizontal). */
+.node svg [data-l="entrada"],
+.node svg [data-l="saida"]{display:none}
+#pal [data-l="entrada"],
+#pal [data-l="saida"]{display:none}
+.node .port{
+  position:absolute;z-index:3;display:block;width:15px;height:15px;min-width:0;
+  padding:0;border-radius:50%;transform:translate(-50%,-50%);
+  background:var(--panel);cursor:crosshair;opacity:.92;
+  box-shadow:0 0 0 2px rgba(4,9,18,.72);
+}
+.node .port:hover{opacity:1;transform:translate(-50%,-50%) scale(1.22)}
+.node .port.structural{border:2px solid var(--amber);background:#30210d}
+.node .port.logical{border:2px solid #38c8ff;background:#09283a}
+.node .port.structural.in{left:50%;top:0}
+.node .port.structural.out{left:50%;top:100%}
+.node .port.logical.in{left:0;top:50%}
+.node .port.logical.out{left:100%;top:50%}
+.node .port.in{filter:brightness(1.18)}
+.node .port.out{box-shadow:0 0 0 2px rgba(4,9,18,.72),0 0 8px currentColor}
+#aty optgroup{background:var(--panel-2);color:var(--muted)}
