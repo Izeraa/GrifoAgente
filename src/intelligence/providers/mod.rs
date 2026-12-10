@@ -7,7 +7,6 @@ pub mod catalog;
 pub mod runtime;
 pub mod store;
 
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
