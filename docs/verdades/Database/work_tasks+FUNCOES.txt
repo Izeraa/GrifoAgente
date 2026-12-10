@@ -37,15 +37,22 @@ C. API pública sem SQL próprio (delega a outras funções)
 - src/ant_hat.rs:354 fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result<Value, String> — chamada por src/server.rs:get_work_task_context(), src/server.rs:get_work_task_packet()
 - src/ant_hat.rs:436 fn context_packet(id: i64) -> Result<Value, String>
 - src/ant_hat.rs:440 fn packet(id: i64) -> Result<Value, String> — chamada por src/server.rs:create_work_task()
-D. Testes existentes (execução confirmada no CI do commit 9d20e9cd06c1f196ad4f3f4656de5b549007943b; os testes de contrato adicionados depois ainda aguardam CI)
+D. Testes existentes (execução confirmada no GitHub Actions, run #22, commit 9354b3332096e40b2d27fc7dc408caaf593934df; 119 testes passaram)
 - src/ant_hat.rs:484 goal_terms_are_bounded_and_ignore_short_words
 - src/ant_hat.rs:493 task_packet_keeps_goal_and_selected_mode
 - src/ant_hat.rs:508 status_transitions_follow_a_safe_lifecycle
 - src/ant_hat.rs:519 rejects_empty_goal_and_unknown_mode
 - src/ant_hat.rs:531 creates_versioned_work_tasks_database_and_persists_a_task
 - src/ant_hat.rs:553 refuses_unknown_nonempty_work_tasks_database_without_modifying_it
+- src/handoff.rs: accepts_valid_grifo_owned_snapshot
+- src/handoff.rs: rejects_snapshot_owned_by_executor
+- src/handoff.rs: rejects_unknown_schema_version
+- src/handoff.rs: builds_canonical_snapshot_without_copying_executor_packet
+- src/handoff.rs: neutral_text_projection_does_not_claim_an_executor
 
-E. Acessos às tabelas deste banco feitos por OUTROS módulos
-- (nenhum)
+E. Separação de responsabilidade por tabela
+- work_tasks e work_task_status_history: operações SQL em src/ant_hat.rs.
+- work_task_handoffs: operações SQL em src/handoff.rs.
+- src/sentinel.rs usa a API do AntHAT para alterar estados; não executa SQL direto neste banco.
 
 Resumo: 5 função(ões) com acesso a tabelas neste banco.

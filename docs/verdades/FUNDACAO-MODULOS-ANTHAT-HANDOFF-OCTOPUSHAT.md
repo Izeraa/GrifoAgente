@@ -73,15 +73,15 @@ Limites atuais: 512 itens, 64 KiB por conteúdo, 1 MiB de conteúdo agregado, 32
 - Não foram criadas tabelas nem bancos.
 - Não foram alterados endpoints, comandos de chat ou despacho de modelos.
 - AntHAT já entrega o contexto da missão ao Handoff; Handoff já persiste e lista snapshots canônicos. A conexão com OctopusHAT, adaptadores específicos por executor e retomada de versão ainda não está concluída.
-- Foram adicionados testes unitários locais aos contratos e regras de domínio. A execução do build/teste ainda precisa ser confirmada em ambiente Rust.
+- Os testes de contrato e regras passaram no GitHub Actions, run #22: formatação, compilação e 119 testes aprovados. A validação foi remota, não executada localmente.
 
 ## Próximas conexões recomendadas
 
-1. AntHAT deve passar a coordenar tarefas já persistidas por Task Intelligence, sem criar um segundo ciclo de vida concorrente.
+1. Concluído: AntHAT coordena as tarefas e é a autoridade única sobre seu ciclo de vida; não existe uma segunda autoridade Task Intelligence.
 2. Concluído nesta etapa: Handoff converte o contexto atual para `HandoffSnapshot`, persiste JSON versionado em `work_task_handoffs` e mantém leitura dos snapshots antigos.
 3. OctopusHAT deve primeiro aprender a localizar e interpretar os documentos TXT de bancos, preservando a classificação `Documented`. Depois, deve comparar as declarações com catálogo, schema e inspeções reais em modo somente leitura.
 4. Em seguida, OctopusHAT deve montar `KnowledgeBundle` a partir de consultas existentes à Árvore, índices, Git, histórico e Sentinela, sem assumir que informação histórica ou inferida é fato confirmado.
-5. Só depois dessas conexões deve ser criado o adaptador que transforma o contrato canônico em pacote específico para cada executor.
+5. Criar adaptadores específicos por executor e mecanismos de leitura/retomada de versões, sempre projetando a partir do contrato canônico.
 
 ## Princípio preservado
 
