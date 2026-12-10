@@ -706,7 +706,7 @@ mod tests {
     fn streaming_reader_pages_large_text_without_losing_blank_lines() {
         let tmp = TempRoot::new("stream-page");
         let root = PathBuf::from(tmp.workspace());
-        std::fs::write(root.join("stream.txt"), "zero\\nalpha\\n\\nbeta\\nlast").unwrap();
+        std::fs::write(root.join("stream.txt"), "zero\nalpha\n\nbeta\nlast").unwrap();
 
         let page = read_text_page_streaming(
             &root,
@@ -722,7 +722,7 @@ mod tests {
         assert_eq!(page.start_line, 2);
         assert_eq!(page.end_line, 4);
         assert_eq!(page.total_lines, 5);
-        assert_eq!(page.content, "alpha\\n\\nbeta");
+        assert_eq!(page.content, "alpha\n\nbeta");
         assert!(page.truncated);
         assert!(!page.content_truncated);
         assert!(!page.line_truncated);
@@ -732,7 +732,7 @@ mod tests {
     fn streaming_reader_limits_page_and_individual_line_memory() {
         let tmp = TempRoot::new("stream-limits");
         let root = PathBuf::from(tmp.workspace());
-        std::fs::write(root.join("long.txt"), "abcdefgh\\nnext").unwrap();
+        std::fs::write(root.join("long.txt"), "abcdefgh\nnext").unwrap();
 
         let page = read_text_page_streaming(
             &root,
@@ -747,7 +747,7 @@ mod tests {
         assert!(page.line_truncated);
         assert!(page.content.contains("abcd … [linha cortada]"));
 
-        std::fs::write(root.join("page.txt"), "one\\ntwo\\nthree").unwrap();
+        std::fs::write(root.join("page.txt"), "one\ntwo\nthree").unwrap();
         let limited = read_text_page_streaming(&root, "page.txt", 1, 3, 5, 20, || false).unwrap();
         assert_eq!(limited.content, "one");
         assert!(limited.content_truncated);
