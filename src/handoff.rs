@@ -503,10 +503,8 @@ mod tests {
             "historical_context": {"verified": false}
         });
 
-        let snapshot = HandoffSnapshot::from_context(
-            &context,
-            "2026-12-09T12:00:00Z".into()
-        ).expect("contexto válido deve gerar snapshot");
+        let snapshot = HandoffSnapshot::from_context(&context, "2026-12-09T12:00:00Z".into())
+            .expect("contexto válido deve gerar snapshot");
 
         assert_eq!(snapshot.task.task_id, 19);
         assert_eq!(snapshot.task.owner, "grifo");
@@ -518,7 +516,10 @@ mod tests {
         let serialized = serde_json::to_value(&snapshot).unwrap();
         assert_eq!(serialized["format"], HANDOFF_FORMAT);
         assert_eq!(serialized["schema_version"], HANDOFF_SCHEMA_VERSION);
-        assert_eq!(serialized["context"]["project_context"]["files"][0], "src/handoff.rs");
+        assert_eq!(
+            serialized["context"]["project_context"]["files"][0],
+            "src/handoff.rs"
+        );
     }
 
     #[test]
