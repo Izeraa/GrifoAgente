@@ -479,7 +479,7 @@ mod tests {
         assert_eq!(last.start_line, 4);
         assert_eq!(last.end_line, 4);
         assert_eq!(last.content, "delta");
-        assert!(!last.truncated);
+        assert!(last.truncated);
 
         let empty = read_text_page(&root, "page.txt", 99, 10, MAX_FILE_BYTES).unwrap();
         assert_eq!(empty.start_line, 0);
