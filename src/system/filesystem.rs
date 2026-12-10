@@ -30,6 +30,8 @@ pub enum PathError {
     OutsideRoot,
     /// O caminho existe, mas não é um arquivo regular.
     NotRegularFile,
+    /// O caminho existe, mas não é um diretório.
+    NotDirectory,
     /// O arquivo excede o limite de tamanho da operação.
     TooLarge { limit_bytes: u64 },
     /// Falha de E/S ao consultar o arquivo.
@@ -44,6 +46,7 @@ impl fmt::Display for PathError {
             PathError::NotFound => f.write_str("Caminho não encontrado."),
             PathError::OutsideRoot => f.write_str("Esse caminho está fora da pasta autorizada."),
             PathError::NotRegularFile => f.write_str("O caminho não é um arquivo regular."),
+            PathError::NotDirectory => f.write_str("O caminho não é um diretório."),
             PathError::TooLarge { limit_bytes } => {
                 write!(f, "Arquivo excede o limite de {} KB.", limit_bytes / 1000)
             }
@@ -80,6 +83,125 @@ pub fn resolve_inside(root: &str, requested: &str) -> Result<PathBuf, PathError>
     Ok(full)
 }
 
+/// Resultado estruturado de uma listagem do Sistema.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileListing {
+    /// Caminhos absolutos dos arquivos encontrados, ordenados.
+    pub paths: Vec<String>,
+    /// Total de arquivos que correspondem ao filtro, antes do limite.
+    pub total: usize,
+    /// Indica se parte dos resultados foi omitida pelo limite.
+    pub truncated: bool,
+    /// Falhas em subdiretórios; a listagem pode estar incompleta.
+    pub warnings: Vec<String>,
+}
+
+/// Lista arquivos dentro da pasta autorizada sem seguir links simbólicos.
+/// max_depth conta os níveis abaixo do diretório solicitado. O filtro aceita
+/// os curingas * e ? no nome do arquivo. Diretórios de build e Git são ignorados.
+pub fn list_files(
+    root: &Path,
+    requested: &str,
+    pattern: Option<&str>,
+    max_depth: usize,
+    max_results: usize,
+) -> Result<FileListing, PathError> {
+    let root_text = root.to_string_lossy();
+    let directory = resolve_inside(&root_text, requested)?;
+    if !directory.is_dir() {
+        return Err(PathError::NotDirectory);
+    }
+
+    let mut found = Vec::new();
+    let mut total = 0usize;
+    let mut warnings = Vec::new();
+    collect_files(
+        &directory, 0, max_depth, pattern, max_results,
+        &mut found, &mut total, &mut warnings,
+    )?;
+    found.sort();
+
+    Ok(FileListing {
+        truncated: total > found.len(),
+        paths: found,
+        total,
+        warnings,
+    })
+}
+
+fn collect_files(
+    directory: &Path,
+    depth: usize,
+    max_depth: usize,
+    pattern: Option<&str>,
+    max_results: usize,
+    found: &mut Vec<String>,
+    total: &mut usize,
+    warnings: &mut Vec<String>,
+) -> Result<(), PathError> {
+    let entries = std::fs::read_dir(directory).map_err(|e| PathError::Io(e.to_string()))?;
+    let mut entries = entries
+        .filter_map(|entry| match entry {
+            Ok(entry) => Some(entry),
+            Err(error) => { warnings.push(error.to_string()); None }
+        })
+        .collect::<Vec<_>>();
+    entries.sort_by_key(|entry| entry.file_name());
+
+    for entry in entries {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(error) => {
+                warnings.push(format!("{}: {error}", entry.path().display()));
+                continue;
+            }
+        };
+        // Não seguir symlinks impede que uma subpasta escape da raiz autorizada.
+        if file_type.is_symlink() { continue; }
+        if file_type.is_dir() {
+            if matches!(name.as_ref(), "target" | ".git" | "node_modules") { continue; }
+            if depth < max_depth {
+                if let Err(error) = collect_files(
+                    &entry.path(), depth + 1, max_depth, pattern, max_results,
+                    found, total, warnings,
+                ) {
+                    warnings.push(format!("{}: {error}", entry.path().display()));
+                }
+            }
+            continue;
+        }
+        if !file_type.is_file() { continue; }
+        if pattern.is_some_and(|glob| !matches_file_name(glob, &name)) { continue; }
+        *total = total.saturating_add(1);
+        if found.len() < max_results {
+            found.push(entry.path().to_string_lossy().into_owned());
+        }
+    }
+    Ok(())
+}
+
+/// Correspondência simples de glob para nome de arquivo (* e ?).
+fn matches_file_name(pattern: &str, name: &str) -> bool {
+    let pattern = pattern.chars().collect::<Vec<_>>();
+    let name = name.chars().collect::<Vec<_>>();
+    let mut row = vec![false; name.len() + 1];
+    row[0] = true;
+    for token in pattern {
+        let mut next = vec![false; name.len() + 1];
+        if token == '*' {
+            next[0] = row[0];
+            for index in 1..=name.len() { next[index] = row[index] || next[index - 1]; }
+        } else {
+            for index in 1..=name.len() {
+                next[index] = row[index - 1] && (token == '?' || token == name[index - 1]);
+            }
+        }
+        row = next;
+    }
+    row[name.len()]
+}
 /// Como [`resolve_inside`], mas exige um arquivo regular com no máximo `max_bytes`.
 /// É a validação usada antes de ler ou alterar o conteúdo de um arquivo.
 pub fn resolve_file(root: &Path, requested: &str, max_bytes: u64) -> Result<PathBuf, PathError> {
@@ -206,6 +328,41 @@ mod tests {
         );
     }
 
+    #[test]
+    fn lists_files_inside_root_with_depth_and_pattern_limits() {
+        let tmp = TempRoot::new("listing");
+        let root = PathBuf::from(tmp.workspace());
+        std::fs::create_dir_all(root.join("nested/deeper")).unwrap();
+        std::fs::write(root.join("nested/lib.rs"), "pub fn lib() {}").unwrap();
+        std::fs::write(root.join("nested/deeper/main.rs"), "fn main() {}").unwrap();
+        std::fs::write(root.join("readme.md"), "readme").unwrap();
+        let listing = list_files(&root, ".", Some("*.rs"), 2, 1).unwrap();
+        assert_eq!(listing.total, 2);
+        assert_eq!(listing.paths.len(), 1);
+        assert!(listing.truncated);
+        assert!(listing.paths[0].ends_with("nested/lib.rs"));
+        let shallow = list_files(&root, ".", None, 1, 20).unwrap();
+        assert_eq!(shallow.total, 1);
+        assert!(shallow.paths[0].ends_with("readme.md"));
+    }
+
+    #[test]
+    fn listing_refuses_paths_outside_root_and_non_directories() {
+        let tmp = TempRoot::new("listing-boundary");
+        let root = PathBuf::from(tmp.workspace());
+        assert_eq!(list_files(&root, "../secret.txt", None, 3, 20), Err(PathError::OutsideRoot));
+        assert_eq!(list_files(&root, "src/main.rs", None, 3, 20), Err(PathError::NotDirectory));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn listing_does_not_follow_symlink_directories() {
+        let tmp = TempRoot::new("listing-symlink");
+        let root = PathBuf::from(tmp.workspace());
+        std::os::unix::fs::symlink(tmp.0.join("secret.txt"), root.join("outside-link")).unwrap();
+        let listing = list_files(&root, ".", None, 3, 20).unwrap();
+        assert!(listing.paths.iter().all(|path| !path.contains("outside-link")));
+    }
     #[test]
     fn resolve_file_requires_a_regular_file_within_the_limit() {
         let tmp = TempRoot::new("file");
