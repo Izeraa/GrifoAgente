@@ -388,13 +388,12 @@ mod tests {
     fn listing_does_not_follow_symlink_directories() {
         let tmp = TempRoot::new("listing-symlink");
         let root = PathBuf::from(tmp.workspace());
-        std::os::unix::fs::symlink(
-            tmp.0.join("secret.txt"),
-            root.join("outside-link"),
-        )
-        .unwrap();
+        std::os::unix::fs::symlink(tmp.0.join("secret.txt"), root.join("outside-link")).unwrap();
         let listing = list_files(&root, ".", None, 3, 20).unwrap();
-        assert!(listing.paths.iter().all(|path| !path.contains("outside-link")));
+        assert!(listing
+            .paths
+            .iter()
+            .all(|path| !path.contains("outside-link")));
     }
     #[test]
     fn resolve_file_requires_a_regular_file_within_the_limit() {
