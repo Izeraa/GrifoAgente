@@ -364,7 +364,10 @@ impl HandoffSnapshot {
             ));
         }
         if !self.progress_summary.trim().is_empty() {
-            output.push_str(&format!("\nResumo do progresso: {}\n", self.progress_summary));
+            output.push_str(&format!(
+                "\nResumo do progresso: {}\n",
+                self.progress_summary
+            ));
         }
         if !self.decisions.is_empty() {
             output.push_str("\n## Decisões registradas\n");
