@@ -729,6 +729,13 @@ async function testConnection({ quiet = false } = {}) {
 async function loadConfig() {
     try {
         const result = await fetch("/api/config").then((r) => r.json());
+        // A pasta pertence ao módulo Sistema e pode existir sem uma IA configurada.
+        if (result.system && el.folderInput) {
+            el.folderInput.value = result.system.agent_folder || "";
+            if (el.folderLabel) el.folderLabel.textContent = result.system.agent_folder
+                ? `Pasta autorizada: ${result.system.agent_folder}`
+                : "Pasta autorizada: não definida";
+        }
         if (result.success && result.config) {
             applyConfig(result.config);
             testConnection({ quiet: true });
@@ -736,7 +743,7 @@ async function loadConfig() {
         }
     } catch (_) { /* servidor indisponível */ }
 
-    setConnection("bad", "Sem configuração", "Abrir configurações");
+    setConnection("bad", "Sem configuração de IA", "Abrir configurações");
     openSettings();
 }
 
