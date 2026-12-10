@@ -322,7 +322,8 @@ where
         return Err(PathError::EmptyPath);
     }
     let file_path = resolve_inside(&root.to_string_lossy(), requested)?;
-    let metadata = std::fs::metadata(&file_path).map_err(|error| PathError::Io(error.to_string()))?;
+    let metadata =
+        std::fs::metadata(&file_path).map_err(|error| PathError::Io(error.to_string()))?;
     if !metadata.is_file() {
         return Err(PathError::NotRegularFile);
     }
@@ -332,8 +333,8 @@ where
         });
     }
 
-    let mut file = std::fs::File::open(&file_path)
-        .map_err(|error| PathError::Io(error.to_string()))?;
+    let mut file =
+        std::fs::File::open(&file_path).map_err(|error| PathError::Io(error.to_string()))?;
     let mut chunk = vec![0u8; STREAM_READ_CHUNK_BYTES];
     let mut line_buffer = Vec::with_capacity(max_line_bytes.min(4096));
     let mut scanned_bytes = 0u64;
@@ -413,8 +414,14 @@ where
         )?;
     }
 
-    let start_line = selected_lines.first().map(|(number, _)| *number).unwrap_or(0);
-    let end_line = selected_lines.last().map(|(number, _)| *number).unwrap_or(0);
+    let start_line = selected_lines
+        .first()
+        .map(|(number, _)| *number)
+        .unwrap_or(0);
+    let end_line = selected_lines
+        .last()
+        .map(|(number, _)| *number)
+        .unwrap_or(0);
     let content = selected_lines
         .into_iter()
         .map(|(_, line)| line)
@@ -741,16 +748,7 @@ mod tests {
         let root = PathBuf::from(tmp.workspace());
         std::fs::write(root.join("long.txt"), "abcdefgh\nnext").unwrap();
 
-        let page = read_text_page_streaming(
-            &root,
-            "long.txt",
-            1,
-            2,
-            100,
-            4,
-            || false,
-        )
-        .unwrap();
+        let page = read_text_page_streaming(&root, "long.txt", 1, 2, 100, 4, || false).unwrap();
         assert!(page.line_truncated);
         assert!(page.content.contains("abcd … [linha cortada]"));
 
