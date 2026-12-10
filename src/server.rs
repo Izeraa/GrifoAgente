@@ -1049,12 +1049,16 @@ async fn save_config(
     if !input.agent_folder.trim().is_empty() {
         let system_config = match (SystemConfig {
             agent_folder: input.agent_folder.clone(),
-        }).validate() {
+        })
+        .validate()
+        {
             Ok(config) => config,
-            Err(error) => return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({ "success": false, "message": error })),
-            ),
+            Err(error) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "success": false, "message": error })),
+                )
+            }
         };
         if let Err(error) = persist_system_config(&system_config).await {
             return (
@@ -1139,7 +1143,9 @@ async fn save_agent_folder(
 ) -> impl IntoResponse {
     let system_config = match (SystemConfig {
         agent_folder: input.agent_folder,
-    }).validate() {
+    })
+    .validate()
+    {
         Ok(config) => config,
         Err(error) => {
             return (
