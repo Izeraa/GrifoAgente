@@ -1456,11 +1456,17 @@ struct GitHistoryQuery {
     limit: Option<usize>,
 }
 
-async fn git_sync(Extension(system_state): Extension<SharedSystemConfig>, Json(body): Json<GitSyncBody>) -> Response {
+async fn git_sync(
+    Extension(system_state): Extension<SharedSystemConfig>,
+    Json(body): Json<GitSyncBody>,
+) -> Response {
     let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Configure a pasta autorizada do sistema primeiro.",
+            )
                 .into_response()
         }
     };
@@ -1976,7 +1982,10 @@ async fn trees_scan(
 ) -> Response {
     scan_into(system_state, name, q.path).await
 }
-async fn tree_scan(Extension(system_state): Extension<SharedSystemConfig>, Query(q): Query<TreeQuery>) -> Response {
+async fn tree_scan(
+    Extension(system_state): Extension<SharedSystemConfig>,
+    Query(q): Query<TreeQuery>,
+) -> Response {
     scan_into(system_state, tree_name(&q.tree), q.path).await
 }
 async fn tree_view(Query(q): Query<TreeQuery>) -> Response {
