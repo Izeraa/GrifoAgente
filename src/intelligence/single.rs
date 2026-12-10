@@ -1275,8 +1275,9 @@ pub async fn chat(
 #[cfg(test)]
 mod workspace_tool_tests {
     use super::{
-        apply_unique_patch, changed_artifacts, default_chat_mode, extract_work_task_id,
-        line_excerpt, sha256_hex, snapshot_tool_paths, system_prompt,
+        apply_unique_patch, changed_artifacts, choose_chat_config, default_chat_mode,
+        extract_work_task_id, line_excerpt, sha256_hex, snapshot_tool_paths, system_prompt,
+        AgentConfig,
     };
     use serde_json::json;
 
