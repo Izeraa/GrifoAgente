@@ -148,7 +148,7 @@ async fn main() {
     }
 
     let state: SharedConfig = Arc::new(RwLock::new(saved_config));
-    let system_state = server::SharedSystemConfig::new(saved_system_config);
+    let system_state: server::SharedSystemConfig = Arc::new(RwLock::new(saved_system_config));
     let budget = ResourceBudget::low_memory();
     let scheduler = Arc::new(TaskScheduler::new(budget.clone()));
     if let Err(error) = scheduler.register(
