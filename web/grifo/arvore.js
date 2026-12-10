@@ -9,7 +9,7 @@ async function api(path,opt){
 }
 const T=n=>'/api/trees/'+encodeURIComponent(n), body=o=>JSON.stringify(o);
 const status=m=>{$('#msg').textContent=m};
-let newType='contains',names=[],page=null,sel=null,mode=null,timer,seq=0;
+let newType='contains',names=[],page=null,sel=null,mode=null,timer,seq=0,bulkAnalysis=false,bulkCancel=false;
 const nid=()=>++seq;
 function fromServer(name,g){
   const m=g.meta||{};
@@ -217,10 +217,10 @@ $('#file').onchange=async e=>{
   e.target.value='';
 };
 $('#scan').onclick=async()=>{
-  const sub=prompt('Subpasta da pasta autorizada para varrer (vazio = a pasta inteira):','');if(sub===null)return;
+  const sub=prompt('Pasta ou subpasta autorizada para listar (vazio = pasta inteira):','');if(sub===null)return;
   try{const nm=page.name;await flush();
     const r=await api(T(nm)+'/scan'+(sub?'?path='+encodeURIComponent(sub):''),{method:'POST'});
-    page=null;await openTree(nm);status(r.nodes+' itens importados');
+    page=null;await openTree(nm);status(r.nodes+' itens listados na Tree. Nenhuma IA foi chamada.');
   }catch(err){status(err.message)}
 };
 $('#aty').onchange=e=>{const x=page.edges.find(x=>x.id==sel.id);x.type=newType=e.target.value;x.arrow_style=x.type==='coexists'?'bidirectional':(x.type==='sibling'?'sibling':'directed');edges();sv()};
@@ -315,6 +315,38 @@ $('#ian').onclick=async()=>{
     n.funcs=r.funcs;n.percent=r.percent;n.status=r.status;
     render();fillInfo(true);out(`${r.count} funções declaradas e gravadas no .sqlite ✓${r.truncated?' (arquivo grande: só o começo foi analisado)':''}`);
   }catch(e){out(e.message)}finally{$('#ian').disabled=false}
+};
+
+// Análise em massa é opcional, sequencial e cancelável. Listar nunca chama IA.
+$('#anAll').onclick=async()=>{
+  if(bulkAnalysis){bulkCancel=true;$('#anAll').disabled=true;status('Aguardando terminar o arquivo atual para parar…');return}
+  const files=page.nodes.filter(n=>n.t==='Archives'&&n.path&&n.name);
+  if(!files.length){status('Nenhum arquivo listado para analisar.');return}
+  if(!confirm(`Analisar ${files.length} arquivo(s) com a IA externa, um por vez? Esta operação pode consumir bastante contexto e tempo.\n\nA análise individual continua disponível no painel de cada arquivo.`))return;
+  bulkAnalysis=true;bulkCancel=false;$('#anAll').textContent='Parar análise';$('#scan').disabled=true;$('#ian').disabled=true;
+  let done=0,failed=0;
+  try{
+    await flush();
+    for(let i=0;i<files.length;i++){
+      if(bulkCancel)break;
+      const n=node(files[i].id);if(!n)continue;
+      status(`Analisando ${i+1}/${files.length}: ${n.path}`);
+      $('#iout').textContent=`Análise em massa: ${i+1} de ${files.length}`;
+      try{
+        const r=await api(T(page.name)+'/analyze',{method:'POST',body:body({node_id:n.id,path:n.path})});
+        n.funcs=r.funcs;n.percent=r.percent;n.status=r.status;done++;
+        render();fillInfo(true);await flush();
+      }catch(e){
+        failed++;
+        status(`Falha em ${n.path}: ${e.message}`);
+      }
+    }
+  }finally{
+    const stopped=bulkCancel;
+    bulkAnalysis=false;bulkCancel=false;$('#anAll').disabled=false;$('#anAll').textContent='Analisar tudo';$('#scan').disabled=false;
+    fillInfo(true);
+    status(`Análise em massa ${stopped?'interrompida':'concluída'}: ${done} concluído(s), ${failed} falha(s), ${Math.max(0,files.length-done-failed)} não iniciado(s).`);
+  }
 };
 /* ---------- Estrutura .txt  <->  árvore ---------- */
 const ICON_RE=/^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*\uFE0F?)\s*/u;
