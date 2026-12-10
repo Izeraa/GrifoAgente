@@ -199,3 +199,15 @@ A ferramenta `read_file` da Single IA usa esse leitor para arquivos textuais reg
 **Validação:** GitHub Actions execução 129, commit `0781e4e92d103e8d32c4d4b952b485294ef3ceee`: `cargo fmt --all -- --check`, `cargo check --all-targets` e `cargo test --all-targets` passaram; 151 testes passaram, nenhum falhou. Isso valida compilação e testes automatizados, não substitui teste manual com um provedor real.
 
 **Limites conhecidos:** o leitor percorre o arquivo até o fim para informar a contagem total de linhas, mesmo depois de coletar a página. O limite de 50 MB impede varreduras sem teto. A integração da ferramenta `read_file` ainda não possui teste E2E com modelo real; imagens permanecem no adaptador legado.
+
+## Armazenamento por propriedade — decisão arquitetural (10/12/2026)
+
+| Escopo | Localização | Conteúdo |
+|---|---|---|
+| Instalação/área de dados do GrifoAgente | Área interna do próprio Grifo | Bancos e arquivos necessários ao funcionamento geral: configurações internas, provedores, histórico geral, tarefas e registros internos da Sentinela. |
+| Projeto selecionado | `<raiz-do-projeto>/ArquivosSqlite/` | Bancos específicos do projeto, incluindo informações do projeto, árvore (`Tree.sqlite`), arquivos, funções, caminhos, símbolos, índices e relações. |
+
+**Regra:** o Grifo guarda o que pertence ao Grifo; o projeto guarda o que pertence ao projeto. A árvore e os índices estruturais não devem ficar misturados nos bancos internos globais do Grifo. O Sistema deve centralizar a resolução dos caminhos. A estrutura detalhada e as regras de ciclo de vida estão em [ARCHITECTURE.md](ARCHITECTURE.md#separação-de-armazenamento-grifo-e-projetos).
+
+**Status honesto:** decisão documentada; implementação e migração dos caminhos ainda precisam ser verificadas no código. Não mover nem recriar bancos existentes automaticamente. Uma futura migração deve ser explícita, com backup e preservação dos dados.
+
