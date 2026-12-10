@@ -149,11 +149,7 @@ impl AgentTool for SystemListFilesTool {
         })
     }
 
-    async fn execute(
-        &self,
-        params: Value,
-        ctx: ToolContext,
-    ) -> Result<ToolResult, ToolError> {
+    async fn execute(&self, params: Value, ctx: ToolContext) -> Result<ToolResult, ToolError> {
         if ctx.cancel.is_cancelled() {
             return Err(ToolError::Cancelled);
         }
@@ -161,30 +157,21 @@ impl AgentTool for SystemListFilesTool {
         let path = params["path"].as_str().unwrap_or(".");
         let pattern = params["pattern"].as_str();
         let max_depth = params["max_depth"].as_u64().unwrap_or(3).min(64) as usize;
-        let max_results = params["max_results"]
-            .as_u64()
-            .unwrap_or(200)
-            .clamp(1, 1000) as usize;
+        let max_results = params["max_results"].as_u64().unwrap_or(200).clamp(1, 1000) as usize;
 
-        let listing = filesystem::list_files(
-            &self.root,
-            path,
-            pattern,
-            max_depth,
-            max_results,
-        )
-        .map_err(|error| {
-            let message = error.to_string();
-            match error {
-                PathError::NotFound => ToolError::NotFound(message),
-                PathError::RootUnavailable | PathError::Io(_) => ToolError::Failed(message),
-                PathError::EmptyPath
-                | PathError::OutsideRoot
-                | PathError::NotRegularFile
-                | PathError::NotDirectory
-                | PathError::TooLarge { .. } => ToolError::InvalidArgs(message),
-            }
-        })?;
+        let listing = filesystem::list_files(&self.root, path, pattern, max_depth, max_results)
+            .map_err(|error| {
+                let message = error.to_string();
+                match error {
+                    PathError::NotFound => ToolError::NotFound(message),
+                    PathError::RootUnavailable | PathError::Io(_) => ToolError::Failed(message),
+                    PathError::EmptyPath
+                    | PathError::OutsideRoot
+                    | PathError::NotRegularFile
+                    | PathError::NotDirectory
+                    | PathError::TooLarge { .. } => ToolError::InvalidArgs(message),
+                }
+            })?;
 
         let mut output = if listing.paths.is_empty() {
             format!("No files found in {}", path)
@@ -196,11 +183,7 @@ impl AgentTool for SystemListFilesTool {
                 listing.paths.len()
             )
         } else {
-            format!(
-                "{}\n\n({} files)",
-                listing.paths.join("\n"),
-                listing.total
-            )
+            format!("{}\n\n({} files)", listing.paths.join("\n"), listing.total)
         };
 
         if !listing.warnings.is_empty() {
