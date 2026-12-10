@@ -14,10 +14,10 @@
 //! `every_sqlite_name_in_the_sources_is_inventoried` (storage::paths) exige que todo literal fora
 //! de `paths.rs` esteja no inventário, então este arquivo usa as constantes de `storage::paths`.
 use crate::database;
-use crate::system::git_history::{self, GitCommitRecord};
+use crate::intelligence::providers::store as provider_store;
 use crate::octopus_hat::git_impact;
 use crate::storage::paths::{self, TestDataDir};
-use crate::intelligence::providers::store as provider_store;
+use crate::system::git_history::{self, GitCommitRecord};
 use crate::system::{symbols, tree, workspace};
 use crate::{ant_hat, indices, sentinel};
 use rusqlite::{Connection, OpenFlags};
