@@ -447,8 +447,7 @@ impl AgentTool for SymbolIndexTool {
         json!({"type":"object","properties":{},"required":[]})
     }
     async fn execute(&self, _params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
-        let result = crate::system::symbols::index_async(self.root.to_string_lossy().to_string())
-            .await
+        let result = crate::system::symbols::index_async(self.root.to_string_lossy().to_string())            .await
             .map_err(ToolError::Failed)?;
         Ok(ToolResult {
             content: vec![Content::Text {
@@ -517,10 +516,12 @@ impl AgentTool for SymbolImpactTool {
         let path = params["path"]
             .as_str()
             .ok_or_else(|| ToolError::InvalidArgs("Informe path.".into()))?;
-        let result =
-            crate::system::symbols::impact_async(self.root.to_string_lossy().to_string(), path.to_string())
-                .await
-                .map_err(ToolError::Failed)?;
+        let result = crate::system::symbols::impact_async(
+            self.root.to_string_lossy().to_string(),
+            path.to_string(),
+        )
+        .await
+        .map_err(ToolError::Failed)?;
         Ok(ToolResult {
             content: vec![Content::Text {
                 text: result.to_string(),
@@ -897,8 +898,7 @@ async fn run_tool(
             }
         }
         Err(e) => (format!("Erro: {}", e), true),
-    };
-    if let Some(id) = mission_id {
+    };    if let Some(id) = mission_id {
         let after = snapshot_tool_paths(&root, &observed);
         let artifacts = changed_artifacts(&before, &after);
         let n = name.to_string();
@@ -907,7 +907,8 @@ async fn run_tool(
             crate::sentinel::record_tool_event(id, &n, observed, &recorded, failed, artifacts)
         })
         .await;
-    }    (output, failed)
+    }
+    (output, failed)
 }
 /// Resumo curto do argumento principal de uma ferramenta, para mostrar na tela.
 fn tool_detail(args: &Value) -> String {
@@ -1294,10 +1295,8 @@ mod workspace_tool_tests {
 
     #[test]
     fn chat_falls_back_to_single_when_orchestrator_has_no_executor() {
-        let selected = choose_chat_config(
-            Some(test_config("llamafile", "single")),
-            None,
-        );
+        let selected =
+            choose_chat_config(Some(test_config("llamafile", "single")), None);
         assert_eq!(selected.unwrap().model, "single");
     }
 
