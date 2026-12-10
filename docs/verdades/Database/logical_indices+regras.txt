@@ -7,7 +7,7 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 - Arquivo: Database/logical_indices.sqlite3  [CÓDIGO storage/paths.rs]
 - Id no catálogo: logical-indices  [CÓDIGO storage/catalog.rs]
 - Estado no catálogo: ATIVO
-- Responsabilidade: Classificação lógica e relações § entre áreas dos projetos.
+- Responsabilidade: Classificação lógica e relações § entre áreas dos projetos. A notação admite ramificações de profundidade variável, sem limite fixo de cinco segmentos.
 - Dados proprietários: logical_indices, logical_index_nodes, logical_index_files e logical_index_relations.
 - Escritor declarado: indices.rs — catálogo, associações e relações §.
 - Leitores declarados: indices.rs, knowledge.rs e task_intelligence.rs por API proprietária.
@@ -68,3 +68,14 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 8. LIMITES DESTA ANÁLISE
 - Nada foi executado em Rust (sem cargo neste ambiente): o schema foi criado a partir do DDL extraído do código, não pelo binário.
 - Políticas de conexão vêm de padrões no texto do arquivo, não de execução.
+
+
+9. NOTAÇÃO HIERÁRQUICA § [REGRA DOCUMENTADA]
+- O ponto (.) separa segmentos numéricos e representa ramificações.
+- A profundidade é variável e não possui limite artificial de cinco segmentos.
+- O segmento final .0 marca o início de uma ramificação, por exemplo um projeto ou subprojeto.
+- Ramificações podem conter outras ramificações em profundidade sucessiva.
+- O código é sintaticamente validado: segmentos numéricos de até 9 dígitos e código completo de até 1024 caracteres.
+- A notação lógica § não substitui tree_nodes.parent_id, que representa a hierarquia física/visual da Tree.
+- A aplicação não deve deduzir automaticamente a relação pai/filho apenas removendo o último segmento.
+- Profundidade do código § e quantidade de camadas/índices lógicos são conceitos diferentes.
