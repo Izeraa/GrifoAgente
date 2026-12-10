@@ -1298,7 +1298,9 @@ mod schema_tests {
         drop(conn);
         assert!(open("Antiga", false).is_err());
         let conn = Connection::open(path).unwrap();
-        let value: String = conn.query_row("SELECT value FROM preserve_me", [], |r| r.get(0)).unwrap();
+        let value: String = conn
+            .query_row("SELECT value FROM preserve_me", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(value, "keep");
     }
 
