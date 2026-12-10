@@ -326,9 +326,13 @@ impl AgentTool for SystemReadFileTool {
             return Err(ToolError::Cancelled);
         }
 
-        let numbered = page
-            .content
-            .lines()
+        let page_lines = if page.start_line > 0 {
+            page.content.split('\n').collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        let numbered = page_lines
+            .iter()
             .enumerate()
             .map(|(index, line)| format!("{:>4} | {}", page.start_line + index, line))
             .collect::<Vec<_>>()
