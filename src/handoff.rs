@@ -52,6 +52,12 @@ pub struct ArtifactReference {
     pub after_sha256: Option<String>,
     #[serde(default)]
     pub validation_status: Option<String>,
+    #[serde(default)]
+    pub operation: Option<String>,
+    #[serde(default)]
+    pub state: Option<String>,
+    #[serde(default)]
+    pub size_bytes: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -175,6 +181,26 @@ impl HandoffSnapshot {
             .unwrap_or("prepared")
             .to_string();
         let continuity = context.get("continuity").cloned().unwrap_or(Value::Null);
+        // task_continuity ordena missões do Sentinela por id decrescente;
+        // a primeira é a execução mais recente conhecida.
+        let latest_mission = continuity
+            .get("missions")
+            .and_then(Value::as_array)
+            .and_then(|missions| missions.first());
+        let mission_id = latest_mission
+            .and_then(|mission| mission.get("id"))
+            .and_then(Value::as_i64);
+        let previous_executor = latest_mission.and_then(|mission| {
+            let provider = mission.get("executor_provider")?.as_str()?.trim();
+            let model = mission.get("executor_model")?.as_str()?.trim();
+            if provider.is_empty() || model.is_empty() {
+                return None;
+            }
+            Some(ExecutorIdentity {
+                provider: provider.to_string(),
+                model: model.to_string(),
+            })
+        });
 
         let artifacts = continuity
             .get("artifacts")
@@ -200,6 +226,15 @@ impl HandoffSnapshot {
                         .get("validation_status")
                         .and_then(Value::as_str)
                         .map(str::to_string),
+                    operation: item
+                        .get("operation")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                    state: item
+                        .get("state")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                    size_bytes: item.get("size_bytes").and_then(Value::as_i64),
                 })
             })
             .collect();
@@ -223,9 +258,13 @@ impl HandoffSnapshot {
                     .get("created_at")
                     .and_then(Value::as_str)
                     .unwrap_or("data desconhecida");
+                let summary = event
+                    .get("summary")
+                    .and_then(Value::as_str)
+                    .unwrap_or("sem resumo");
                 EvidenceRecord {
                     description: format!(
-                        "Evento observado: {tool}; estado: {status}; registro: {created}."
+                        "Evento observado: {tool}; estado: {status}; registro: {created}; resumo: {summary}."
                     ),
                     origin: EvidenceOrigin::ToolObservation,
                     source_ref: id.map(|value| format!("sentinel:event:{value}")),
@@ -266,7 +305,7 @@ impl HandoffSnapshot {
             schema_version: HANDOFF_SCHEMA_VERSION,
             task: HandoffMission {
                 task_id,
-                mission_id: None,
+                mission_id,
                 owner: "grifo".to_string(),
                 goal,
                 mode,
@@ -277,7 +316,7 @@ impl HandoffSnapshot {
                 status,
             },
             created_at,
-            previous_executor: None,
+            previous_executor,
             progress_summary: String::new(),
             completed_items: string_list("completed_items"),
             pending_items: string_list("pending_items"),
@@ -318,6 +357,24 @@ impl HandoffSnapshot {
         append_list("Pendente", &self.pending_items);
         append_list("Bloqueios", &self.blockers);
         drop(append_list);
+        if let Some(executor) = &self.previous_executor {
+            output.push_str(&format!(
+                "\\nExecutor anterior: {}/{}\\n",
+                executor.provider, executor.model
+            ));
+        }
+        if !self.progress_summary.trim().is_empty() {
+            output.push_str(&format!("\\nResumo do progresso: {}\\n", self.progress_summary));
+        }
+        if !self.decisions.is_empty() {
+            output.push_str("\\n## Decisões registradas\\n");
+            for decision in &self.decisions {
+                output.push_str(&format!("- {}\\n", decision.decision));
+                if !decision.rationale.trim().is_empty() {
+                    output.push_str(&format!("  Motivo: {}\\n", decision.rationale));
+                }
+            }
+        }
         if !self.evidence.is_empty() {
             output.push_str("\n## Evidências registradas\n");
             for item in &self.evidence {
@@ -486,8 +543,16 @@ mod tests {
             "packet": "Texto legado específico de apresentação",
             "history": [{"from": "prepared", "to": "running"}],
             "continuity": {
+                "missions": [{
+                    "id": 22,
+                    "executor_provider": "openai",
+                    "executor_model": "gpt-6"
+                }],
                 "artifacts": [{
                     "path": "src/main.rs",
+                    "operation": "write",
+                    "state": "validated",
+                    "size_bytes": 2048,
                     "before_sha256": "before",
                     "after_sha256": "after",
                     "validation_status": "passed"
@@ -496,11 +561,35 @@ mod tests {
                     "id": 4,
                     "tool": "write_file",
                     "status": "success",
+                    "summary": "Arquivo atualizado",
                     "created_at": "2026-12-09T12:00:00Z"
                 }]
             },
             "project_context": {"files": ["src/handoff.rs"]},
-            "historical_context": {"verified": false}
+            "historical_context": {"verified": false},
+            "continuity": {
+                "missions": [{
+                    "id": 22,
+                    "executor_provider": "openai",
+                    "executor_model": "gpt-6"
+                }],
+                "artifacts": [{
+                    "path": "src/server.rs",
+                    "operation": "write",
+                    "state": "validated",
+                    "size_bytes": 2048,
+                    "before_sha256": "old",
+                    "after_sha256": "new",
+                    "validation_status": "passed"
+                }],
+                "events": [{
+                    "id": 4,
+                    "tool": "write_file",
+                    "status": "success",
+                    "summary": "Arquivo atualizado",
+                    "created_at": "2026-12-09T12:00:00Z"
+                }]
+            }
         });
 
         let snapshot = HandoffSnapshot::from_context(&context, "2026-12-09T12:00:00Z".into())
@@ -510,7 +599,13 @@ mod tests {
         assert_eq!(snapshot.task.owner, "grifo");
         assert_eq!(snapshot.task.goal, "Evoluir o Handoff");
         assert_eq!(snapshot.artifacts.len(), 1);
+        assert_eq!(snapshot.artifacts[0].operation.as_deref(), Some("write"));
         assert_eq!(snapshot.evidence.len(), 1);
+        assert_eq!(snapshot.task.mission_id, Some(22));
+        assert_eq!(
+            snapshot.previous_executor.as_ref().map(|executor| executor.provider.as_str()),
+            Some("openai")
+        );
         assert!(snapshot.context.as_ref().unwrap().get("packet").is_none());
 
         let serialized = serde_json::to_value(&snapshot).unwrap();
