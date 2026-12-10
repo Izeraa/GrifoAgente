@@ -447,7 +447,8 @@ impl AgentTool for SymbolIndexTool {
         json!({"type":"object","properties":{},"required":[]})
     }
     async fn execute(&self, _params: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
-        let result = crate::system::symbols::index_async(self.root.to_string_lossy().to_string())            .await
+        let result = crate::system::symbols::index_async(self.root.to_string_lossy().to_string())
+            .await
             .map_err(ToolError::Failed)?;
         Ok(ToolResult {
             content: vec![Content::Text {
@@ -898,7 +899,8 @@ async fn run_tool(
             }
         }
         Err(e) => (format!("Erro: {}", e), true),
-    };    if let Some(id) = mission_id {
+    };
+    if let Some(id) = mission_id {
         let after = snapshot_tool_paths(&root, &observed);
         let artifacts = changed_artifacts(&before, &after);
         let n = name.to_string();
@@ -1295,8 +1297,7 @@ mod workspace_tool_tests {
 
     #[test]
     fn chat_falls_back_to_single_when_orchestrator_has_no_executor() {
-        let selected =
-            choose_chat_config(Some(test_config("llamafile", "single")), None);
+        let selected = choose_chat_config(Some(test_config("llamafile", "single")), None);
         assert_eq!(selected.unwrap().model, "single");
     }
 
