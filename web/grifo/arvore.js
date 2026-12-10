@@ -57,7 +57,7 @@ function render(){
   $('#N').innerHTML='';for(const k in els)delete els[k];
   page.nodes.forEach(n=>{
     const d=document.createElement('div');d.className='node';d.dataset.id=n.id;els[n.id]=d;
-    d.innerHTML=inst(SHAPES[n.t].svg,n.id)+'<textarea class="tx" spellcheck="false"></textarea>'+[0,1,2,3,4].map(i=>`<input class="ix${i}" spellcheck="false">`).join('')+'<div class="nm"></div><s class="pc" hidden></s><i class="rz"></i>';
+    d.innerHTML=inst(SHAPES[n.t].svg,n.id)+'<textarea class="tx" spellcheck="false"></textarea>'+[0,1,2,3,4].map(i=>`<input class="ix${i}" spellcheck="false">`).join('')+'<div class="nm"></div><s class="pc" hidden></s><i class="rz"></i>'+['structural-in','structural-out','logical-in','logical-out'].map(k=>{const [domain,dir]=k.split('-');return `<button type="button" class="port ${domain} ${dir}" data-domain="${domain}" data-dir="${dir}" title="${dir==='in'?'Entrada':'Saída'} ${domain==='structural'?'estrutural':'lógica'}"></button>`}).join('');
     d.querySelector('.tx').value=n.funcs||'';d.querySelector('.tx').oninput=e=>{n.funcs=e.target.value;if(sel&&sel.k==='n'&&sel.id===n.id&&$('#ifuncs').value!==n.funcs)$('#ifuncs').value=n.funcs;sv()};
     n.idx.forEach((v,i)=>{const o=d.querySelector('.ix'+i);o.value=v;o.oninput=e=>{n.idx[i]=e.target.value;sv()}});
     d.addEventListener('focusout',e=>e.target.classList.remove('edit'));
@@ -73,10 +73,13 @@ function mark(){
   $('#sub').disabled=!(n&&n.t!='Archives');$('#up').disabled=!page.parent;fillInfo();
   if(n){$('#shp').value=n.t;$('#col').value=n.color||'#f2a718'}
   const ed=sel&&sel.k=='e'?page.edges.find(x=>x.id==sel.id):null;
-  $('#aty').disabled=$('#alb').disabled=!ed;if(ed){$('#aty').value=ed.type||'depends_on';$('#alb').value=ed.label||''}
+  $('#aty').disabled=false;$('#alb').disabled=!ed;if(ed){newType=ed.type||'depends_on';$('#aty').value=newType;$('#alb').value=ed.label||''}else $('#aty').value=newType;
   document.querySelectorAll('.ed.e').forEach(p=>p.classList.toggle('sel',!!sel&&sel.k=='e'&&sel.id==p.dataset.id));
 }
-const port=(n,k)=>{const z=SHAPES[n.t].z[k];return{x:n.x+(z[0]+z[2]/2)*n.w,y:n.y+(z[1]+z[3])*n.h}};
+const relationDomain=type=>['contains','sibling'].includes(type)?'structural':'logical';
+const port=(n,domain,dir)=>domain==='structural'
+  ?{x:n.x+n.w/2,y:dir==='in'?n.y:n.y+n.h}
+  :{x:dir==='in'?n.x:n.x+n.w,y:n.y+n.h/2};
 function rnd(P,r){
   P=P.filter((p,i)=>!i||p[0]!=P[i-1][0]||p[1]!=P[i-1][1]);let d=`M${P[0]}`;
   for(let i=1;i<P.length-1;i++){const a=P[i-1],b=P[i],c=P[i+1],l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.min(r,l1/2,l2/2);
@@ -86,9 +89,12 @@ function rnd(P,r){
 const TC={contains:'#8aa2c4',includes:'#38c8ff',calls:'#3fd68f',depends_on:'#f2a33a',coexists:'#c084fc'};
 function route(e){
   const a=node(e.from),b=node(e.to);if(!a||!b)return null;
-  const p=port(a,'out'),q=port(b,'in');p.y-=2;q.y+=1;
+  const domain=relationDomain(e.type),p=port(a,domain,'out'),q=port(b,domain,'in');
   if(page.style=='r')return{d:`M${p.x},${p.y}L${q.x},${q.y}`,x:(p.x+q.x)/2,y:(p.y+q.y)/2-6};
-  const y=Math.max(p.y,q.y)+32;return{d:rnd([[p.x,p.y],[p.x,y],[q.x,y],[q.x,q.y]],14),x:(p.x+q.x)/2,y:y-6};
+  if(domain==='structural'){
+    const y=(p.y+q.y)/2;return{d:rnd([[p.x,p.y],[p.x,y],[q.x,y],[q.x,q.y]],14),x:(p.x+q.x)/2,y:y-6};
+  }
+  const x=(p.x+q.x)/2;return{d:rnd([[p.x,p.y],[x,p.y],[x,q.y],[q.x,q.y]],14),x,y:(p.y+q.y)/2-6};
 }
 function edges(){
   $('#G').innerHTML=page.edges.map(e=>{
@@ -132,11 +138,12 @@ const frac=(e,d)=>{const r=d.getBoundingClientRect();return[(e.clientX-r.left)/r
 function select(s){sel=s;mark()}
 cv.addEventListener('pointerdown',e=>{
   if(e.target.matches('.edit'))return;
-  const [wx,wy]=W(e),rz=e.target.closest('.rz'),d=e.target.closest('.node'),h=e.target.closest('.hit');
+  const [wx,wy]=W(e),rz=e.target.closest('.rz'),d=e.target.closest('.node'),h=e.target.closest('.hit'),p=e.target.closest('.port');
   if(d){
     const n=node(d.dataset.id);select({k:'n',id:n.id});
-    if(rz)mode={t:'rz',n,x:e.clientX,y:e.clientY,w:n.w,h:n.h};
-    else if(inz(frac(e,d),SHAPES[n.t].z.out))mode={t:'link',n};
+    if(p&&p.dataset.dir==='out')mode={t:'link',n,domain:p.dataset.domain};
+    else if(p)return;
+    else if(rz)mode={t:'rz',n,x:e.clientX,y:e.clientY,w:n.w,h:n.h};
     else mode={t:'mv',n,dx:wx-n.x,dy:wy-n.y};
   }else if(h)select({k:'e',id:h.dataset.id});
   else{select(null);mode={t:'pan',x:e.clientX-page.view.x,y:e.clientY-page.view.y}}
@@ -148,15 +155,17 @@ cv.addEventListener('pointermove',e=>{
   else if(m.t=='mv'){m.n.x=Math.round(wx-m.dx);m.n.y=Math.round(wy-m.dy);place(m.n);edges()}
   else if(m.t=='rz'){const z=page.view.z,r=SHAPES[m.n.t].ratio;m.n.w=Math.max(70,m.w+(e.clientX-m.x)/z);
     m.n.h=e.shiftKey?m.n.w/r:Math.max(40,m.h+(e.clientY-m.y)/z);place(m.n);edges()}
-  else if(m.t=='link'){const p=port(m.n,'out');$('#tmp').setAttribute('d',`M${p.x},${p.y}L${wx},${wy}`)}
+  else if(m.t=='link'){const p=port(m.n,m.domain,'out');$('#tmp').setAttribute('d',`M${p.x},${p.y}L${wx},${wy}`)}
 });
 cv.addEventListener('pointerup',e=>{
   const m=mode;mode=null;if(!m)return;
   if(m.t=='link'){
     $('#tmp').removeAttribute('d');
-    const d=document.elementFromPoint(e.clientX,e.clientY)?.closest('.node'),t=d&&d.dataset.id;
-    const duplicate=page.edges.some(x=>(x.from==m.n.id&&x.to==t)||(newType==='coexists'&&x.type==='coexists'&&x.from==t&&x.to==m.n.id));
-    if(t&&t!=m.n.id&&!duplicate){page.edges.push({id:nid(),from:m.n.id,to:t,type:newType,label:'',arrow_style:newType==='coexists'?'bidirectional':(newType==='sibling'?'sibling':'directed'),vector_magnitude:null,vector_direction:null,vector_sense:null});edges()}
+    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.port.in'),d=target?.closest('.node'),t=d&&d.dataset.id;
+    const compatible=target&&target.dataset.domain===m.domain&&relationDomain(newType)===m.domain;
+    const duplicate=page.edges.some(x=>(x.from==m.n.id&&x.to==t&&x.type===newType)||(newType==='coexists'&&x.type==='coexists'&&x.from==t&&x.to==m.n.id));
+    if(compatible&&t&&t!=m.n.id&&!duplicate){page.edges.push({id:nid(),from:m.n.id,to:t,type:newType,label:'',arrow_style:newType==='coexists'?'bidirectional':(newType==='sibling'?'sibling':'directed'),vector_magnitude:null,vector_direction:null,vector_sense:null});edges()}
+    else if(target)status('Use uma porta de entrada do mesmo tipo: '+(m.domain==='structural'?'estrutural':'lógica')+'.');
   }
   sv();
 });
@@ -223,7 +232,11 @@ $('#scan').onclick=async()=>{
     page=null;await openTree(nm);status(r.nodes+' itens listados na Tree. Nenhuma IA foi chamada.');
   }catch(err){status(err.message)}
 };
-$('#aty').onchange=e=>{const x=page.edges.find(x=>x.id==sel.id);x.type=newType=e.target.value;x.arrow_style=x.type==='coexists'?'bidirectional':(x.type==='sibling'?'sibling':'directed');edges();sv()};
+$('#aty').onchange=e=>{
+  newType=e.target.value;
+  const x=sel&&sel.k==='e'?page.edges.find(x=>x.id==sel.id):null;
+  if(x){x.type=newType;x.arrow_style=x.type==='coexists'?'bidirectional':(x.type==='sibling'?'sibling':'directed');edges();sv()}
+};
 $('#alb').oninput=e=>{const x=page.edges.find(x=>x.id==sel.id);x.label=e.target.value;edges();sv()};
 /* ---------- Índices lógicos §: edição manual e sincronização do catálogo ---------- */
 const isDir=n=>n.t!='Archives';
