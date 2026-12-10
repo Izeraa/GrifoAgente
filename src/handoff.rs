@@ -461,12 +461,15 @@ pub fn create_from_context(task_id: i64, context: Value) -> Result<Value, String
     }))
 }
 
-/// Recupera uma versão exata sem alterar o histórico persistido.
-pub fn get_version(task_id: i64, version: i64) -> Result<Option<HandoffSnapshot>, String> {
+/// Recupera e valida uma versão usando a conexão fornecida.
+fn get_version_from(
+    conn: &Connection,
+    task_id: i64,
+    version: i64,
+) -> Result<Option<HandoffSnapshot>, String> {
     if task_id <= 0 || version <= 0 {
         return Err("task_id e version devem ser positivos.".into());
     }
-    let conn = db().map_err(|error| error.to_string())?;
     let raw: Option<String> = conn
         .query_row(
             "SELECT snapshot_json FROM work_task_handoffs WHERE task_id=?1 AND version=?2",
@@ -488,15 +491,23 @@ pub fn get_version(task_id: i64, version: i64) -> Result<Option<HandoffSnapshot>
     Ok(Some(snapshot))
 }
 
+/// Recupera uma versão exata sem alterar o histórico persistido.
+pub fn get_version(task_id: i64, version: i64) -> Result<Option<HandoffSnapshot>, String> {
+    let conn = db().map_err(|error| error.to_string())?;
+    get_version_from(&conn, task_id, version)
+}
+
 /// Projeta um snapshot canônico para formatos comuns de transporte.
 /// O formato interno permanece inalterado e não contém instruções de fornecedor.
-pub fn render_version(task_id: i64, version: i64, format: &str) -> Result<Option<Value>, String> {
-    let Some(snapshot) = get_version(task_id, version)? else {
-        return Ok(None);
-    };
+fn render_snapshot(
+    snapshot: &HandoffSnapshot,
+    task_id: i64,
+    version: i64,
+    format: &str,
+) -> Result<Value, String> {
     let normalized = format.trim().to_ascii_lowercase();
     let content = match normalized.as_str() {
-        "json" => serde_json::to_value(&snapshot).map_err(|error| error.to_string())?,
+        "json" => serde_json::to_value(snapshot).map_err(|error| error.to_string())?,
         "text" => json!(snapshot.render_text()),
         "messages" => json!([{
             "role": "user",
@@ -504,13 +515,21 @@ pub fn render_version(task_id: i64, version: i64, format: &str) -> Result<Option
         }]),
         _ => return Err("Formato de projeção desconhecido. Use json, text ou messages.".into()),
     };
-    Ok(Some(json!({
+    Ok(json!({
         "success": true,
         "task_id": task_id,
         "version": version,
         "format": normalized,
         "content": content
-    })))
+    }))
+}
+
+pub fn render_version(task_id: i64, version: i64, format: &str) -> Result<Option<Value>, String> {
+    let conn = db().map_err(|error| error.to_string())?;
+    let Some(snapshot) = get_version_from(&conn, task_id, version)? else {
+        return Ok(None);
+    };
+    render_snapshot(&snapshot, task_id, version, format).map(Some)
 }
 
 /// Lê snapshots novos e legados sem reinterpretar nem sobrescrever o histórico.
@@ -563,6 +582,104 @@ mod tests {
             decisions: vec![],
             context: None,
         }
+    }
+
+    fn test_connection() -> Connection {
+        let conn = Connection::open_in_memory().expect("banco em memória");
+        conn.execute_batch(
+            "CREATE TABLE work_task_handoffs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id INTEGER NOT NULL,
+                version INTEGER NOT NULL,
+                snapshot_json TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT(datetime('now')),
+                UNIQUE(task_id, version)
+            );",
+        )
+        .expect("schema de teste");
+        conn
+    }
+
+    fn insert_snapshot(conn: &Connection, version: i64, snapshot: &HandoffSnapshot) {
+        conn.execute(
+            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json)
+             VALUES(?1, ?2, ?3)",
+            params![
+                snapshot.task.task_id,
+                version,
+                serde_json::to_string(snapshot).expect("serializar snapshot")
+            ],
+        )
+        .expect("persistir snapshot de teste");
+    }
+
+    #[test]
+    fn retrieves_exact_version_and_preserves_older_snapshots() {
+        let conn = test_connection();
+        let first = sample();
+        let mut second = sample();
+        second.task.status = "running".into();
+        second.progress_summary = "Execução iniciada".into();
+        insert_snapshot(&conn, 1, &first);
+        insert_snapshot(&conn, 2, &second);
+
+        let recovered = get_version_from(&conn, 7, 1)
+            .expect("recuperação válida")
+            .expect("versão 1 existe");
+        assert_eq!(recovered, first);
+        assert_eq!(
+            get_version_from(&conn, 7, 2)
+                .expect("recuperação válida")
+                .expect("versão 2 existe"),
+            second
+        );
+        assert!(get_version_from(&conn, 7, 3)
+            .expect("versão ausente não é erro")
+            .is_none());
+
+        let stored: String = conn
+            .query_row(
+                "SELECT snapshot_json FROM work_task_handoffs WHERE task_id=7 AND version=1",
+                [],
+                |row| row.get(0),
+            )
+            .expect("snapshot original permanece");
+        assert_eq!(stored, serde_json::to_string(&first).unwrap());
+    }
+
+    #[test]
+    fn renders_version_without_mutating_canonical_snapshot() {
+        let conn = test_connection();
+        let snapshot = sample();
+        insert_snapshot(&conn, 1, &snapshot);
+
+        let recovered = get_version_from(&conn, 7, 1)
+            .expect("recuperação válida")
+            .expect("versão existe");
+        let rendered = render_snapshot(&recovered, 7, 1, "messages")
+            .expect("projeção válida");
+        assert_eq!(rendered["format"], "messages");
+        assert_eq!(rendered["content"][0]["role"], "user");
+        assert!(rendered["content"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Proprietário: Grifo"));
+
+        let stored: String = conn
+            .query_row(
+                "SELECT snapshot_json FROM work_task_handoffs WHERE task_id=7 AND version=1",
+                [],
+                |row| row.get(0),
+            )
+            .expect("snapshot original permanece");
+        assert_eq!(stored, serde_json::to_string(&snapshot).unwrap());
+    }
+
+    #[test]
+    fn rejects_snapshot_stored_under_another_task_id() {
+        let conn = test_connection();
+        insert_snapshot(&conn, 1, &sample());
+        assert!(get_version_from(&conn, 8, 1).unwrap().is_none());
     }
 
     #[test]
