@@ -12,10 +12,17 @@ O snapshot consultado antes desta atualização tinha como HEAD `245bb267f5f0676
 
 ### Memória histórica e Context Builder
 - Implementação inicial em `src/history_memory.rs`; documentação funcional em [docs/MEMORIA-HISTORICA-E-CONTEXTO.md](regras_gerais/entrada/MEMORIA-HISTORICA-E-CONTEXTO.md).
-- Arquivos históricos são armazenados fora do workspace do projeto, em `XDG_DOCUMENTS_DIR` ou `~/Documentos/GrifoAgente/<projeto>/`, com permissões privadas no Linux.
+- Arquivos históricos são armazenados fora do workspace do projeto, em `$XDG_DOCUMENTS_DIR/GrifoAgenteDocumentos/<projeto>/` ou, na ausência de `XDG_DOCUMENTS_DIR`, em `~/Documentos/GrifoAgenteDocumentos/<projeto>/`, com permissões privadas no Linux.
 - O histórico é evidência do que foi dito/registrado, não conhecimento confirmado. A recuperação atual é lexical e limitada; não confundir diretórios criados para futuras categorias com um workflow de classificação já implementado.
 - O Context Builder seleciona contexto inicial e registra auditoria do que foi selecionado/omitido. A expansão interativa solicitada pela IA ainda está pendente.
 - A pasta externa não deve ser exposta automaticamente ao agente de workspace. Preservar a separação de permissões.
+
+### Separação de armazenamento por propriedade
+- Dados internos do programa pertencem à área de dados da instalação do Grifo, em sua própria estrutura `Database/`.
+- Dados estruturais e bancos SQLite específicos de cada projeto ficam dentro da raiz do projeto, em `GrifoAgenteProjeto/ArquivosSqlite/`.
+- `GrifoAgenteDocumentos/` é a pasta-base dos históricos na área de documentos do usuário; cada projeto possui sua subpasta. Ela não fica dentro da raiz do projeto.
+- A documentação-fonte do projeto continua nas pastas que pertencem ao próprio projeto, como `docs/`; não deve ser confundida com o histórico do Grifo.
+- A arquitetura detalhada e as regras de migração estão em [docs/verdades/ARCHITECTURE.md](verdades/ARCHITECTURE.md#separação-de-armazenamento-grifo-e-projetos).
 
 ### Identidade visual oficial do Grifo Client
 - Mascote aprovado: Grifo cientista com óculos de cientista, jaleco branco e camisa preta por baixo; aparência modesta, sem shorts visíveis.
