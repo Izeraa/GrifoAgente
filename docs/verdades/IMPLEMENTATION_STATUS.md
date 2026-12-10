@@ -188,3 +188,14 @@ Esta entrega registra a decisão arquitetural e o plano. Não declara que o núc
 - Propostas ficam pendentes de revisão; não são aplicadas automaticamente à Árvore ou à memória.
 - Rotas: GET/PUT `/api/sentinel/settings`; GET `/api/sentinel/missions`; GET `/api/sentinel/missions/{id}/events`; POST `/api/sentinel/missions/{id}/analyze`; GET `/api/sentinel/proposals`.
 - Limite: observa somente ferramentas mediadas pelo runner. A integração do processo ainda precisa de teste manual com llama-server e um GGUF real; CI/compilação não comprova inferência no hardware do usuário.
+
+
+## Sistema — leitura textual em streaming (10/12/2026)
+
+O módulo `system::filesystem` agora oferece `read_text_page_streaming`: percorre arquivos em blocos de 64 KiB, conta linhas totais e mantém apenas a linha selecionada e a página na memória. O limite atual é 50 MB por arquivo, 64 KiB por página e 16 KiB por linha; linhas maiores e páginas que excedem o orçamento são sinalizadas como truncadas. O cancelamento é consultado entre blocos.
+
+A ferramenta `read_file` da Single IA usa esse leitor para arquivos textuais regulares. A execução bloqueante ocorre em `spawn_blocking`; imagens continuam usando o leitor especializado do Yoagent. A leitura textual pequena também passou pelo mesmo caminho streaming, evitando duas implementações de paginação no Sistema.
+
+**Validação:** GitHub Actions execução 129, commit `0781e4e92d103e8d32c4d4b952b485294ef3ceee`: `cargo fmt --all -- --check`, `cargo check --all-targets` e `cargo test --all-targets` passaram; 151 testes passaram, nenhum falhou. Isso valida compilação e testes automatizados, não substitui teste manual com um provedor real.
+
+**Limites conhecidos:** o leitor percorre o arquivo até o fim para informar a contagem total de linhas, mesmo depois de coletar a página. O limite de 50 MB impede varreduras sem teto. A integração da ferramenta `read_file` ainda não possui teste E2E com modelo real; imagens permanecem no adaptador legado.
