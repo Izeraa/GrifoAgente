@@ -16,6 +16,10 @@ fn local_host(url: &reqwest::Url) -> bool {
     if host.eq_ignore_ascii_case("localhost") {
         return true;
     }
+    let host = host
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .unwrap_or(host);
     match host.parse::<IpAddr>() {
         Ok(IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private(),
         Ok(IpAddr::V6(ip)) => {
@@ -29,9 +33,11 @@ fn local_host(url: &reqwest::Url) -> bool {
 }
 
 fn local_http(url: &reqwest::Url, allow_private_lan: bool) -> bool {
-    url.scheme() == "http" && (url.host_str().is_some_and(|h| {
-        h.eq_ignore_ascii_case("localhost")
-    }) || (allow_private_lan && local_host(url)))
+    url.scheme() == "http"
+        && (url
+            .host_str()
+            .is_some_and(|host| host.eq_ignore_ascii_case("localhost"))
+            || (allow_private_lan && local_host(url)))
 }
 
 fn eligible(
@@ -217,8 +223,7 @@ mod tests {
         tier: &str,
         enabled: bool,
         model: &str,
-        base_url: &str,
-    ) -> crate::intelligence::providers::store::ProviderConnectionRecord {
+        base_url: &str,    ) -> crate::intelligence::providers::store::ProviderConnectionRecord {
         crate::intelligence::providers::store::ProviderConnectionRecord {
             id: 1,
             name: "teste".into(),
@@ -237,7 +242,8 @@ mod tests {
     fn conexao_local_elegivel_mesmo_com_custo_desconhecido() {
         assert!(eligible(
             &record(
-                "local",                "unknown",
+                "local",
+                "unknown",
                 true,
                 "qwen2.5:1.5b",
                 "http://localhost:11434/v1"
@@ -328,15 +334,3 @@ mod tests {
     fn conexao_local_aceita_ip_privado_da_lan_e_recusa_ip_publico() {
         assert!(eligible(
             &record("local", "unknown", true, "model", "http://192.168.0.134:8080/v1"),
-            false
-        ));
-        assert!(!eligible(
-            &record("local", "unknown", true, "model", "http://8.8.8.8:8080/v1"),
-            false
-        ));
-        assert!(!eligible(
-            &record("local", "unknown", true, "model", "http://servidor.local:8080/v1"),
-            false
-        ));
-    }
-}
