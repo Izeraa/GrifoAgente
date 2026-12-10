@@ -294,7 +294,7 @@ function fillInfo(force){
   $('#iloc').value=dirOf(n.path);$('#inm').value=n.name||'';$('#inote').value=n.note||'';
   $('#ist').value=n.status=='concluido'?'concluido':'em andamento';$('#ipc').value=n.percent||0;
   $('#ifuncs').value=n.funcs||'';
-  $('#ian').disabled=n.t!='Archives';out('');
+  $('#ian').disabled=bulkAnalysis||n.t!='Archives';out('');
 }
 function pathEdit(){const n=curN();if(!n)return;const loc=$('#iloc').value.trim().replace(/\/+$/,''),nm=$('#inm').value.trim();
   n.name=nm;n.path=nm?(loc?loc+'/'+nm:nm):null;place(n);sv()}
@@ -323,7 +323,8 @@ $('#anAll').onclick=async()=>{
   const files=page.nodes.filter(n=>n.t==='Archives'&&n.path&&n.name);
   if(!files.length){status('Nenhum arquivo listado para analisar.');return}
   if(!confirm(`Analisar ${files.length} arquivo(s) com a IA externa, um por vez? Esta operação pode consumir bastante contexto e tempo.\n\nA análise individual continua disponível no painel de cada arquivo.`))return;
-  bulkAnalysis=true;bulkCancel=false;$('#anAll').textContent='Parar análise';$('#scan').disabled=true;$('#ian').disabled=true;
+  const treeName=page.name;
+  bulkAnalysis=true;bulkCancel=false;$('#anAll').textContent='Parar análise';$('#scan').disabled=true;$('#ian').disabled=true;$('#tabs').style.pointerEvents='none';
   let done=0,failed=0;
   try{
     await flush();
@@ -333,7 +334,7 @@ $('#anAll').onclick=async()=>{
       status(`Analisando ${i+1}/${files.length}: ${n.path}`);
       $('#iout').textContent=`Análise em massa: ${i+1} de ${files.length}`;
       try{
-        const r=await api(T(page.name)+'/analyze',{method:'POST',body:body({node_id:n.id,path:n.path})});
+        const r=await api(T(treeName)+'/analyze',{method:'POST',body:body({node_id:n.id,path:n.path})});
         n.funcs=r.funcs;n.percent=r.percent;n.status=r.status;done++;
         render();fillInfo(true);await flush();
       }catch(e){
@@ -343,7 +344,7 @@ $('#anAll').onclick=async()=>{
     }
   }finally{
     const stopped=bulkCancel;
-    bulkAnalysis=false;bulkCancel=false;$('#anAll').disabled=false;$('#anAll').textContent='Analisar tudo';$('#scan').disabled=false;
+    bulkAnalysis=false;bulkCancel=false;$('#anAll').disabled=false;$('#anAll').textContent='Analisar tudo';$('#scan').disabled=false;$('#tabs').style.pointerEvents='';
     fillInfo(true);
     status(`Análise em massa ${stopped?'interrompida':'concluída'}: ${done} concluído(s), ${failed} falha(s), ${Math.max(0,files.length-done-failed)} não iniciado(s).`);
   }
