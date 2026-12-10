@@ -1456,11 +1456,11 @@ struct GitHistoryQuery {
     limit: Option<usize>,
 }
 
-async fn git_sync(State(state): State<SharedConfig>, Json(body): Json<GitSyncBody>) -> Response {
-    let config = match state.read().await.clone() {
+async fn git_sync(Extension(system_state): Extension<SharedSystemConfig>, Json(body): Json<GitSyncBody>) -> Response {
+    let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
+            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
                 .into_response()
         }
     };
@@ -1476,13 +1476,13 @@ async fn git_sync(State(state): State<SharedConfig>, Json(body): Json<GitSyncBod
 }
 
 async fn git_history(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Query(query): Query<GitHistoryQuery>,
 ) -> Response {
-    let config = match state.read().await.clone() {
+    let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
+            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
                 .into_response()
         }
     };
@@ -1498,11 +1498,11 @@ async fn git_history(
     }
 }
 
-async fn symbols_index(State(state): State<SharedConfig>) -> Response {
-    let config = match state.read().await.clone() {
+async fn symbols_index(Extension(system_state): Extension<SharedSystemConfig>) -> Response {
+    let config = match system_state.read().await.clone() {
         Some(c) => c,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
+            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
                 .into_response()
         }
     };
@@ -1523,13 +1523,13 @@ struct ChangedSymbolsQuery {
 }
 
 async fn symbols_changed(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Query(query): Query<ChangedSymbolsQuery>,
 ) -> Response {
-    let config = match state.read().await.clone() {
+    let config = match system_state.read().await.clone() {
         Some(c) => c,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
+            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
                 .into_response()
         }
     };
@@ -1540,13 +1540,13 @@ async fn symbols_changed(
 }
 
 async fn symbols_impact(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Query(query): Query<SymbolImpactQuery>,
 ) -> Response {
-    let config = match state.read().await.clone() {
+    let config = match system_state.read().await.clone() {
         Some(c) => c,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
+            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
                 .into_response()
         }
     };
@@ -1557,13 +1557,13 @@ async fn symbols_impact(
 }
 
 async fn git_tree_impact(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Query(query): Query<GitHistoryQuery>,
 ) -> Response {
-    let config = match state.read().await.clone() {
+    let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
+            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
                 .into_response()
         }
     };
@@ -1580,14 +1580,14 @@ async fn git_tree_impact(
 }
 
 async fn git_inspect(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Path(operation): Path<String>,
     Query(query): Query<GitQuery>,
 ) -> Response {
-    let config = match state.read().await.clone() {
+    let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Salve as configurações primeiro.")
+            return error_response(StatusCode::BAD_REQUEST, "Configure a pasta autorizada do sistema primeiro.")
                 .into_response()
         }
     };
@@ -1955,11 +1955,11 @@ async fn trees_rename(Path(name): Path<String>, Json(b): Json<RenameBody>) -> Re
 }
 
 /// Varre a pasta autorizada (ou uma subpasta dela) e grava no .sqlite do subprojeto.
-async fn scan_into(state: SharedConfig, name: String, sub: Option<String>) -> Response {
-    let config = match state.read().await.clone() {
+async fn scan_into(system_state: SharedSystemConfig, name: String, sub: Option<String>) -> Response {
+    let config = match system_state.read().await.clone() {
         Some(config) => config,
         None => {
-            return error_response(StatusCode::BAD_REQUEST, "Configuração não carregada.")
+            return error_response(StatusCode::BAD_REQUEST, "Pasta autorizada do sistema não configurada.")
                 .into_response()
         }
     };
@@ -1970,14 +1970,14 @@ async fn scan_into(state: SharedConfig, name: String, sub: Option<String>) -> Re
     run(move || tree::scan(&name, &root)).await
 }
 async fn trees_scan(
-    State(state): State<SharedConfig>,
+    Extension(system_state): Extension<SharedSystemConfig>,
     Path(name): Path<String>,
     Query(q): Query<TreeQuery>,
 ) -> Response {
-    scan_into(state, name, q.path).await
+    scan_into(system_state, name, q.path).await
 }
-async fn tree_scan(State(state): State<SharedConfig>, Query(q): Query<TreeQuery>) -> Response {
-    scan_into(state, tree_name(&q.tree), q.path).await
+async fn tree_scan(Extension(system_state): Extension<SharedSystemConfig>, Query(q): Query<TreeQuery>) -> Response {
+    scan_into(system_state, tree_name(&q.tree), q.path).await
 }
 async fn tree_view(Query(q): Query<TreeQuery>) -> Response {
     let name = tree_name(&q.tree);
