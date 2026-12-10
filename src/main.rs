@@ -75,33 +75,36 @@ async fn main() {
 
     // A pasta autorizada pertence ao domínio Sistema, não à configuração da IA.
     // Se ainda não existir o arquivo novo, recupera o caminho do JSON legado sem apagá-lo.
-    let saved_system_config =
-        match tokio::fs::read_to_string(storage::paths::data_file("grifo-system-config.json")).await {
-            Ok(data) => match serde_json::from_str::<SystemConfig>(&data) {
-                Ok(config) => match config.validate() {
-                    Ok(config) => Some(config),
-                    Err(error) => {
-                        eprintln!("Configuração do Sistema inválida: {error}");
-                        None
-                    }
-                },
+    let saved_system_config = match tokio::fs::read_to_string(storage::paths::data_file(
+        "grifo-system-config.json",
+    ))
+    .await
+    {
+        Ok(data) => match serde_json::from_str::<SystemConfig>(&data) {
+            Ok(config) => match config.validate() {
+                Ok(config) => Some(config),
                 Err(error) => {
-                    eprintln!("grifo-system-config.json ilegível: {error}");
+                    eprintln!("Configuração do Sistema inválida: {error}");
                     None
                 }
             },
-            Err(_) => saved_config.as_ref().and_then(|legacy| {
-                if legacy.agent_folder.trim().is_empty() {
-                    None
-                } else {
-                    SystemConfig {
-                        agent_folder: legacy.agent_folder.clone(),
-                    }
-                    .validate()
-                    .ok()
+            Err(error) => {
+                eprintln!("grifo-system-config.json ilegível: {error}");
+                None
+            }
+        },
+        Err(_) => saved_config.as_ref().and_then(|legacy| {
+            if legacy.agent_folder.trim().is_empty() {
+                None
+            } else {
+                SystemConfig {
+                    agent_folder: legacy.agent_folder.clone(),
                 }
-            }),
-        };
+                .validate()
+                .ok()
+            }
+        }),
+    };
 
     if startup.degraded() {
         eprintln!(
