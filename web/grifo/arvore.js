@@ -86,7 +86,7 @@ function rnd(P,r){
     d+=`L${b[0]+(a[0]-b[0])*k/l1},${b[1]+(a[1]-b[1])*k/l1}Q${b} ${b[0]+(c[0]-b[0])*k/l2},${b[1]+(c[1]-b[1])*k/l2}`}
   return d+`L${P[P.length-1]}`;
 }
-const TC={contains:'#8aa2c4',includes:'#38c8ff',calls:'#3fd68f',depends_on:'#f2a33a',coexists:'#c084fc'};
+const TC={contains:'#f2a33a',sibling:'#d69b45',includes:'#38c8ff',calls:'#3fd68f',depends_on:'#f2a33a',coexists:'#c084fc'};
 function route(e){
   const a=node(e.from),b=node(e.to);if(!a||!b)return null;
   const domain=relationDomain(e.type),p=port(a,domain,'out'),q=port(b,domain,'in');
