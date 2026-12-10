@@ -446,7 +446,7 @@ fn finish_stream_line(
     *total_lines = line_number;
     if line_number >= first_requested && line_number < last_requested && !*stop_collecting {
         let mut bytes = std::mem::take(line_buffer);
-        if bytes.last() == Some(&b'\\r') {
+        if bytes.last() == Some(&b'\r') {
             bytes.pop();
         }
         let mut line = if *line_overflow {
