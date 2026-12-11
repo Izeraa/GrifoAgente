@@ -30,6 +30,8 @@ pub const DB_LOGICAL_INDICES: &str = "logical_indices.sqlite3";
 pub const DB_WORK_TASKS: &str = "work_tasks.sqlite3";
 /// Missões observadas, eventos, artefatos e propostas da Sentinela.
 pub const DB_SENTINEL: &str = "sentinel.sqlite3";
+/// Modo Colmeia: células de trabalho, redes, conexões e o registro do que circulou entre elas.
+pub const DB_COLMEIA: &str = "colmeia.sqlite3";
 /// Subpasta com um banco `.sqlite` por subprojeto da árvore.
 pub const TREES_SUBDIR: &str = "trees";
 pub const TREE_EXTENSION: &str = "sqlite";
@@ -138,6 +140,7 @@ pub fn inventory_for(data: &Path, legacy: &Path) -> Vec<DatabaseFile> {
         DB_LOGICAL_INDICES,
         DB_WORK_TASKS,
         DB_SENTINEL,
+        DB_COLMEIA,
     ] {
         let path = data.join(name);
         if path.is_file() {
@@ -437,6 +440,7 @@ mod tests {
             DB_LOGICAL_INDICES,
             DB_WORK_TASKS,
             DB_SENTINEL,
+            DB_COLMEIA,
             "{}.sqlite",
         ];
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

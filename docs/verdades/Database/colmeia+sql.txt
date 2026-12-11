@@ -1,0 +1,310 @@
+GRIFO AGENT — CONTRATO FÍSICO SQLITE
+Banco: Database/colmeia.sqlite3
+Gerado: unix:1797014562
+Inspeção: SOMENTE LEITURA
+user_version: 1
+integrity_check: ok
+foreign_key_check: sem violações
+
+
+## table: colmeia_ambientes
+Objeto associado: colmeia_ambientes
+DDL:
+CREATE TABLE colmeia_ambientes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL UNIQUE CHECK(length(trim(nome)) BETWEEN 1 AND 120),
+    descricao TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT(datetime('now'))
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- nome | TEXT | sim | nenhum | não
+- descricao | TEXT | sim | '' | não
+- created_at | TEXT | sim | datetime('now') | não
+- updated_at | TEXT | sim | datetime('now') | não
+ÍNDICE: sqlite_autoindex_colmeia_ambientes_1 | unique=true | origem=u
+
+## table: colmeia_celula_funcoes
+Objeto associado: colmeia_celula_funcoes
+DDL:
+CREATE TABLE colmeia_celula_funcoes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    celula_id INTEGER NOT NULL,
+    funcao TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(celula_id) REFERENCES colmeia_celulas(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- celula_id | INTEGER | sim | nenhum | não
+- funcao | TEXT | sim | nenhum | não
+- created_at | TEXT | sim | datetime('now') | não
+FK: celula_id -> colmeia_celulas.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_colmeia_celula_funcoes_celula | unique=false | origem=c
+
+## table: colmeia_celula_ias
+Objeto associado: colmeia_celula_ias
+DDL:
+CREATE TABLE colmeia_celula_ias (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    celula_id INTEGER NOT NULL,
+    provider_id INTEGER,
+    rotulo TEXT NOT NULL CHECK(length(trim(rotulo)) BETWEEN 1 AND 80),
+    papel TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(celula_id) REFERENCES colmeia_celulas(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- celula_id | INTEGER | sim | nenhum | não
+- provider_id | INTEGER | não | nenhum | não
+- rotulo | TEXT | sim | nenhum | não
+- papel | TEXT | sim | '' | não
+- created_at | TEXT | sim | datetime('now') | não
+FK: celula_id -> colmeia_celulas.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_colmeia_celula_ias_unica | unique=true | origem=c
+
+## table: colmeia_celula_layout
+Objeto associado: colmeia_celula_layout
+DDL:
+CREATE TABLE colmeia_celula_layout (
+    celula_id INTEGER PRIMARY KEY,
+    x REAL NOT NULL DEFAULT 0,
+    y REAL NOT NULL DEFAULT 0,
+    largura REAL NOT NULL DEFAULT 220 CHECK(largura > 0),
+    altura REAL NOT NULL DEFAULT 190 CHECK(altura > 0),
+    cor TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(celula_id) REFERENCES colmeia_celulas(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- celula_id | INTEGER | não | nenhum | sim
+- x | REAL | sim | 0 | não
+- y | REAL | sim | 0 | não
+- largura | REAL | sim | 220 | não
+- altura | REAL | sim | 190 | não
+- cor | TEXT | sim | '' | não
+- updated_at | TEXT | sim | datetime('now') | não
+FK: celula_id -> colmeia_celulas.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+
+## table: colmeia_celulas
+Objeto associado: colmeia_celulas
+DDL:
+CREATE TABLE colmeia_celulas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ambiente_id INTEGER NOT NULL,
+    indice TEXT CHECK(indice IS NULL OR length(indice) BETWEEN 1 AND 32),
+    titulo TEXT NOT NULL CHECK(length(trim(titulo)) BETWEEN 1 AND 120),
+    funcao TEXT NOT NULL DEFAULT '',
+    estado TEXT NOT NULL DEFAULT 'ativa' CHECK(estado IN ('ativa','arquivada')),
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT(datetime('now')),
+    UNIQUE(id, ambiente_id),
+    FOREIGN KEY(ambiente_id) REFERENCES colmeia_ambientes(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- ambiente_id | INTEGER | sim | nenhum | não
+- indice | TEXT | não | nenhum | não
+- titulo | TEXT | sim | nenhum | não
+- funcao | TEXT | sim | '' | não
+- estado | TEXT | sim | 'ativa' | não
+- created_at | TEXT | sim | datetime('now') | não
+- updated_at | TEXT | sim | datetime('now') | não
+FK: ambiente_id -> colmeia_ambientes.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_colmeia_celulas_ambiente | unique=false | origem=c
+ÍNDICE: idx_colmeia_celulas_indice | unique=true | origem=c
+ÍNDICE: sqlite_autoindex_colmeia_celulas_1 | unique=true | origem=u
+
+## table: colmeia_compartilhamentos
+Objeto associado: colmeia_compartilhamentos
+DDL:
+CREATE TABLE colmeia_compartilhamentos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ambiente_id INTEGER NOT NULL,
+    conexao_id INTEGER,
+    de_celula_id INTEGER NOT NULL,
+    para_celula_id INTEGER NOT NULL,
+    tipo TEXT NOT NULL CHECK(tipo IN ('mensagem','resumo','artefato','resultado','referencia','selecao')),
+    conteudo TEXT NOT NULL,
+    origem_ref TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(ambiente_id) REFERENCES colmeia_ambientes(id) ON DELETE CASCADE,
+    FOREIGN KEY(conexao_id) REFERENCES colmeia_conexoes(id) ON DELETE SET NULL,
+    FOREIGN KEY(de_celula_id, ambiente_id) REFERENCES colmeia_celulas(id, ambiente_id) ON DELETE RESTRICT,
+    FOREIGN KEY(para_celula_id, ambiente_id) REFERENCES colmeia_celulas(id, ambiente_id) ON DELETE RESTRICT
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- ambiente_id | INTEGER | sim | nenhum | não
+- conexao_id | INTEGER | não | nenhum | não
+- de_celula_id | INTEGER | sim | nenhum | não
+- para_celula_id | INTEGER | sim | nenhum | não
+- tipo | TEXT | sim | nenhum | não
+- conteudo | TEXT | sim | nenhum | não
+- origem_ref | TEXT | sim | '' | não
+- created_at | TEXT | sim | datetime('now') | não
+FK: para_celula_id -> colmeia_celulas.id | ON UPDATE NO ACTION | ON DELETE RESTRICT | MATCH NONE
+FK: ambiente_id -> colmeia_celulas.ambiente_id | ON UPDATE NO ACTION | ON DELETE RESTRICT | MATCH NONE
+FK: de_celula_id -> colmeia_celulas.id | ON UPDATE NO ACTION | ON DELETE RESTRICT | MATCH NONE
+FK: ambiente_id -> colmeia_celulas.ambiente_id | ON UPDATE NO ACTION | ON DELETE RESTRICT | MATCH NONE
+FK: conexao_id -> colmeia_conexoes.id | ON UPDATE NO ACTION | ON DELETE SET NULL | MATCH NONE
+FK: ambiente_id -> colmeia_ambientes.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_colmeia_compartilhamentos_ambiente | unique=false | origem=c
+
+## table: colmeia_conexoes
+Objeto associado: colmeia_conexoes
+DDL:
+CREATE TABLE colmeia_conexoes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ambiente_id INTEGER NOT NULL,
+    origem_id INTEGER NOT NULL,
+    destino_id INTEGER NOT NULL,
+    tipo TEXT NOT NULL CHECK(tipo IN ('recebe','envia','depende_de','revisa','colabora_com')),
+    compartilha TEXT NOT NULL DEFAULT 'nada' CHECK(compartilha IN ('nada','mensagem','resumo','artefato','resultado','referencia','selecao')),
+    rotulo TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT(datetime('now')),
+    CHECK(origem_id <> destino_id),
+    UNIQUE(id, ambiente_id),
+    UNIQUE(ambiente_id, origem_id, destino_id, tipo),
+    FOREIGN KEY(origem_id, ambiente_id) REFERENCES colmeia_celulas(id, ambiente_id) ON DELETE CASCADE,
+    FOREIGN KEY(destino_id, ambiente_id) REFERENCES colmeia_celulas(id, ambiente_id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- ambiente_id | INTEGER | sim | nenhum | não
+- origem_id | INTEGER | sim | nenhum | não
+- destino_id | INTEGER | sim | nenhum | não
+- tipo | TEXT | sim | nenhum | não
+- compartilha | TEXT | sim | 'nada' | não
+- rotulo | TEXT | sim | '' | não
+- created_at | TEXT | sim | datetime('now') | não
+- updated_at | TEXT | sim | datetime('now') | não
+FK: destino_id -> colmeia_celulas.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+FK: ambiente_id -> colmeia_celulas.ambiente_id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+FK: origem_id -> colmeia_celulas.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+FK: ambiente_id -> colmeia_celulas.ambiente_id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_colmeia_conexoes_destino | unique=false | origem=c
+ÍNDICE: idx_colmeia_conexoes_origem | unique=false | origem=c
+ÍNDICE: sqlite_autoindex_colmeia_conexoes_2 | unique=true | origem=u
+ÍNDICE: sqlite_autoindex_colmeia_conexoes_1 | unique=true | origem=u
+
+## table: colmeia_mensagens
+Objeto associado: colmeia_mensagens
+DDL:
+CREATE TABLE colmeia_mensagens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    celula_id INTEGER NOT NULL,
+    papel TEXT NOT NULL CHECK(papel IN ('usuario','ia','sistema')),
+    ia_id INTEGER,
+    conteudo TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    FOREIGN KEY(celula_id) REFERENCES colmeia_celulas(id) ON DELETE CASCADE,
+    FOREIGN KEY(ia_id) REFERENCES colmeia_celula_ias(id) ON DELETE SET NULL
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- celula_id | INTEGER | sim | nenhum | não
+- papel | TEXT | sim | nenhum | não
+- ia_id | INTEGER | não | nenhum | não
+- conteudo | TEXT | sim | nenhum | não
+- created_at | TEXT | sim | datetime('now') | não
+FK: ia_id -> colmeia_celula_ias.id | ON UPDATE NO ACTION | ON DELETE SET NULL | MATCH NONE
+FK: celula_id -> colmeia_celulas.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_colmeia_mensagens_celula | unique=false | origem=c
+
+## table: colmeia_rede_celulas
+Objeto associado: colmeia_rede_celulas
+DDL:
+CREATE TABLE colmeia_rede_celulas (
+    rede_id INTEGER NOT NULL,
+    celula_id INTEGER NOT NULL,
+    ambiente_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    PRIMARY KEY(rede_id, celula_id),
+    FOREIGN KEY(rede_id, ambiente_id) REFERENCES colmeia_redes(id, ambiente_id) ON DELETE CASCADE,
+    FOREIGN KEY(celula_id, ambiente_id) REFERENCES colmeia_celulas(id, ambiente_id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- rede_id | INTEGER | sim | nenhum | sim
+- celula_id | INTEGER | sim | nenhum | sim
+- ambiente_id | INTEGER | sim | nenhum | não
+- created_at | TEXT | sim | datetime('now') | não
+FK: celula_id -> colmeia_celulas.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+FK: ambiente_id -> colmeia_celulas.ambiente_id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+FK: rede_id -> colmeia_redes.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+FK: ambiente_id -> colmeia_redes.ambiente_id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: idx_colmeia_rede_celulas_celula | unique=false | origem=c
+ÍNDICE: sqlite_autoindex_colmeia_rede_celulas_1 | unique=true | origem=pk
+
+## table: colmeia_redes
+Objeto associado: colmeia_redes
+DDL:
+CREATE TABLE colmeia_redes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ambiente_id INTEGER NOT NULL,
+    nome TEXT NOT NULL CHECK(length(trim(nome)) BETWEEN 1 AND 80),
+    descricao TEXT NOT NULL DEFAULT '',
+    cor TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT(datetime('now')),
+    UNIQUE(id, ambiente_id),
+    UNIQUE(ambiente_id, nome),
+    FOREIGN KEY(ambiente_id) REFERENCES colmeia_ambientes(id) ON DELETE CASCADE
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- ambiente_id | INTEGER | sim | nenhum | não
+- nome | TEXT | sim | nenhum | não
+- descricao | TEXT | sim | '' | não
+- cor | TEXT | sim | '' | não
+- created_at | TEXT | sim | datetime('now') | não
+FK: ambiente_id -> colmeia_ambientes.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
+ÍNDICE: sqlite_autoindex_colmeia_redes_2 | unique=true | origem=u
+ÍNDICE: sqlite_autoindex_colmeia_redes_1 | unique=true | origem=u
+
+## index: idx_colmeia_celula_funcoes_celula
+Objeto associado: colmeia_celula_funcoes
+DDL:
+CREATE INDEX idx_colmeia_celula_funcoes_celula ON colmeia_celula_funcoes(celula_id, id)
+
+## index: idx_colmeia_celula_ias_unica
+Objeto associado: colmeia_celula_ias
+DDL:
+CREATE UNIQUE INDEX idx_colmeia_celula_ias_unica ON colmeia_celula_ias(celula_id, rotulo, papel)
+
+## index: idx_colmeia_celulas_ambiente
+Objeto associado: colmeia_celulas
+DDL:
+CREATE INDEX idx_colmeia_celulas_ambiente ON colmeia_celulas(ambiente_id, estado)
+
+## index: idx_colmeia_celulas_indice
+Objeto associado: colmeia_celulas
+DDL:
+CREATE UNIQUE INDEX idx_colmeia_celulas_indice ON colmeia_celulas(ambiente_id, indice) WHERE indice IS NOT NULL
+
+## index: idx_colmeia_compartilhamentos_ambiente
+Objeto associado: colmeia_compartilhamentos
+DDL:
+CREATE INDEX idx_colmeia_compartilhamentos_ambiente ON colmeia_compartilhamentos(ambiente_id, id)
+
+## index: idx_colmeia_conexoes_destino
+Objeto associado: colmeia_conexoes
+DDL:
+CREATE INDEX idx_colmeia_conexoes_destino ON colmeia_conexoes(destino_id)
+
+## index: idx_colmeia_conexoes_origem
+Objeto associado: colmeia_conexoes
+DDL:
+CREATE INDEX idx_colmeia_conexoes_origem ON colmeia_conexoes(origem_id)
+
+## index: idx_colmeia_mensagens_celula
+Objeto associado: colmeia_mensagens
+DDL:
+CREATE INDEX idx_colmeia_mensagens_celula ON colmeia_mensagens(celula_id, id)
+
+## index: idx_colmeia_rede_celulas_celula
+Objeto associado: colmeia_rede_celulas
+DDL:
+CREATE INDEX idx_colmeia_rede_celulas_celula ON colmeia_rede_celulas(celula_id)

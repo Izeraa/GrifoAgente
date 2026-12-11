@@ -39,6 +39,7 @@ OWNERS = {
     "src/sentinel.rs": "sentinel.sqlite3",
     "src/system/workspace/projects.rs": "projects.sqlite3",
     "src/storage/task_repository.rs": "tasks.sqlite3",
+    "src/colmeia/store.rs": "colmeia.sqlite3",
     "src/system/tree.rs": "trees/<nome>.sqlite",
 }
 # Tabelas criadas FORA do padrão (sem user_version) em grifo.sqlite3.
@@ -50,7 +51,7 @@ LEGACY_TABLE_SOURCES = {
 ORDER = [
     "memory.sqlite3", "git.sqlite3", "providers.sqlite3", "logical_indices.sqlite3",
     "symbols.sqlite3", "work_tasks.sqlite3", "sentinel.sqlite3", "projects.sqlite3",
-    "tasks.sqlite3", "trees/<nome>.sqlite",
+    "tasks.sqlite3", "colmeia.sqlite3", "trees/<nome>.sqlite",
 ]
 
 

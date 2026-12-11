@@ -1,0 +1,154 @@
+GRIFO AGENT — FUNÇÕES E FLUXOS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/colmeia.sqlite3
+Método: análise estática do código Rust (SQL em literais de string -> tabela -> função), com rotas HTTP ligadas aos handlers. [CÓDIGO]
+
+LEITURA CORRETA
+- 'lê/grava/altera/apaga' vêm do texto SQL dentro da função. SQL montado dinamicamente com format!() pode não ser detectado (nesta família só existe SELECT COUNT(*) dinâmico, dentro de teste).
+- 'Chamada por' mostra os handlers HTTP (um nível) que chamam a função em src/colmeia/routes.rs. Chamadas internas entre funções do próprio store não são listadas.
+- A Colmeia NÃO executa IAs, não chama provedores e não escreve no Tree. Nenhuma função daqui faz isso.
+
+MÓDULOS src/colmeia/store.rs (todo o SQL) e src/colmeia/routes.rs (HTTP, sem SQL)
+A. Infraestrutura (conexão, criação de schema, validação)
+- src/colmeia/store.rs:355 pub initialize() — cria/valida Database/colmeia.sqlite3 na inicialização (chamada em src/main.rs)
+- src/colmeia/store.rs:360 pub open() — abre o banco padrão (storage::paths::data_file(DB_COLMEIA))
+- src/colmeia/store.rs:364 pub open_at() — abre um banco em caminho explícito (usado pelos testes de rota)
+- src/colmeia/store.rs:372 pub memory() — somente testes: banco em memória
+- src/colmeia/store.rs:376 privada init() — busy_timeout=5s, foreign_keys=ON; versão 0+vazio cria o schema em transação; versão 1 valida; outra versão ou banco não vazio sem versão é recusado sem alteração
+- src/colmeia/store.rs:411 privada validar_schema() — confere a presença das 10 tabelas esperadas
+
+B. Funções que acessam tabelas deste banco (leitura e escrita)
+- src/colmeia/store.rs:433 fn exigir_ambiente(&self, id: i64) -> R<()>
+    tabelas: colmeia_ambientes: lê
+- src/colmeia/store.rs:448 fn ambientes_json(&self, so: Option<i64>) -> R<Vec<Value>>
+    tabelas: colmeia_ambientes: lê; colmeia_celulas: lê; colmeia_redes: lê; colmeia_conexoes: lê
+- src/colmeia/store.rs:489 pub fn criar_ambiente(&mut self, nome: &str, descricao: &str) -> R<Value>
+    tabelas: colmeia_ambientes: lê/grava
+    chamada por: src/colmeia/routes.rs:166 criar_ambiente()  [POST /api/colmeia/ambientes]
+- src/colmeia/store.rs:512 pub fn atualizar_ambiente( &mut self, id: i64, nome: Option<&str>, descricao: Option<&str>, ) -> R<Value>
+    tabelas: colmeia_ambientes: lê/altera
+    chamada por: src/colmeia/routes.rs:177 atualizar_ambiente()  [PUT /api/colmeia/ambientes/{id}]
+- src/colmeia/store.rs:552 pub fn excluir_ambiente(&mut self, id: i64) -> R<()>
+    tabelas: colmeia_ambientes: apaga; colmeia_compartilhamentos: apaga
+    chamada por: src/colmeia/routes.rs:188 excluir_ambiente()  [DELETE /api/colmeia/ambientes/{id}]
+- src/colmeia/store.rs:571 fn celula_basica(&self, id: i64) -> R<(i64, String, String)>
+    tabelas: colmeia_celulas: lê
+- src/colmeia/store.rs:583 fn exigir_indice_livre(&self, ambiente_id: i64, indice: &str, exceto: Option<i64>) -> R<()>
+    tabelas: colmeia_celulas: lê
+- src/colmeia/store.rs:599 fn celulas_json(&self, ambiente_id: i64, so: Option<i64>) -> R<Vec<Value>>
+    tabelas: colmeia_celulas: lê; colmeia_celula_layout: lê; colmeia_celula_ias: lê; colmeia_rede_celulas: lê
+- src/colmeia/store.rs:701 pub fn criar_celula(&mut self, ambiente_id: i64, nova: NovaCelula) -> R<Value>
+    tabelas: colmeia_celulas: lê/grava; colmeia_celula_layout: grava; colmeia_celula_funcoes: grava
+    chamada por: src/colmeia/routes.rs:193 criar_celula()  [POST /api/colmeia/ambientes/{id}/celulas]
+- src/colmeia/store.rs:765 pub fn atualizar_celula(&mut self, id: i64, patch: AtualizaCelula) -> R<Value>
+    tabelas: colmeia_celulas: altera; colmeia_celula_funcoes: grava
+    chamada por: src/colmeia/routes.rs:200 atualizar_celula()  [PUT /api/colmeia/celulas/{id}]
+- src/colmeia/store.rs:842 pub fn excluir_celula(&mut self, id: i64) -> R<()>
+    tabelas: colmeia_celulas: apaga; colmeia_compartilhamentos: lê
+    chamada por: src/colmeia/routes.rs:211 excluir_celula()  [DELETE /api/colmeia/celulas/{id}]
+- src/colmeia/store.rs:865 pub fn definir_layout(&mut self, id: i64, patch: AtualizaLayout) -> R<Value>
+    tabelas: colmeia_celula_layout: altera
+    chamada por: src/colmeia/routes.rs:215 definir_layout()  [PUT /api/colmeia/celulas/{id}/layout]
+- src/colmeia/store.rs:896 pub fn historico_funcoes(&self, celula_id: i64) -> R<Value>
+    tabelas: colmeia_celula_funcoes: lê
+    chamada por: src/colmeia/routes.rs:222 historico_funcoes()  [GET /api/colmeia/celulas/{id}/funcoes]
+- src/colmeia/store.rs:918 pub fn adicionar_ia(&mut self, celula_id: i64, nova: NovaIa) -> R<Value>
+    tabelas: colmeia_celula_ias: lê/grava
+    chamada por: src/colmeia/routes.rs:226 adicionar_ia()  [POST /api/colmeia/celulas/{id}/ias]
+- src/colmeia/store.rs:956 pub fn remover_ia(&mut self, ia_id: i64) -> R<()>
+    tabelas: colmeia_celula_ias: apaga
+    chamada por: src/colmeia/routes.rs:230 remover_ia()  [DELETE /api/colmeia/ias/{id}]
+- src/colmeia/store.rs:972 fn redes_json(&self, ambiente_id: i64, so: Option<i64>) -> R<Vec<Value>>
+    tabelas: colmeia_redes: lê; colmeia_rede_celulas: lê
+- src/colmeia/store.rs:1028 fn rede_ambiente(&self, rede_id: i64) -> R<i64>
+    tabelas: colmeia_redes: lê
+- src/colmeia/store.rs:1048 fn exigir_nome_de_rede_livre( &self, ambiente_id: i64, nome: &str, exceto: Option<i64>, ) -> R<()>
+    tabelas: colmeia_redes: lê
+- src/colmeia/store.rs:1070 pub fn criar_rede( &mut self, ambiente_id: i64, nome: &str, descricao: &str, cor: &str, ) -> R<Value>
+    tabelas: colmeia_redes: grava
+    chamada por: src/colmeia/routes.rs:254 criar_rede()  [POST /api/colmeia/ambientes/{id}/redes]
+- src/colmeia/store.rs:1091 pub fn atualizar_rede( &mut self, rede_id: i64, nome: Option<&str>, descricao: Option<&str>, cor: Option<&str>, ) -> R<Value>
+    tabelas: colmeia_redes: altera
+    chamada por: src/colmeia/routes.rs:261 atualizar_rede()  [PUT /api/colmeia/redes/{id}]
+- src/colmeia/store.rs:1119 pub fn excluir_rede(&mut self, rede_id: i64) -> R<()>
+    tabelas: colmeia_redes: apaga
+    chamada por: src/colmeia/routes.rs:268 excluir_rede()  [DELETE /api/colmeia/redes/{id}]
+- src/colmeia/store.rs:1128 pub fn adicionar_celula_na_rede(&mut self, rede_id: i64, celula_id: i64) -> R<Value>
+    tabelas: colmeia_rede_celulas: grava
+    chamada por: src/colmeia/routes.rs:272 adicionar_celula_na_rede()  [PUT /api/colmeia/redes/{id}/celulas/{celula_id}]
+- src/colmeia/store.rs:1143 pub fn remover_celula_da_rede(&mut self, rede_id: i64, celula_id: i64) -> R<Value>
+    tabelas: colmeia_rede_celulas: apaga
+    chamada por: src/colmeia/routes.rs:279 remover_celula_da_rede()  [DELETE /api/colmeia/redes/{id}/celulas/{celula_id}]
+- src/colmeia/store.rs:1159 fn conexoes_json(&self, ambiente_id: i64, so: Option<i64>) -> R<Vec<Value>>
+    tabelas: colmeia_conexoes: lê
+- src/colmeia/store.rs:1194 fn conexao_basica(&self, id: i64) -> R<(i64, i64, i64, String, String)>
+    tabelas: colmeia_conexoes: lê
+- src/colmeia/store.rs:1215 fn depende_ate(&self, ambiente_id: i64, de: i64, para: i64) -> R<bool>
+    tabelas: colmeia_conexoes: lê
+- src/colmeia/store.rs:1247 pub fn criar_conexao(&mut self, ambiente_id: i64, nova: NovaConexao) -> R<Value>
+    tabelas: colmeia_conexoes: lê/grava
+    chamada por: src/colmeia/routes.rs:287 criar_conexao()  [POST /api/colmeia/ambientes/{id}/conexoes]
+- src/colmeia/store.rs:1305 pub fn atualizar_conexao(&mut self, id: i64, patch: AtualizaConexao) -> R<Value>
+    tabelas: colmeia_conexoes: altera
+    chamada por: src/colmeia/routes.rs:294 atualizar_conexao()  [PUT /api/colmeia/conexoes/{id}]
+- src/colmeia/store.rs:1327 pub fn excluir_conexao(&mut self, id: i64) -> R<()>
+    tabelas: colmeia_conexoes: apaga
+    chamada por: src/colmeia/routes.rs:305 excluir_conexao()  [DELETE /api/colmeia/conexoes/{id}]
+- src/colmeia/store.rs:1337 pub fn compartilhar(&mut self, conexao_id: i64, novo: NovoCompartilhamento) -> R<Value>
+    tabelas: colmeia_compartilhamentos: grava
+    chamada por: src/colmeia/routes.rs:309 compartilhar()  [POST /api/colmeia/conexoes/{id}/compartilhar]
+- src/colmeia/store.rs:1395 fn compartilhamentos_json( &self, ambiente_id: i64, celula_id: Option<i64>, so: Option<i64>, limite: i64, ) -> R<Vec<Value>>
+    tabelas: colmeia_celulas: lê; colmeia_compartilhamentos: lê
+- src/colmeia/store.rs:1456 pub fn adicionar_mensagem(&mut self, celula_id: i64, nova: NovaMensagem) -> R<Value>
+    tabelas: colmeia_celula_ias: lê; colmeia_mensagens: grava
+    chamada por: src/colmeia/routes.rs:242 adicionar_mensagem()  [POST /api/colmeia/celulas/{id}/mensagens]
+- src/colmeia/store.rs:1489 fn mensagens_json(&self, celula_id: i64, depois_de: i64, limite: i64) -> R<Vec<Value>>
+    tabelas: colmeia_mensagens: lê
+- src/colmeia/store.rs:1532 pub fn grafo(&self, ambiente_id: i64) -> R<Value>
+    tabelas: colmeia_celulas: lê; colmeia_celula_ias: lê
+    chamada por: src/colmeia/routes.rs:173 grafo()  [GET /api/colmeia/ambientes/{id}]
+
+C. Funções sem SQL próprio (regras puras de validação, ou delegam a funções da seção B)
+- src/colmeia/store.rs:175 fn s<E: ToString>(e: E) -> String
+- src/colmeia/store.rs:181 fn db(e: rusqlite::Error) -> String
+- src/colmeia/store.rs:200 fn campo_opcional<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error> where D: Deserializer<'de>, T: Deserialize<'de>,
+- src/colmeia/store.rs:284 fn texto(valor: &str, campo: &str, max: usize, obrigatorio: bool) -> R<String>
+- src/colmeia/store.rs:302 fn indice_valido(valor: &str) -> R<String>
+- src/colmeia/store.rs:310 fn cor_valida(valor: &str) -> R<String>
+- src/colmeia/store.rs:323 fn numero(valor: f64, campo: &str, min: f64, max: f64) -> R<f64>
+- src/colmeia/store.rs:330 fn conteudo_valido(valor: &str, campo: &str) -> R<String>
+- src/colmeia/store.rs:343 pub fn fornecedor_consumidor(tipo: &str, origem: i64, destino: i64) -> (i64, i64)
+- src/colmeia/store.rs:478 pub fn listar_ambientes(&self) -> R<Value>
+- src/colmeia/store.rs:482 pub fn ambiente(&self, id: i64) -> R<Value>
+- src/colmeia/store.rs:693 pub fn celula(&self, id: i64) -> R<Value>
+- src/colmeia/store.rs:1040 pub fn rede(&self, rede_id: i64) -> R<Value>
+- src/colmeia/store.rs:1206 pub fn conexao(&self, id: i64) -> R<Value>
+- src/colmeia/store.rs:1438 pub fn listar_compartilhamentos( &self, ambiente_id: i64, celula_id: Option<i64>, limite: Option<i64>, ) -> R<Value>
+- src/colmeia/store.rs:1515 pub fn listar_mensagens( &self, celula_id: i64, depois_de: Option<i64>, limite: Option<i64>, ) -> R<Value>
+
+D. Testes existentes (execução local, cargo 1.100.1: ver contagem em IMPLEMENTATION_STATUS / CHANGELOG)
+- src/colmeia/store.rs:1634 creates_versioned_database_and_refuses_foreign_ones_without_changing_them
+- src/colmeia/store.rs:1671 declared_tables_match_the_real_schema_and_the_catalog
+- src/colmeia/store.rs:1704 moving_a_cell_changes_only_its_appearance
+- src/colmeia/store.rs:1767 layout_rejects_garbage
+- src/colmeia/store.rs:1797 a_cell_can_belong_to_many_networks_without_copies
+- src/colmeia/store.rs:1840 function_can_change_and_every_change_is_kept
+- src/colmeia/store.rs:1878 index_is_unique_per_hive_and_can_be_cleared
+- src/colmeia/store.rs:1959 index_field_distinguishes_missing_from_null_in_json
+- src/colmeia/store.rs:1969 connection_rules
+- src/colmeia/store.rs:2053 connections_never_mix_hives
+- src/colmeia/store.rs:2082 nothing_is_shared_until_the_user_allows_it_and_direction_is_respected
+- src/colmeia/store.rs:2195 shared_history_survives_connection_removal_and_blocks_cell_deletion
+- src/colmeia/store.rs:2244 deleting_a_hive_removes_everything_it_owns
+- src/colmeia/store.rs:2325 same_ai_can_work_in_many_cells_with_different_roles_and_cells_may_have_none
+- src/colmeia/store.rs:2414 each_cell_keeps_its_own_conversation
+- src/colmeia/store.rs:2512 input_limits_and_names
+- src/colmeia/store.rs:2572 new_cells_get_a_default_grid_position
+- src/colmeia/store.rs:2595 supplier_follows_the_connection_type
+- src/colmeia/routes.rs:352 hive_flow_works_over_http
+
+E. Separação de responsabilidade por tabela
+- Todo o SQL deste banco está em src/colmeia/store.rs (único módulo proprietário). src/colmeia/routes.rs só valida o formato do JSON e delega.
+- Nenhum outro módulo (Orquestrador, Tree, AntHAT, Sentinela) executa SQL neste banco; devem usar a API pública do Store.
+- colmeia_celula_layout é a única tabela de aparência (x, y, largura, altura, cor); só definir_layout() e criar_celula() a escrevem.
+
+Resumo: 34 função(ões) com acesso a tabelas neste banco.

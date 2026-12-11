@@ -1,4 +1,5 @@
 mod ant_hat;
+mod colmeia;
 mod core;
 mod database;
 mod database_intelligence;
@@ -128,6 +129,9 @@ async fn main() {
         }
         if let Err(error) = ant_hat::initialize() {
             eprintln!("Erro ao inicializar AntHAT: {error}");
+        }
+        if let Err(error) = colmeia::initialize() {
+            eprintln!("Erro ao inicializar Modo Colmeia: {error}");
         }
         if let Err(error) = sentinel::initialize() {
             eprintln!("Erro ao inicializar diário do Sentinela: {error}");

@@ -984,6 +984,7 @@ pub fn create_router(
         )
         .merge(crate::intelligence::providers::catalog::routes())
         .merge(crate::modes::routes::routes())
+        .merge(crate::colmeia::routes::routes())
         .route("/api/test", post(test_connection))
         .route("/api/chat", post(crate::intelligence::single::chat))
         .route("/api/history", get(get_history).post(save_history))

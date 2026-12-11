@@ -1,0 +1,82 @@
+GRIFO AGENT — REGRAS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/colmeia.sqlite3
+Método: derivado do código-fonte (src/colmeia/) e de um banco SQLite criado a partir do DDL do código; regras de comportamento provadas por testes Rust (cargo test colmeia).
+Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdades/Database/ACHADOS-E-METODO.txt)
+
+1. IDENTIDADE E RESPONSABILIDADE
+- Arquivo: Database/colmeia.sqlite3  [CÓDIGO storage/paths.rs: DB_COLMEIA]
+- Id no catálogo: colmeia  [CÓDIGO storage/catalog.rs]
+- Estado no catálogo: ATIVO
+- Responsabilidade: Modo Colmeia — células de trabalho, redes, conexões tipadas, IAs associadas, conversa por célula e registro do que circulou entre células.
+- Dados proprietários: colmeia_ambientes, colmeia_celulas, colmeia_celula_layout, colmeia_celula_funcoes, colmeia_celula_ias, colmeia_redes, colmeia_rede_celulas, colmeia_conexoes, colmeia_compartilhamentos e colmeia_mensagens.
+- Escritor único: src/colmeia/store.rs (todo o SQL). src/colmeia/routes.rs só valida JSON e delega.
+- Leitores: o próprio módulo. Outros módulos (Orquestrador, AntHAT, Sentinela) devem usar a API do Store; nenhum executa SQL neste banco.
+- Reconstruível: NÃO, preservar como dado permanente (guarda o trabalho do usuário).
+- Um único arquivo guarda todas as Colmeias (colmeia_ambientes); cada tabela filha aponta para a sua Colmeia por ambiente_id.
+
+2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
+- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/colmeia/store.rs:22]
+- foreign_keys=ON: SIM (store.rs:378).  [CÓDIGO]
+- busy_timeout=5s: SIM (store.rs:377).  [CÓDIGO]
+- journal_mode=WAL: NÃO — política explícita: journal padrão do SQLite, nenhum -wal/-shm é criado por este módulo.  [CÓDIGO]
+- recusa user_version diferente de 0/1: SIM (store.rs:404), sem alterar o arquivo.  [VERIFICADO por teste creates_versioned_database_and_refuses_foreign_ones_without_changing_them]
+- recusa banco não vazio sem versão: SIM (store.rs:394), sem alterar o arquivo.  [VERIFICADO pelo mesmo teste]
+- cria schema em transação (BEGIN IMMEDIATE ... COMMIT): SIM (store.rs:398).  [CÓDIGO]
+- valida tabelas esperadas (validar_schema): SIM (store.rs:411).  [CÓDIGO]
+- inicialização: colmeia::initialize() em src/main.rs, no mesmo bloco dos demais bancos (não roda em modo degradado).  [CÓDIGO]
+
+3. INTEGRIDADE MEDIDA NO BANCO CRIADO
+- PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO, ver colmeia+sql.txt]
+- Chaves compostas (id, ambiente_id) em colmeia_celulas, colmeia_redes e colmeia_conexoes + FKs compostas em colmeia_rede_celulas, colmeia_conexoes e colmeia_compartilhamentos: o BANCO recusa conexão ou rede que misture células de Colmeias diferentes, mesmo que a camada Rust seja contornada.  [VERIFICADO por teste connections_never_mix_hives]
+- CHECKs: tipo de conexão ∈ {recebe, envia, depende_de, revisa, colabora_com}; compartilha ∈ {nada, mensagem, resumo, artefato, resultado, referencia, selecao}; origem_id <> destino_id; estado da célula ∈ {ativa, arquivada}; papel da mensagem ∈ {usuario, ia, sistema}; tamanhos de nome/título.  [BANCO]
+- Índice único parcial (ambiente_id, indice) WHERE indice IS NOT NULL: o índice lógico é único por Colmeia, e opcional.  [BANCO]
+
+4. REGRAS DE NEGÓCIO (todas verificadas por testes em src/colmeia/store.rs e routes.rs)
+ 4.1 Posição na tela não é lógica.
+  - x, y, largura, altura e cor vivem só em colmeia_celula_layout. definir_layout() altera apenas essa tabela; conexões, redes, IAs, função e índice não mudam ao arrastar.  [moving_a_cell_changes_only_its_appearance]
+  - Limites: |x|,|y| ≤ 1.000.000; largura 80–2000; altura 60–2000; cor #rrggbb ou vazia; NaN/infinito recusados.  [layout_rejects_garbage]
+ 4.2 Uma célula não é uma IA.
+  - IAs ficam em colmeia_celula_ias: uma célula pode ter nenhuma, uma ou várias (máx. 16). A mesma IA pode estar em várias células com papéis diferentes; mesma IA + mesmo papel + mesma célula é recusado.  [same_ai_can_work_in_many_cells...]
+  - Remover uma IA não apaga a célula nem a conversa (colmeia_mensagens.ia_id vira NULL).  [each_cell_keeps_its_own_conversation]
+  - "Modo Chat" / "Modo Single IA" NÃO são gravados: são derivados em grafo() — 0 IAs distintas = sem_ia, 1 = single_ia, 2 ou mais = chat.
+ 4.3 Função.
+  - colmeia_celulas.funcao é a função atual e pode mudar; cada mudança real (e a inicial, se houver) é registrada em colmeia_celula_funcoes. Gravar o mesmo texto não cria registro.  [function_can_change_and_every_change_is_kept]
+ 4.4 Índice.
+  - Texto livre de até 32 caracteres (convenção ainda NÃO definida). Único por Colmeia; null no JSON remove, campo ausente não mexe.  [index_is_unique_per_hive_and_can_be_cleared]
+ 4.5 Redes.
+  - Uma célula pode estar em várias redes sem duplicação (colmeia_rede_celulas é N:N). Excluir rede só desfaz o agrupamento. Nome de rede único por Colmeia.  [a_cell_can_belong_to_many_networks_without_copies]
+  - Rede não é hierarquia nem "dona" das células.
+ 4.6 Conexões: origem <tipo> destino.
+  - Direção lida como frase: "Planejamento envia Programação", "Auditoria revisa Programação", "Documentação depende_de Auditoria". Quem FORNECE a informação: envia → origem; recebe, revisa, depende_de → destino; colabora_com é bilateral.  [supplier_follows_the_connection_type]
+  - colabora_com é simétrico: guardado sempre com origem < destino; A↔B e B↔A são a mesma relação.  [connection_rules]
+  - depende_de não admite ciclo (direto ou indireto). Os demais tipos admitem.  [connection_rules]
+  - Sem auto-conexão; sem duplicata (mesmo par e tipo); células arquivadas não recebem conexões novas; as duas células devem ser da mesma Colmeia.
+  - Só `compartilha` e `rotulo` mudam depois de criada; para mudar o tipo, recriar.
+  - NENHUM tipo dispara execução. Conexões são dado e organização; quem executa é o Orquestrador (questão em aberto 4 do documento conceitual).
+ 4.7 Compartilhamento de contexto (bloqueado por padrão).
+  - Toda conexão nasce com compartilha='nada'. compartilhar() recusa enquanto o usuário não liberar um tipo de conteúdo na conexão, recusa tipo diferente do liberado, e recusa se a célula de origem não é quem fornece naquela relação (em colabora_com, qualquer ponta serve, e só elas).  [nothing_is_shared_until_the_user_allows_it_and_direction_is_respected]
+  - Conteúdo: até 100 KB, não vazio. Cada envio fica em colmeia_compartilhamentos com: de, para, tipo, conteúdo, referência de origem (ex.: "msg 12"), conexão e data — o usuário vê o que foi compartilhado, de onde veio e para onde foi.
+  - O histórico sobrevive à exclusão da conexão (conexao_id vira NULL). Uma célula que já participou de compartilhamento NÃO pode ser excluída (FK ON DELETE RESTRICT); deve ser arquivada. Excluir a Colmeia inteira apaga também o histórico.  [shared_history_survives_connection_removal_and_blocks_cell_deletion, deleting_a_hive_removes_everything_it_owns]
+  - Histórico completo de uma célula NÃO é compartilhado por conexão alguma; só o conteúdo explicitamente registrado.
+ 4.8 Conversa por célula.
+  - colmeia_mensagens guarda a conversa de cada célula, separada das demais; ia_id, quando informado, precisa ser uma IA daquela célula.  [each_cell_keeps_its_own_conversation]
+  - Este banco NÃO substitui memory.sqlite3 (histórico operacional do chat) nem chama modelos: gravar uma mensagem de papel 'ia' é função do Orquestrador no futuro.
+ 4.9 Limites: 200 células por Colmeia; 16 IAs por célula; 100 KB por mensagem/compartilhamento; nomes até 120 caracteres.  [input_limits_and_names]
+
+5. REFERÊNCIAS ENTRE BANCOS E COLUNAS SEM FK
+   SQLite não cria FK entre arquivos distintos. Estas relações são referências lógicas; a validação, quando existe, é feita em Rust.
+- colmeia_celula_ias.provider_id -> providers.sqlite3 / provider_connections.id (opcional). NÃO é validada hoje: o módulo guarda o número e o rótulo mostrado (rotulo). Se a conexão do provedor for apagada, a IA continua listada pelo rótulo.  [CÓDIGO store.rs adicionar_ia]
+- Nenhuma outra referência para fora deste arquivo. Não há ligação com work_tasks (AntHAT), sentinel, trees nem logical_indices; integrações são trabalho futuro e exigem contrato explícito.
+
+6. DIVERGÊNCIAS ENTRE DOCUMENTAÇÃO E CÓDIGO QUE AFETAM ESTE BANCO
+- scripts/gerar-verdades-database.py já falhava antes do Colmeia (aponta para src/task_intelligence.rs e src/knowledge.rs, que não existem). Por isso colmeia+sql.txt foi gerado reutilizando as funções create_database/physical_report do próprio script, e colmeia+FUNCOES.txt por análise estática equivalente. O script recebeu a entrada do Colmeia em OWNERS/ORDER, mas continua precisando de conserto para rodar por inteiro.
+- Nenhuma outra divergência encontrada.
+
+7. REGRAS GERAIS (declaradas em docs; NÃO são comportamento verificado)  [DOCUMENTO]
+- docs/verdades/Database/README.txt e docs/DATABASE-REGRAS-GERAIS.txt: um módulo proprietário por banco; nunca apagar banco existente; não migrar schema desconhecido; backup consistente antes de operação destrutiva.
+- docs/verdades/COLMEIA.md: conceito, vocabulário e questões ainda em aberto.
+- Onde uma regra acima contradiz o código, vale o código e a divergência está na seção 6.
+
+8. LIMITES DESTA ANÁLISE
+- O schema foi criado a partir do DDL extraído do código por um script Python (sqlite3 do Python); o binário Rust foi verificado separadamente: ele cria o mesmo schema e reabre/valida um arquivo criado pelo script.  [VERIFICADO por teste e pela execução do servidor]
+- Questões do documento conceitual ainda NÃO decididas (ver COLMEIA.md): convenção de índices; quais conexões disparam execução; autorização de contexto além do tipo liberado por conexão; várias IAs em paralelo na mesma célula e conflito de respostas; persistência cruzada com tarefas/histórico.

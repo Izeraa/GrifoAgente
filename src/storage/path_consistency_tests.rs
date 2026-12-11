@@ -92,6 +92,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
     indices::initialize().unwrap();
     ant_hat::initialize().unwrap();
     sentinel::initialize().unwrap();
+    crate::colmeia::initialize().unwrap();
     workspace::projects::initialize().unwrap();
     crate::storage::task_repository::initialize().unwrap();
 
@@ -176,6 +177,7 @@ fn all_sqlite_modules_share_the_data_dir_and_leave_legacy_locations_alone() {
         paths::DB_LOGICAL_INDICES,
         paths::DB_WORK_TASKS,
         paths::DB_SENTINEL,
+        paths::DB_COLMEIA,
     ] {
         assert!(
             on_disk.iter().any(|label| label == expected),

@@ -29,6 +29,7 @@ A execução #43 do GitHub Actions concluiu com sucesso em 06/12/2026: `cargo fm
 | `/editar` + `/aplicar` + `/api/fs/write` | Sim | NÃO EXECUTADO | |
 | Bloqueio de `../` e symlinks | Herdado | NÃO EXECUTADO | |
 | Handoff de tarefas | Sim | CI | Snapshots versionados de TaskSpec, histórico, missões e artefatos; retomada por `/continuar`. E2E real ainda não executado |
+| Modo Colmeia (banco, regras, rotas, tela) | Sim | Sim: 19 testes Rust + servidor real com DOM simulado | Tela não aberta em navegador real; Colmeia não executa IAs; integrações com Orquestrador/AntHAT/Sentinela não existem |
 | Mascarados / Professores / Orquestrador | **Não** | — | Planejados |
 | Grifo Bridge (VS Code/VSCodium), MCP | **Não** | — | Planejados |
 | Autenticação das rotas | **Não** | — | Só `127.0.0.1` |

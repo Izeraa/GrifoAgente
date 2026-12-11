@@ -59,14 +59,15 @@ O usuário continua sendo a autoridade sobre o projeto.
 ## CAMADA 1 : Usabilidade :
 - [§1.0] Conecta uma I.A a uma Pasta e seus arquivos 
 - [§2,0] Orquestra varias I.A.S a uma Pasta e seus arquivos
-- [§3.0] Modos no Chat: Orientado pelo Grifo É o modo de execução econômica e direcionada. 
+- [§3.0] Modos no Chat: 
+- [§3.1] Orientado pelo Grifo É o modo de execução econômica e direcionada. 
                 O Grifo deve preparar o contexto necessário a partir da memória, da árvore, dos símbolos, do Git e do estado da tarefa.
                 Deve entregar um objetivo claro, instruções e critérios de conclusão.
                 Deve declarar o que não foi solicitado, evitando revisões gerais e refatorações fora do escopo.
                 A IA continua livre para raciocinar e escolher a solução dentro do objetivo e das permissões.
                 Verificações necessárias para provar a correção do trabalho continuam permitidas e esperadas.
                 A persistência de tarefas, o Context Builder inicial e os snapshots versionados de handoff já existem. O formato canônico independente de modelo e a separação entre estado estruturado e pacote textual do executor ainda precisam ser consolidados.
-  - [§4.0] Modos no Chat: Liberdade da IA : É o modo de autonomia de abordagem.
+- [§4.0] Modos no Chat: Liberdade da IA : É o modo de autonomia de abordagem.
                 A IA pode explorar, analisar, planejar, decidir a sequência de ferramentas e implementar a solução.
                 Não recebe um roteiro obrigatório de indexação ou investigação imposto pelo Grifo.
                 Pode executar verificações pertinentes e escolher abordagens diferentes das sugeridas pelo Grifo.
@@ -76,6 +77,8 @@ O usuário continua sendo a autoridade sobre o projeto.
                 
   - [§5.0] Modos no Chat: **DIF** — a IA envia patches que apontam unidades numeradas do arquivo (com hash); o Grifo aplica de forma mecânica e recusa em caso de dúvida. Ver `docs/verdades/MODOS-DIF-LEGO.md`.
   - [§6.0] Modos no Chat: **LEGO** — o arquivo vira blocos em SQLite com ID permanente e posição mutável; a IA consulta só o mapa e um exportador remonta o arquivo fielmente. Ver `docs/verdades/MODOS-DIF-LEGO.md`.
+
+- **Modo Colmeia:** tela visual de células de trabalho (cada uma com função, IAs, redes e conexões tipadas), no sidebar do Grifo. Organiza e registra; não executa IAs. Ver `docs/verdades/COLMEIA.md`.
 
 - **Grifo Agent:** coordena o ambiente, disponibiliza ferramentas e prepara o contexto.
 - **IA executora:** raciocina, escolhe abordagens e realiza o trabalho autorizado.

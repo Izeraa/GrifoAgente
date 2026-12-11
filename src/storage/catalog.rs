@@ -147,6 +147,16 @@ pub const DATABASES: &[DatabaseSpec] = &[
         writer: "sentinel.rs — eventos, evidências, missões e propostas.",
         reader: "sentinel.rs e APIs de continuidade de tarefas.",
     },
+    DatabaseSpec {
+        id: "colmeia",
+        file_name: "colmeia.sqlite3",
+        responsibility: "Modo Colmeia: células de trabalho, redes, conexões tipadas, IAs associadas, conversa por célula e registro do que circulou entre células.",
+        owns: "colmeia_ambientes, colmeia_celulas, colmeia_celula_layout, colmeia_celula_funcoes, colmeia_celula_ias, colmeia_redes, colmeia_rede_celulas, colmeia_conexoes, colmeia_compartilhamentos e colmeia_mensagens.",
+        lifecycle: Lifecycle::Active,
+        rebuildable: false,
+        writer: "colmeia/store.rs — células, redes, conexões, compartilhamentos e mensagens.",
+        reader: "colmeia/store.rs e colmeia/routes.rs; o Orquestrador deve usar a API do módulo.",
+    },
 ];
 
 pub fn database_dir() -> PathBuf {

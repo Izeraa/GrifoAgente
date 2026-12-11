@@ -237,6 +237,13 @@ const GRIFO_COMMANDS = [
         local: () => { window.location.href = "arvore.html"; },
     },
     {
+        name: "/colmeia",
+        group: "Colmeia",
+        arg: "",
+        desc: "Abre o Modo Colmeia (células, redes e conexões entre IAs)",
+        local: () => { window.location.href = "colmeia.html"; },
+    },
+    {
         name: "/ver-funcoes",
         group: "Árvore Genealógica",
         arg: "<arquivo>",

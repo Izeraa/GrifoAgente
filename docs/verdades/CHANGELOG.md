@@ -1,5 +1,15 @@
 # Changelog
 
+## Modo Colmeia — 11/12/2026
+
+### Adicionado
+- `src/colmeia/`: módulo independente com banco `Database/colmeia.sqlite3` (células, redes, conexões tipadas, IAs por célula, conversa por célula e registro de compartilhamentos) e rotas `/api/colmeia/*`.
+- Tela `web/grifo/colmeia.html` (SVG com células hexagonais, conexões por tipo, filtro de rede, painel lateral e conversa), link no sidebar do Grifo e comando `/colmeia`.
+- Família `colmeia` no catálogo e no inventário de bancos; trio de docs `colmeia+sql.txt`, `colmeia+regras.txt`, `colmeia+FUNCOES.txt`; `docs/verdades/COLMEIA.md`.
+
+### Observação
+- `scripts/gerar-verdades-database.py` já não rodava antes desta mudança (aponta para arquivos que não existem mais). Recebeu a entrada do Colmeia, mas precisa de conserto próprio.
+
 ## Modos DIF e LEGO — 10/12/2026
 
 ### Adicionado

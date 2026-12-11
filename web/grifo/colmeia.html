@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grifo Agente — Colmeia</title>
+<link rel="icon" href="grifo-avatar.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="colmeia.css">
+<header id="bar">
+  <a href="grifo.html" title="Voltar ao Modo Grifo">← Grifo</a>
+  <b>🐝 Colmeia</b>
+  <select id="amb" title="Colmeia (ambiente) aberta"></select>
+  <button id="ambNovo" title="Cria uma nova Colmeia">+ Colmeia</button>
+  <button id="ambRen" title="Renomeia a Colmeia aberta" disabled>Renomear</button>
+  <button id="ambDel" title="Exclui a Colmeia aberta e tudo que ela contém" disabled>Excluir</button>
+  <span class="div"></span>
+  <button id="celNova" class="pri" title="Cria uma célula de trabalho" disabled>+ Célula</button>
+  <button id="conectar" title="Clique na célula de origem e depois na de destino" disabled>Conectar</button>
+  <label>Tipo
+    <select id="tipo" title="origem &lt;tipo&gt; destino">
+      <option value="envia">envia</option>
+      <option value="recebe">recebe</option>
+      <option value="depende_de">depende de</option>
+      <option value="revisa">revisa</option>
+      <option value="colabora_com">colabora com</option>
+    </select>
+  </label>
+  <label>Rede
+    <select id="filtro" title="Destaca as células de uma rede lógica"><option value="">todas</option></select>
+  </label>
+  <span id="msg" role="status"></span>
+  <span class="sp"></span>
+  <button id="zo" title="Diminuir zoom">−</button><button id="zl" title="Voltar para 100%" style="min-width:56px">100%</button><button id="zi" title="Aumentar zoom">+</button>
+  <button id="fit">Centralizar</button>
+</header>
+<main id="cv">
+  <svg id="svg" xmlns="http://www.w3.org/2000/svg" aria-label="Tela da Colmeia">
+    <defs id="defs"></defs>
+    <g id="world"><g id="edges"></g><g id="cells"></g></g>
+  </svg>
+  <p id="vazio" hidden>Esta Colmeia ainda não tem células. Use <b>+ Célula</b>.</p>
+</main>
+<aside id="info" aria-label="Detalhes"></aside>
+
+<dialog id="dlgAsk">
+  <form method="dialog">
+    <label id="askLabel"></label>
+    <input id="askInput" autocomplete="off">
+    <div class="row end"><button type="button" id="askCancel">Cancelar</button><button value="ok" class="pri" type="submit" id="askOk">OK</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgChat">
+  <header><b id="chatTitulo"></b><span class="sp"></span><button id="chatFechar">Fechar</button></header>
+  <p class="nota">A Colmeia guarda a conversa de cada célula. Quem executa as IAs é o Orquestrador; por enquanto você registra aqui as mensagens (suas ou coladas de uma IA).</p>
+  <div id="chatLista"></div>
+  <div class="row">
+    <select id="chatQuem" title="Quem escreve esta mensagem"></select>
+  </div>
+  <textarea id="chatTexto" rows="3" placeholder="Escreva e pressione Ctrl+Enter para registrar"></textarea>
+  <div class="row end"><button id="chatEnviar" class="pri">Registrar mensagem</button></div>
+</dialog>
+<script src="colmeia.js"></script>
+</html>
