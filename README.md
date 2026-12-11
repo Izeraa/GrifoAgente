@@ -1,6 +1,5 @@
 # Grifo Agent 🦅
-## não é um agente de IA. 
-## É o agente que permite que qualquer IA seja um agente.🤣.
+## não é um agente de IA, É o agente que permite que qualquer IA seja um agente.🤣.
 ## Informações Tecnicas : 
 > Um agente local em Rust: interface web, modelo de IA de sua escolha, ferramentas restritas a uma pasta autorizada e memória em SQLite.
 > Um agente local desenvolvido em Rust, com interface web, memória SQLite, ferramentas controladas e suporte a modelos de IA locais ou externos.
@@ -67,18 +66,16 @@ O usuário continua sendo a autoridade sobre o projeto.
                 A IA continua livre para raciocinar e escolher a solução dentro do objetivo e das permissões.
                 Verificações necessárias para provar a correção do trabalho continuam permitidas e esperadas.
                 A persistência de tarefas, o Context Builder inicial e os snapshots versionados de handoff já existem. O formato canônico independente de modelo e a separação entre estado estruturado e pacote textual do executor ainda precisam ser consolidados.
-- [§4.0] Modos no Chat: Liberdade da IA : É o modo de autonomia de abordagem.
+- [§3.2] Modos no Chat: Liberdade da IA : É o modo de autonomia de abordagem.
                 A IA pode explorar, analisar, planejar, decidir a sequência de ferramentas e implementar a solução.
                 Não recebe um roteiro obrigatório de indexação ou investigação imposto pelo Grifo.
                 Pode executar verificações pertinentes e escolher abordagens diferentes das sugeridas pelo Grifo.
                 Não recebe autorização para trabalho fora do pedido só porque está no modo livre.
                 Não ganha ferramentas que não estejam habilitadas na interface.
-
                 
-  - [§5.0] Modos no Chat: **DIF** — a IA envia patches que apontam unidades numeradas do arquivo (com hash); o Grifo aplica de forma mecânica e recusa em caso de dúvida. Ver `docs/verdades/MODOS-DIF-LEGO.md`.
-  - [§6.0] Modos no Chat: **LEGO** — o arquivo vira blocos em SQLite com ID permanente e posição mutável; a IA consulta só o mapa e um exportador remonta o arquivo fielmente. Ver `docs/verdades/MODOS-DIF-LEGO.md`.
-
-- **Modo Colmeia:** tela visual de células de trabalho (cada uma com função, IAs, redes e conexões tipadas), no sidebar do Grifo. Organiza e registra; não executa IAs. Ver `docs/verdades/COLMEIA.md`.
+- [§3.3] Modos no Chat: **DIF** — a IA envia patches que apontam unidades numeradas do arquivo (com hash); o Grifo aplica de forma mecânica e recusa em caso de dúvida. Ver `docs/verdades/MODOS-DIF-LEGO.md`.
+- [§3.4] Modos no Chat: **LEGO** — o arquivo vira blocos em SQLite com ID permanente e posição mutável; a IA consulta só o mapa e um exportador remonta o arquivo fielmente. Ver `docs/verdades/MODOS-DIF-LEGO.md`.
+- [§3.5] **Modo Colmeia:** tela visual de células de trabalho (cada uma com função, IAs, redes e conexões tipadas), no sidebar do Grifo. Organiza e registra; não executa IAs. Ver `docs/verdades/COLMEIA.md`.
 
 - **Grifo Agent:** coordena o ambiente, disponibiliza ferramentas e prepara o contexto.
 - **IA executora:** raciocina, escolhe abordagens e realiza o trabalho autorizado.
