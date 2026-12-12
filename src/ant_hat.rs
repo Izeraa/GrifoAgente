@@ -1,7 +1,8 @@
 //! AntHAT — Task Intelligence do Grifo.
 //! Gerencia tarefas/missões, ciclo de vida, persistência, contexto e continuidade.
 //! Diferente de tasks.sqlite3, que guarda jobs internos do scheduler.
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use sha2::{Digest, Sha256};
 
 /// AntHAT owns the mission intent, lifecycle rules, persistence and continuity.
 
@@ -147,7 +148,7 @@ impl MissionControl {
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const SCHEMA_SQL: &str = "
 CREATE TABLE work_tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -178,11 +179,22 @@ CREATE TABLE work_task_handoffs (
     task_id INTEGER NOT NULL,
     version INTEGER NOT NULL,
     snapshot_json TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT(datetime('now')),
     UNIQUE(task_id,version),
     FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
 );
 CREATE INDEX idx_work_task_handoffs_task ON work_task_handoffs(task_id,version);
+CREATE TRIGGER trg_work_task_handoffs_no_update
+BEFORE UPDATE ON work_task_handoffs
+BEGIN
+    SELECT RAISE(ABORT, 'Handoff versionado é somente leitura');
+END;
+CREATE TRIGGER trg_work_task_handoffs_no_delete
+BEFORE DELETE ON work_task_handoffs
+BEGIN
+    SELECT RAISE(ABORT, 'Handoff versionado não pode ser excluído');
+END;
 ";
 
 fn db() -> rusqlite::Result<Connection> {
@@ -198,6 +210,10 @@ pub fn initialize() -> rusqlite::Result<()> {
     let conn = db()?;
     let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version == SCHEMA_VERSION {
+        return validate_schema(&conn);
+    }
+    if version == 1 {
+        migrate_v1_to_v2(&conn)?;
         return validate_schema(&conn);
     }
     if version != 0 {
@@ -216,6 +232,45 @@ pub fn initialize() -> rusqlite::Result<()> {
     validate_schema(&conn)
 }
 
+fn migrate_v1_to_v2(conn: &Connection) -> rusqlite::Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
+        "ALTER TABLE work_task_handoffs
+         ADD COLUMN snapshot_sha256 TEXT NOT NULL DEFAULT '';"
+    )?;
+    let rows = {
+        let mut statement = tx.prepare(
+            "SELECT id,snapshot_json FROM work_task_handoffs ORDER BY id"
+        )?;
+        let mapped = statement.query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?;
+        mapped.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    for (id, raw) in rows {
+        let digest = Sha256::digest(raw.as_bytes());
+        let hash = format!("{digest:x}");
+        tx.execute(
+            "UPDATE work_task_handoffs SET snapshot_sha256=?1 WHERE id=?2",
+            params![hash, id],
+        )?;
+    }
+    tx.execute_batch(
+        "CREATE TRIGGER trg_work_task_handoffs_no_update
+         BEFORE UPDATE ON work_task_handoffs
+         BEGIN
+             SELECT RAISE(ABORT, 'Handoff versionado é somente leitura');
+         END;
+         CREATE TRIGGER trg_work_task_handoffs_no_delete
+         BEFORE DELETE ON work_task_handoffs
+         BEGIN
+             SELECT RAISE(ABORT, 'Handoff versionado não pode ser excluído');
+         END;"
+    )?;
+    tx.execute_batch("PRAGMA user_version=2;")?;
+    tx.commit()
+}
+
 fn validate_schema(conn: &Connection) -> rusqlite::Result<()> {
     for table in [
         "work_tasks",
@@ -230,6 +285,19 @@ fn validate_schema(conn: &Connection) -> rusqlite::Result<()> {
         if exists != 1 {
             return Err(rusqlite::Error::InvalidQuery);
         }
+    }
+    let hash_column: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('work_task_handoffs') WHERE name='snapshot_sha256'",
+        [],
+        |row| row.get(0),
+    )?;
+    let protection_triggers: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('trg_work_task_handoffs_no_update','trg_work_task_handoffs_no_delete')",
+        [],
+        |row| row.get(0),
+    )?;
+    if hash_column != 1 || protection_triggers != 2 {
+        return Err(rusqlite::Error::InvalidQuery);
     }
     Ok(())
 }
