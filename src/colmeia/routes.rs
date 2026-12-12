@@ -592,6 +592,55 @@ mod tests {
             .any(
                 |item| item["origem_ref"] == format!("pedido_revisao: mensagem {mensagem_usuario}")
             ));
+        let (st, ia_revisora) = post(
+            &format!("/api/colmeia/celulas/{plan}/ias"),
+            json!({
+                "provider_id": 77,
+                "rotulo": "IA Revisora",
+                "papel": "revisora"
+            }),
+        )
+        .await;
+        assert_eq!(st, 200, "{ia_revisora}");
+        let ia_revisora_id = ia_revisora["ia"]["id"].as_i64().unwrap();
+        let pedido_id = pedido["pedido"]["id"].as_i64().unwrap();
+        let (st, resposta_revisao) = post(
+            &format!("/api/colmeia/compartilhamentos/{pedido_id}/responder-revisao"),
+            json!({
+                "ia_id": ia_revisora_id,
+                "conteudo": "A solução está correta; falta testar o caso vazio."
+            }),
+        )
+        .await;
+        assert_eq!(st, 200, "{resposta_revisao}");
+        assert_eq!(resposta_revisao["mensagem"]["papel"], "ia");
+        assert_eq!(resposta_revisao["mensagem"]["ia_id"], ia_revisora_id);
+        assert_eq!(resposta_revisao["resposta"]["de_celula_id"], plan);
+        assert_eq!(resposta_revisao["resposta"]["para_celula_id"], prog);
+        assert_eq!(
+            resposta_revisao["resposta"]["origem_ref"],
+            format!("resposta_revisao:{pedido_id}:ia:{ia_revisora_id}")
+        );
+        let (st, duplicada) = post(
+            &format!("/api/colmeia/compartilhamentos/{pedido_id}/responder-revisao"),
+            json!({
+                "ia_id": ia_revisora_id,
+                "conteudo": "Resposta duplicada."
+            }),
+        )
+        .await;
+        assert_eq!(st, 400, "{duplicada}");
+        let (st, caixa_solicitante) = get(format!(
+            "/api/colmeia/ambientes/{amb}/compartilhamentos?celula_id={prog}"
+        ))
+        .await;
+        assert_eq!(st, 200);
+        assert!(caixa_solicitante["compartilhamentos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["origem_ref"] == format!("resposta_revisao:{pedido_id}:ia:{ia_revisora_id}")));
+
         let (_, f) = get(format!("/api/colmeia/celulas/{prog}/funcoes")).await;
         assert_eq!(f["funcoes"].as_array().unwrap().len(), 2);
 
