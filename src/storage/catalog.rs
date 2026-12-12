@@ -72,7 +72,7 @@ pub const DATABASES: &[DatabaseSpec] = &[
         file_name: "lego/<arquivo>.sqlite",
         responsibility: "Arquivo de código como sequência de blocos com ID permanente (Modo LEGO).",
         owns: "lego_blocks e lego_meta.",
-        lifecycle: Lifecycle::PerWorkspace,
+        lifecycle: Lifecycle::Active,
         rebuildable: false,
         writer: "modes/lego.rs",
         reader: "modes/lego.rs, modes/tools.rs e modes/routes.rs",
