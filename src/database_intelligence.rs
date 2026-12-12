@@ -544,6 +544,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn known_schema_versions_are_selected_per_database() {
+        assert_eq!(
+            supported_schema_version(Path::new(crate::storage::paths::DB_WORK_TASKS)),
+            2
+        );
+        assert_eq!(supported_schema_version(Path::new("projects.sqlite3")), 1);
+    }
+
+    #[test]
     fn identifier_quoting_escapes_quotes() {
         assert_eq!(quote_identifier("a\"b"), "\"a\"\"b\"");
     }
