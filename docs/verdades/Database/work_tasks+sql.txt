@@ -15,7 +15,7 @@ CREATE TABLE work_task_handoffs (
     task_id INTEGER NOT NULL,
     version INTEGER NOT NULL,
     snapshot_json TEXT NOT NULL,
-    snapshot_sha256 TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT(datetime('now')),
     UNIQUE(task_id,version),
     FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
