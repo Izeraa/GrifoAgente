@@ -341,10 +341,7 @@ async fn responder_revisao(
     Path(id): Path<i64>,
     Json(b): Json<RespostaRevisao>,
 ) -> Response {
-    executar(ext, move |s| {
-        s.responder_revisao(id, b.ia_id, &b.conteudo)
-    })
-    .await
+    executar(ext, move |s| s.responder_revisao(id, b.ia_id, &b.conteudo)).await
 }
 
 async fn listar_compartilhamentos(
@@ -639,7 +636,8 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .any(|item| item["origem_ref"] == format!("resposta_revisao:{pedido_id}:ia:{ia_revisora_id}")));
+            .any(|item| item["origem_ref"]
+                == format!("resposta_revisao:{pedido_id}:ia:{ia_revisora_id}")));
 
         let (_, f) = get(format!("/api/colmeia/celulas/{prog}/funcoes")).await;
         assert_eq!(f["funcoes"].as_array().unwrap().len(), 2);
