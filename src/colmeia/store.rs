@@ -1467,12 +1467,7 @@ impl Store {
     /// Conclui um pedido de revisão de forma atômica: registra a resposta no chat
     /// da célula revisora e a compartilha de volta com a célula solicitante.
     /// A IA precisa estar associada à célula revisora; uma resposta por pedido.
-    pub fn responder_revisao(
-        &mut self,
-        pedido_id: i64,
-        ia_id: i64,
-        conteudo: &str,
-    ) -> R<Value> {
+    pub fn responder_revisao(&mut self, pedido_id: i64, ia_id: i64, conteudo: &str) -> R<Value> {
         let conteudo = conteudo_valido(conteudo, "A resposta da revisão")?;
         let (ambiente_id, solicitante_id, revisor_id, conexao_id, origem_ref, tipo) = self
             .conn
@@ -1480,14 +1475,16 @@ impl Store {
                 "SELECT ambiente_id, de_celula_id, para_celula_id, conexao_id, origem_ref, tipo
                  FROM colmeia_compartilhamentos WHERE id=?1",
                 [pedido_id],
-                |r| Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, i64>(1)?,
-                    r.get::<_, i64>(2)?,
-                    r.get::<_, Option<i64>>(3)?,
-                    r.get::<_, String>(4)?,
-                    r.get::<_, String>(5)?,
-                )),
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, Option<i64>>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, String>(5)?,
+                    ))
+                },
             )
             .optional()
             .map_err(db)?
@@ -1506,22 +1503,29 @@ impl Store {
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(db)?;
-        let ia_valida: i64 = tx.query_row(
-            "SELECT COUNT(*) FROM colmeia_celula_ias
-             WHERE id=?1 AND celula_id=?2 AND provider_id IS NOT NULL",
-            params![ia_id, revisor_id],
-            |r| r.get(0),
-        ).map_err(db)?;
+        let ia_valida: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM colmeia_celula_ias
+                 WHERE id=?1 AND celula_id=?2 AND provider_id IS NOT NULL",
+                params![ia_id, revisor_id],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
         if ia_valida == 0 {
-            return Err("A IA escolhida precisa estar associada à célula revisora e ter conexão de provedor.".into());
+            return Err(
+                "A IA escolhida precisa estar associada à célula revisora e ter conexão de provedor."
+                    .into(),
+            );
         }
         let prefixo = format!("resposta_revisao:{pedido_id}:ia:");
-        let ja_respondido: i64 = tx.query_row(
-            "SELECT COUNT(*) FROM colmeia_compartilhamentos
-             WHERE ambiente_id=?1 AND substr(origem_ref, 1, length(?2))=?2",
-            params![ambiente_id, prefixo],
-            |r| r.get(0),
-        ).map_err(db)?;
+        let ja_respondido: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM colmeia_compartilhamentos
+                 WHERE ambiente_id=?1 AND substr(origem_ref, 1, length(?2))=?2",
+                params![ambiente_id, prefixo],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
         if ja_respondido > 0 {
             return Err("Este pedido de revisão já recebeu uma resposta.".into());
         }
@@ -1529,25 +1533,41 @@ impl Store {
             "INSERT INTO colmeia_mensagens(celula_id, papel, ia_id, conteudo)
              VALUES(?1, 'ia', ?2, ?3)",
             params![revisor_id, ia_id, conteudo],
-        ).map_err(db)?;
+        )
+        .map_err(db)?;
         let mensagem_id = tx.last_insert_rowid();
         let origem_ref = format!("{prefixo}{ia_id}");
         tx.execute(
             "INSERT INTO colmeia_compartilhamentos
              (ambiente_id, conexao_id, de_celula_id, para_celula_id, tipo, conteudo, origem_ref)
              VALUES(?1, ?2, ?3, ?4, 'mensagem', ?5, ?6)",
-            params![ambiente_id, conexao_id, revisor_id, solicitante_id, conteudo, origem_ref],
-        ).map_err(db)?;
+            params![
+                ambiente_id,
+                conexao_id,
+                revisor_id,
+                solicitante_id,
+                conteudo,
+                origem_ref
+            ],
+        )
+        .map_err(db)?;
         let resposta_id = tx.last_insert_rowid();
         tx.commit().map_err(db)?;
 
-        let mensagem = self.mensagens_json(revisor_id, mensagem_id - 1, 1)?
-            .into_iter().next().unwrap_or(Value::Null);
-        let resposta = self.compartilhamentos_json(ambiente_id, None, Some(resposta_id), 1)?
-            .into_iter().next().unwrap_or(Value::Null);
-        Ok(json!({ "mensagem": mensagem, "resposta": resposta, "pedido_id": pedido_id, "ia_id": ia_id }))
+        let mensagem = self
+            .mensagens_json(revisor_id, mensagem_id - 1, 1)?
+            .into_iter()
+            .next()
+            .unwrap_or(Value::Null);
+        let resposta = self
+            .compartilhamentos_json(ambiente_id, None, Some(resposta_id), 1)?
+            .into_iter()
+            .next()
+            .unwrap_or(Value::Null);
+        Ok(
+            json!({ "mensagem": mensagem, "resposta": resposta, "pedido_id": pedido_id, "ia_id": ia_id }),
+        )
     }
-
     fn compartilhamentos_json(
         &self,
         ambiente_id: i64,
@@ -2272,19 +2292,25 @@ mod tests {
                 .unwrap();
         assert_eq!(recebidos["compartilhamentos"].as_array().unwrap().len(), 1);
 
-        let ia_aud = id(&c.s.adicionar_ia(
-            c.aud,
-            NovaIa {
-                provider_id: Some(77),
-                rotulo: "IA Revisora".into(),
-                papel: "auditoria".into(),
-            },
-        ).unwrap());
-        let resposta = c.s.responder_revisao(
-            salvo["id"].as_i64().unwrap(),
-            ia_aud,
-            "A implementação está correta, mas falta validar entrada vazia.",
-        ).unwrap();
+        let ia_aud = id(&c
+            .s
+            .adicionar_ia(
+                c.aud,
+                NovaIa {
+                    provider_id: Some(77),
+                    rotulo: "IA Revisora".into(),
+                    papel: "auditoria".into(),
+                },
+            )
+            .unwrap());
+        let resposta = c
+            .s
+            .responder_revisao(
+                salvo["id"].as_i64().unwrap(),
+                ia_aud,
+                "A implementação está correta, mas falta validar entrada vazia.",
+            )
+            .unwrap();
         assert_eq!(resposta["mensagem"]["papel"], "ia");
         assert_eq!(resposta["mensagem"]["ia_id"], ia_aud);
         assert_eq!(resposta["resposta"]["de_celula_id"], c.aud);
@@ -2293,16 +2319,26 @@ mod tests {
             resposta["resposta"]["origem_ref"],
             format!("resposta_revisao:{}:ia:{ia_aud}", salvo["id"])
         );
-        assert!(c.s.responder_revisao(
-            salvo["id"].as_i64().unwrap(),
-            ia_aud,
-            "Uma segunda resposta não deve ser aceita.",
-        ).unwrap_err().contains("já recebeu uma resposta"));
+        assert!(c
+            .s
+            .responder_revisao(
+                salvo["id"].as_i64().unwrap(),
+                ia_aud,
+                "Uma segunda resposta não deve ser aceita.",
+            )
+            .unwrap_err()
+            .contains("já recebeu uma resposta"));
 
-        let devolvidas = c.s.listar_compartilhamentos(c.amb, Some(c.prog), None).unwrap();
-        assert!(devolvidas["compartilhamentos"].as_array().unwrap().iter().any(
-            |item| item["origem_ref"] == format!("resposta_revisao:{}:ia:{ia_aud}", salvo["id"])
-        ));
+        let devolvidas = c
+            .s
+            .listar_compartilhamentos(c.amb, Some(c.prog), None)
+            .unwrap();
+        assert!(devolvidas["compartilhamentos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["origem_ref"]
+                == format!("resposta_revisao:{}:ia:{ia_aud}", salvo["id"])));
 
         let pedido_invertido = PedidoRevisao {
             de_celula_id: c.aud,
