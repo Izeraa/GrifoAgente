@@ -155,12 +155,19 @@ function drawCells() {
     const ativa = dentro ? rIdx.find(([r]) => String(r.id) === S.filtro) : null;
     const estilo = [cor && HEX.test(cor) ? 'fill:' + cor : '', ativa ? 'stroke:' + redeCor(...ativa) : ''].filter(Boolean).join(';');
     const ias = c.ias.map(i => i.rotulo).join(' · ');
-    const previaUsuario = c.ultima_mensagem_usuario
-      ? 'Você: ' + clip(c.ultima_mensagem_usuario.replace(/\s+/g, ' '), Math.max(8, Math.floor(w / 12)))
-      : '💬 sem mensagem';
-    const previaIa = c.ultima_mensagem_ia
-      ? 'IA: ' + clip(c.ultima_mensagem_ia.replace(/\s+/g, ' '), Math.max(8, Math.floor(w / 12)))
-      : (ias ? 'IA aguardando resposta' : 'sem IA associada');
+    const limitePreview = Math.max(8, Math.floor(w / 12));
+    const previaUsuario = clip(
+      c.ultima_mensagem_usuario
+        ? 'Você: ' + c.ultima_mensagem_usuario.replace(/\s+/g, ' ')
+        : '💬 sem mensagem',
+      limitePreview,
+    );
+    const previaIa = clip(
+      c.ultima_mensagem_ia
+        ? 'IA: ' + c.ultima_mensagem_ia.replace(/\s+/g, ' ')
+        : (ias ? 'IA aguardando resposta' : 'sem IA associada'),
+      limitePreview,
+    );
     return h('g', {
       class: ['cell', c.estado === 'arquivada' && 'arq', sel && 'sel', S.origem === c.id && 'origem', fora && 'dim', dentro && 'rede'].filter(Boolean).join(' '),
       'data-id': c.id, transform: `translate(${x} ${y})`,
