@@ -129,7 +129,10 @@ pub async fn select_provider(provider_id: i64) -> Result<AgentConfig, String> {
         .find(|record| record.id == provider_id)
         .ok_or_else(|| format!("A conexão de IA #{provider_id} não existe mais."))?;
     if !eligible(record, true) {
-        return Err(format!("{} está desabilitada ou não pode ser usada explicitamente.", record.name));
+        return Err(format!(
+            "{} está desabilitada ou não pode ser usada explicitamente.",
+            record.name
+        ));
     }
     let secrets = secrets().await?;
     let config = build_config(record, &secrets)?;
