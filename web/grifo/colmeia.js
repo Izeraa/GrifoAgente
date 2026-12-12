@@ -3,7 +3,7 @@
    Regras de interface (as mesmas do banco, ver docs/verdades/COLMEIA.md):
    - arrastar uma célula muda só a aparência (PUT .../layout); relações lógicas não mudam;
    - uma conexão nasce sem compartilhar nada; o usuário libera o que pode circular;
-   - a Colmeia organiza e registra; quem executa as IAs é o Orquestrador. */
+   - a Colmeia coordena conversas por célula e solicita execução ao Orquestrador compartilhado. */
 const $ = s => document.querySelector(s);
 const NS = 'http://www.w3.org/2000/svg';
 const SVGT = new Set(['svg', 'g', 'path', 'polygon', 'text', 'circle', 'defs', 'marker', 'title']);
