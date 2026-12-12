@@ -1,0 +1,37 @@
+GRIFO AGENT — CONTRATO FÍSICO SQLITE
+Banco: Database/lego/<nome>.sqlite (MODELO do schema LEGO v1; uma loja por arquivo)
+Inspeção: modelo reproduzido em SQLite temporário a partir de SCHEMA_SQL em src/modes/lego.rs
+user_version: 1
+integrity_check: ok
+foreign_key_check: sem violações
+
+## table: lego_blocks
+Objeto associado: lego_blocks
+DDL:
+CREATE TABLE lego_blocks(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    position INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+    updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- id | INTEGER | não | nenhum | sim
+- position | INTEGER | sim | nenhum | não
+- content | TEXT | sim | nenhum | não
+- created_at | INTEGER | sim | strftime('%s','now') | não
+- updated_at | INTEGER | sim | strftime('%s','now') | não
+ÍNDICE: idx_lego_blocks_position | unique=false | origem=c
+
+## table: lego_meta
+Objeto associado: lego_meta
+DDL:
+CREATE TABLE lego_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)
+Colunas (nome | tipo | NOT NULL | padrão | PK):
+- key | TEXT | não | nenhum | sim
+- value | TEXT | sim | nenhum | não
+
+## index: idx_lego_blocks_position
+Objeto associado: lego_blocks
+DDL:
+CREATE INDEX idx_lego_blocks_position ON lego_blocks(position)
