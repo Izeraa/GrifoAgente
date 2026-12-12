@@ -1469,10 +1469,18 @@ impl Store {
     /// A IA precisa estar associada à célula revisora; uma resposta por pedido.
     pub fn responder_revisao(&mut self, pedido_id: i64, ia_id: i64, conteudo: &str) -> R<Value> {
         let conteudo = conteudo_valido(conteudo, "A resposta da revisão")?;
-        let (ambiente_id, solicitante_id, revisor_id, conexao_id, origem_ref, tipo) = self
+        let (
+            ambiente_id,
+            solicitante_id,
+            revisor_id,
+            conexao_id,
+            origem_ref,
+            tipo,
+            conteudo_pedido,
+        ) = self
             .conn
             .query_row(
-                "SELECT ambiente_id, de_celula_id, para_celula_id, conexao_id, origem_ref, tipo
+                "SELECT ambiente_id, de_celula_id, para_celula_id, conexao_id, origem_ref, tipo, conteudo
                  FROM colmeia_compartilhamentos WHERE id=?1",
                 [pedido_id],
                 |r| {
@@ -1483,14 +1491,33 @@ impl Store {
                         r.get::<_, Option<i64>>(3)?,
                         r.get::<_, String>(4)?,
                         r.get::<_, String>(5)?,
+                        r.get::<_, String>(6)?,
                     ))
                 },
             )
             .optional()
             .map_err(db)?
             .ok_or_else(|| format!("O pedido de revisão {pedido_id} não existe."))?;
-        if !origem_ref.starts_with("pedido_revisao") || tipo != "mensagem" {
-            return Err("O compartilhamento informado não é um pedido de revisão.".into());
+        if !origem_ref.starts_with("pedido_revisao")
+            || tipo != "mensagem"
+            || !conteudo_pedido.starts_with("PEDIDO DE REVISÃO\\nInstrução:")
+        {
+            return Err("O compartilhamento informado não é um pedido de revisão válido.".into());
+        }
+        if let Some(conexao_id) = conexao_id {
+            let conexao_valida: i64 = self
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM colmeia_conexoes
+                     WHERE id=?1 AND ambiente_id=?2 AND origem_id=?3 AND destino_id=?4
+                       AND tipo='revisa'",
+                    params![conexao_id, ambiente_id, revisor_id, solicitante_id],
+                    |r| r.get(0),
+                )
+                .map_err(db)?;
+            if conexao_valida == 0 {
+                return Err("A conexão original não corresponde a este pedido de revisão.".into());
+            }
         }
         for celula in [solicitante_id, revisor_id] {
             if self.celula_basica(celula)?.1 != "ativa" {
