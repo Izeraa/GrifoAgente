@@ -421,6 +421,7 @@ async function carregarChatCelula(c, box) {
   if (executaveis.some(i => String(i.id) === iaGuardada)) seletor.value = iaGuardada;
   else if (executaveis.length === 1) seletor.value = String(executaveis[0].id);
   seletor.onchange = () => { try { localStorage.setItem(chaveIa, seletor.value); } catch { /* armazenamento opcional */ } };
+  const pedidosBox = h('div', { class: 'review-inbox' });
   const historico = h('div', { class: 'cell-chat-log' });
   const entrada = h('textarea', { rows: 4, placeholder: 'Converse com a IA desta célula… (Ctrl+Enter para enviar)' });
   const statusChat = h('small', { class: 'chat-state' }, 'Carregando conversa…');
@@ -430,7 +431,13 @@ async function carregarChatCelula(c, box) {
   const continuar = h('button', {}, 'Continuar');
   const corrigir = h('button', {}, 'Corrigir resposta');
   acoes.append(enviar, revisar, continuar, corrigir);
-  box.replaceChildren(h('label', {}, 'IA responsável', seletor), statusChat, historico, entrada, acoes);
+  box.replaceChildren(
+    h('h4', {}, 'Pedidos de revisão recebidos'),
+    pedidosBox,
+    h('label', {}, 'IA responsável', seletor),
+    statusChat, historico, entrada, acoes
+  );
+  carregarPedidosRevisao(c, pedidosBox, entrada, seletor);
   let mensagens = [];
   const pintar = () => {
     historico.replaceChildren(...mensagens.map(m => h('article', { class: 'msg ' + m.papel },
@@ -515,6 +522,32 @@ async function carregarChatCelula(c, box) {
   revisar.onclick = () => { const a = ultimaIA(); if (a) enviarPrompt('Revise criticamente sua última resposta. Identifique erros, lacunas e pontos que precisam de evidência. Apresente uma versão revisada.\n\nResposta anterior:\n' + a); };
   continuar.onclick = () => enviarPrompt('Continue o trabalho desta célula a partir do histórico e da última resposta, sem repetir o que já foi concluído.');
   corrigir.onclick = () => { const a = ultimaIA(); if (a) enviarPrompt('Verifique e corrija os problemas da resposta anterior. Explique brevemente as correções.\n\nResposta anterior:\n' + a); };
+}
+
+async function carregarPedidosRevisao(c, caixa, entrada, seletor) {
+  try {
+    const r = await api('GET', `/ambientes/${S.id}/compartilhamentos?celula_id=${c.id}&limite=200`);
+    const pedidos = (r.compartilhamentos || []).filter(item =>
+      item.para_celula_id === c.id && item.origem_ref.startsWith('pedido_revisao')
+    );
+    caixa.replaceChildren(...(pedidos.length ? pedidos.map(pedido => {
+      const card = h('article', { class: 'share' },
+        h('b', {}, `Pedido de ${pedido.de_titulo}`),
+        h('small', {}, pedido.created_at + (pedido.origem_ref ? ' · ' + pedido.origem_ref : '')),
+        h('pre', {}, pedido.conteudo),
+        h('button', { class: 'pri', onclick: () => {
+          entrada.value = 'Analise este pedido de revisão. Responda considerando a instrução e o contexto compartilhado abaixo. Não presuma acesso a arquivos ou informações que não foram fornecidos.\n\n' + pedido.conteudo;
+          // Pedido recebido não escolhe uma IA implicitamente: a revisora deve selecionar uma.
+          seletor.value = '';
+          entrada.focus();
+          entrada.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          status('Pedido carregado no chat. Escolha explicitamente a IA revisora antes de enviar.', 'ok');
+        } }, 'Abrir no chat'));
+      return card;
+    }) : [h('small', {}, 'Nenhum pedido de revisão recebido por esta célula.')]));
+  } catch (e) {
+    caixa.replaceChildren(h('small', {}, 'Não foi possível carregar os pedidos: ' + e.message));
+  }
 }
 
 function painelCelula(c) {
