@@ -10,8 +10,8 @@ MÓDULOS src/ant_hat.rs e src/handoff.rs
 A. Infraestrutura (conexão, criação de schema, validação)
 - src/ant_hat.rs: privada db() — abre/valida a conexão e inicializa o schema compartilhado
 - src/handoff.rs: privada db() — abre a conexão para operações de snapshots
-- src/ant_hat.rs:52 pub initialize() — cria o schema e grava user_version
-- src/ant_hat.rs:72 privada validate_schema() — valida o schema
+- src/ant_hat.rs: pub initialize() — cria o schema v2 e grava user_version; migra v1→v2 preservando snapshots e calculando hashes
+- src/ant_hat.rs: privada migrate_v1_to_v2() — adiciona snapshot_sha256, calcula os digests e instala triggers de retenção\n- src/ant_hat.rs: privada validate_schema() — valida tabelas, coluna de hash e triggers
 B. Funções que acessam tabelas deste banco
 - src/ant_hat.rs:141 pub fn create(input: CreateWorkTask) -> Result<WorkTask, String>
     tabelas: work_tasks: grava
@@ -25,9 +25,9 @@ B. Funções que acessam tabelas deste banco
     tabelas: work_task_status_history: lê
     chamada por: src/server.rs:160 get_work_task_status_history()  [GET /api/work-tasks/{id}/status-history]
 - src/ant_hat.rs: pub fn create_handoff_with_workspace(...) — monta o contexto e delega a persistência para src/handoff.rs
-- src/handoff.rs: pub fn create_from_context(task_id, context) — work_task_handoffs: grava/lê; converte para HandoffSnapshot e persiste JSON canônico
+- src/handoff.rs: pub fn create_from_context(task_id, context) — work_task_handoffs: grava JSON canônico e SHA-256 em transação\n- src/handoff.rs: privada get_version_from() — confere SHA-256 antes de desserializar e validar o snapshot
     chamada por: src/ant_hat.rs e src/server.rs via POST /api/work-tasks/{id}/handoffs
-- src/handoff.rs: pub fn list(task_id) — work_task_handoffs: lê snapshots novos e legados
+- src/handoff.rs: pub fn list(task_id) — lê snapshots e informa integridade do hash (valid/mismatch)
     chamada por: src/ant_hat.rs e src/server.rs via GET /api/work-tasks/{id}/handoffs
 C. API pública sem SQL próprio (delega a outras funções)
 - src/ant_hat.rs:185 fn get(id: i64) -> rusqlite::Result<Option<WorkTask>> — chamada por src/sentinel.rs:initialize(), src/sentinel.rs:start_mission(), src/sentinel.rs:finish_mission(), src/server.rs:get_work_task()
@@ -37,7 +37,7 @@ C. API pública sem SQL próprio (delega a outras funções)
 - src/ant_hat.rs:354 fn context_packet_with_workspace(id: i64, workspace: Option<&str>) -> Result<Value, String> — chamada por src/server.rs:get_work_task_context(), src/server.rs:get_work_task_packet()
 - src/ant_hat.rs:436 fn context_packet(id: i64) -> Result<Value, String>
 - src/ant_hat.rs:440 fn packet(id: i64) -> Result<Value, String> — chamada por src/server.rs:create_work_task()
-D. Testes existentes (execução confirmada no GitHub Actions, run #22, commit 9354b3332096e40b2d27fc7dc408caaf593934df; 119 testes passaram)
+D. Testes existentes no código (a execução do CI deve ser consultada por commit; os números históricos abaixo não validam as alterações atuais)
 - src/ant_hat.rs:484 goal_terms_are_bounded_and_ignore_short_words
 - src/ant_hat.rs:493 task_packet_keeps_goal_and_selected_mode
 - src/ant_hat.rs:508 status_transitions_follow_a_safe_lifecycle
@@ -56,3 +56,9 @@ E. Separação de responsabilidade por tabela
 - src/sentinel.rs usa a API do AntHAT para alterar estados; não executa SQL direto neste banco.
 
 Resumo: 5 função(ões) com acesso a tabelas neste banco.
+
+F. Novos testes de integridade Handoff (código presente; execução pendente de CI)
+- src/handoff.rs: rejects_malformed_decisions_instead_of_silently_dropping_them
+- src/handoff.rs: detects_snapshot_hash_mismatch_before_deserialization
+- src/handoff.rs: prevents_updates_and_deletes_of_versioned_snapshots
+- src/ant_hat.rs: migrates_v1_handoffs_and_backfills_snapshot_hashes
