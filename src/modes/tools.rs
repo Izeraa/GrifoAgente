@@ -207,7 +207,7 @@ impl AgentTool for LegoEditTool {
         "Editar blocos LEGO"
     }
     fn description(&self) -> &str {
-        "Altera uma loja LEGO. action: import (path, replace?), insert (content + after|before ID ou at start|end), update (id, content, hash), move (id + after|before ID ou at start|end), delete (id, hash), export (path). Blocos são referenciados pelo ID; update/delete exigem o hash do mapa."
+        "Altera uma loja LEGO. action: import (path, replace?), insert (content + after|before ID ou at start|end), update (id, content, hash opcional), move (id + after|before ID ou at start|end), delete (id, hash opcional), export (path). Blocos são referenciados pelo ID permanente. Envie o hash do mapa em update/delete para detectar alterações concorrentes; sem hash, a operação não tem essa proteção otimista."
     }
     fn parameters_schema(&self) -> Value {
         json!({
