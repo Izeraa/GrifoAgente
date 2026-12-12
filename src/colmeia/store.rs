@@ -1385,6 +1385,17 @@ impl Store {
         }
         let conteudo = conteudo_valido(&novo.conteudo, "O conteúdo")?;
         let origem_ref = texto(&novo.origem_ref, "A referência de origem", 200, false)?;
+        // Estes prefixos identificam eventos de auditoria criados somente pelos fluxos próprios
+        // de revisão. Compartilhamento comum não pode fabricar pedidos, respostas ou aceitações.
+        if ["pedido_revisao", "resposta_revisao:", "avaliacao_revisao:"]
+            .iter()
+            .any(|prefixo| origem_ref.starts_with(prefixo))
+        {
+            return Err(
+                "Esta referência é reservada aos eventos oficiais de revisão; use a ação correspondente."
+                    .into(),
+            );
+        }
         let (fornecedor, consumidor) = fornecedor_consumidor(&tipo_conexao, origem, destino);
         let para = if tipo_conexao == "colabora_com" {
             if novo.de_celula_id == origem {
