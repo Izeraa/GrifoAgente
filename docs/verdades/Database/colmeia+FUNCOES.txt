@@ -96,6 +96,9 @@ B. Funções que acessam tabelas deste banco (leitura e escrita)
 - src/colmeia/store.rs:1337 pub fn compartilhar(&mut self, conexao_id: i64, novo: NovoCompartilhamento) -> R<Value>
     tabelas: colmeia_compartilhamentos: grava
     chamada por: src/colmeia/routes.rs:309 compartilhar()  [POST /api/colmeia/conexoes/{id}/compartilhar]
+- src/colmeia/store.rs:1395 pub fn solicitar_revisao(&mut self, conexao_id: i64, novo: PedidoRevisao) -> R<Value>
+    tabelas: colmeia_conexoes: lê; colmeia_celulas: lê; colmeia_compartilhamentos: grava
+    chamada por: src/colmeia/routes.rs: solicitar_revisao()  [POST /api/colmeia/conexoes/{id}/solicitar-revisao]
 - src/colmeia/store.rs:1395 fn compartilhamentos_json( &self, ambiente_id: i64, celula_id: Option<i64>, so: Option<i64>, limite: i64, ) -> R<Vec<Value>>
     tabelas: colmeia_celulas: lê; colmeia_compartilhamentos: lê
 - src/colmeia/store.rs:1456 pub fn adicionar_mensagem(&mut self, celula_id: i64, nova: NovaMensagem) -> R<Value>
@@ -144,11 +147,12 @@ D. Testes existentes (execução local, cargo 1.100.1: ver contagem em IMPLEMENT
 - src/colmeia/store.rs:2512 input_limits_and_names
 - src/colmeia/store.rs:2572 new_cells_get_a_default_grid_position
 - src/colmeia/store.rs:2595 supplier_follows_the_connection_type
-- src/colmeia/routes.rs:352 hive_flow_works_over_http
+- src/colmeia/store.rs: review_request_uses_review_edge_in_reverse_and_records_explicit_context
+- src/colmeia/routes.rs: hive_flow_works_over_http
 
 E. Separação de responsabilidade por tabela
 - Todo o SQL deste banco está em src/colmeia/store.rs (único módulo proprietário). src/colmeia/routes.rs só valida o formato do JSON e delega.
 - Nenhum outro módulo (Orquestrador, Tree, AntHAT, Sentinela) executa SQL neste banco; devem usar a API pública do Store.
 - colmeia_celula_layout é a única tabela de aparência (x, y, largura, altura, cor); só definir_layout() e criar_celula() a escrevem.
 
-Resumo: 34 função(ões) com acesso a tabelas neste banco.
+Resumo: 35 função(ões) com acesso a tabelas neste banco.
