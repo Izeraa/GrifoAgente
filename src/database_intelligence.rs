@@ -756,11 +756,24 @@ mod tests {
         for spec in crate::storage::catalog::DATABASES {
             match spec.lifecycle {
                 crate::storage::catalog::Lifecycle::Active => {
-                    let stem = Path::new(spec.file_name)
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .expect("nome de banco inválido no catálogo");
-                    assert_verified_triplet(&docs_root, stem);
+                    if spec.file_name.contains("<arquivo>") {
+                        // Coleções de bancos por arquivo usam um trio-modelo no subdiretório
+                        // correspondente, não um trio por cada nome dinâmico de loja.
+                        let relative = Path::new(spec.file_name);
+                        let parent = relative.parent().unwrap_or_else(|| Path::new(""));
+                        let docs_dir = docs_root.join(parent);
+                        let model = format!(
+                            "_modelo-{}-v1",
+                            parent.file_name().and_then(|s| s.to_str()).unwrap_or("database")
+                        );
+                        assert_verified_triplet(&docs_dir, &model);
+                    } else {
+                        let stem = Path::new(spec.file_name)
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .expect("nome de banco inválido no catálogo");
+                        assert_verified_triplet(&docs_root, stem);
+                    }
                 }
                 crate::storage::catalog::Lifecycle::PerWorkspace => {
                     assert_verified_triplet(&trees_docs, "_modelo-tree-v1");
