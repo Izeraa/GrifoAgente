@@ -1,0 +1,66 @@
+GRIFO AGENT — FUNÇÕES E FLUXOS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/lego/<nome>.sqlite (MODELO do schema LEGO v1)
+Módulo proprietário: src/modes/lego.rs.
+Este mapa descreve funções de acesso e operações observadas no código; não significa que cada operação tenha sido exercitada manualmente nesta auditoria.
+
+1. INFRAESTRUTURA E CAMINHOS
+- src/modes/lego.rs: valid_name(name) — valida o nome da loja antes de formar um caminho.
+- src/modes/lego.rs: store_path(name) — resolve o caminho com storage::paths::lego_store_path.
+- src/modes/lego.rs: list_stores() — lista nomes de lojas existentes no diretório LEGO.
+- src/modes/lego.rs: Store::open_named(name, create) — abre loja pelo nome; com create=false recusa arquivo ausente.
+- src/modes/lego.rs: Store::open_at(path) — cria diretório pai quando necessário, abre o SQLite e inicializa o schema.
+- src/modes/lego.rs: Store::init(conn) — lê user_version, cria o schema v1 somente em banco vazio e recusa combinações desconhecidas.
+- src/modes/lego.rs: Store::memory() — cria uma conexão em memória, exclusiva de testes.
+
+2. CONSULTA E LEITURA
+- Store::count() — SELECT count(*) em lego_blocks.
+- Store::read_block(id) — lê id, position e content de um bloco; retorna erro quando não existe.
+- Store::get(id) — API pública de leitura de um bloco.
+- Store::blocks() — lê todos os blocos em ordem de position.
+- Store::map() — produz mapa resumido dos blocos e consulta lego_meta.source.
+- Store::target_position(at, excluding) — calcula posição de inserção/movimento a partir de Start, End, Before ou After.
+
+3. ESCRITA E INTEGRIDADE
+- Store::insert(at, content) — abre transação, desloca posições, insere bloco e retorna ID permanente.
+- Store::check_hash(block, expected) — compara hash opcional para detectar conteúdo alterado.
+- Store::update(id, content, expected_hash) — atualiza conteúdo e updated_at sem trocar ID/posição.
+- Store::delete(id, expected_hash) — apaga bloco e fecha o espaço na sequência em transação.
+- Store::move_block(id, to) — reorganiza posições em transação sem alterar ID.
+- Store::import_text(text, source, replace) — divide texto sem perdas, substitui blocos em transação e atualiza lego_meta.source.
+- Store::export_string() — concatena conteúdo dos blocos pela ordem.
+- Store::check_integrity() — verifica sequência de posições 1..N.
+
+4. OPERAÇÕES DE ARQUIVO
+- import_file(root, name, requested, replace) — lê arquivo pela camada modes::fileio, importa para a loja e devolve mapa e quantidade de blocos.
+- export_file(root, name, requested) — valida sequência, remonta o texto e grava atomicamente no destino autorizado, com backup quando aplicável.
+- run_action(root, name, params, write) — despacha ações LEGO e aplica a política de escrita; é o ponto de entrada usado pelas ferramentas e rotas.
+
+5. FERRAMENTAS E ROTAS
+- src/modes/tools.rs:
+  - lego_map lista lojas quando não há nome ou retorna o mapa da loja nomeada.
+  - lego_get lê um bloco específico.
+  - lego_edit encaminha a ação para lego::run_action, com escrita habilitada pelo executor de ferramentas.
+- src/modes/routes.rs:
+  - GET /api/lego lista lojas.
+  - GET /api/lego/{name}/map consulta o mapa.
+  - GET /api/lego/{name}/blocks/{id} consulta um bloco.
+  - POST /api/lego/{name}/edit encaminha edição para lego::run_action; a escrita depende do campo write e da pasta autorizada.
+- As rotas não implementam SQL próprio; delegam ao módulo LEGO e ao módulo fileio.
+
+6. TESTES PRESENTES NO MÓDULO
+- import_then_export_is_byte_identical
+- id_is_permanent_and_position_is_mutable
+- insert_start_end_before_and_unknown_reference
+- move_keeps_ids_and_sequence
+- update_and_delete_require_matching_hash
+- import_refuses_non_empty_store_unless_replace
+- limits_are_enforced
+- rejects_foreign_database_instead_of_touching_it
+- persists_on_disk_and_exports_inside_root_only
+- where_parses_api_fields
+- store_names_are_validated
+
+7. LIMITES DA ANÁLISE
+- Este documento é um mapa estático das funções e rotas; não substitui execução dos testes nem prova funcionamento de interface.
+- O schema e os caminhos foram conferidos no código; o conteúdo de lojas reais não foi inspecionado.
+- A política de escrita e a autorização de pasta são aplicadas pelas camadas de ferramentas, rotas e Sistema; não inferir permissão apenas pelo nome da função.
