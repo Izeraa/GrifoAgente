@@ -15,20 +15,20 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 - Módulo que define/inicializa o schema compartilhado: src/ant_hat.rs  [CÓDIGO]. Operações de snapshots: src/handoff.rs.
 
 2. CRIAÇÃO, VERSÃO E VALIDAÇÃO
-- SCHEMA_VERSION declarada: 1 (PRAGMA user_version).  [CÓDIGO src/ant_hat.rs]
+- SCHEMA_VERSION declarada: 2 (PRAGMA user_version).  [CÓDIGO src/ant_hat.rs]
 - foreign_keys=ON: SIM (src/ant_hat.rs:48).  [VERIFICADO por padrão no código]
 - busy_timeout=5s: SIM (src/ant_hat.rs:47).  [VERIFICADO por padrão no código]
 - journal_mode=WAL: NÃO detectado.  [VERIFICADO por padrão no código]
-- recusa user_version diferente de 0/1: SIM (src/ant_hat.rs:58).  [VERIFICADO por padrão no código]
+- aceita user_version 0 (criação), 1 (migração) e 2 (atual); rejeita outras versões: SIM (src/ant_hat.rs:58).  [VERIFICADO por padrão no código]
 - recusa banco não vazio sem versão: SIM (src/ant_hat.rs:65).  [VERIFICADO por padrão no código]
 - cria schema em transação (BEGIN IMMEDIATE): SIM (src/ant_hat.rs:68).  [VERIFICADO por padrão no código]
-- valida tabelas esperadas (validate_schema): SIM (src/ant_hat.rs:72).  [VERIFICADO por padrão no código]
+- valida tabelas, coluna snapshot_sha256 e triggers de proteção (validate_schema): SIM (src/ant_hat.rs:72).  [VERIFICADO por padrão no código]
 
 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
-- PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 1.  [BANCO]
-- Tabela work_task_handoffs: 5 coluna(s); PK(id) AUTOINCREMENT.  [BANCO]
+- PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 2.  [BANCO]
+- Tabela work_task_handoffs: 6 coluna(s); PK(id) AUTOINCREMENT.\n    snapshot_sha256 TEXT NOT NULL\n    Triggers: trg_work_task_handoffs_no_update e trg_work_task_handoffs_no_delete bloqueiam UPDATE/DELETE.  [BANCO]
     UNIQUE(task_id, version)
-    FK (task_id) -> work_tasks(id) ON DELETE CASCADE
+    FK (task_id) -> work_tasks(id) ON DELETE CASCADE (a trigger de retenção bloqueia a exclusão em cascata enquanto houver handoffs)
 - Tabela work_task_status_history: 7 coluna(s); PK(id) AUTOINCREMENT.  [BANCO]
     FK (task_id) -> work_tasks(id) ON DELETE CASCADE
 - Tabela work_tasks: 10 coluna(s); PK(id) AUTOINCREMENT.  [BANCO]
