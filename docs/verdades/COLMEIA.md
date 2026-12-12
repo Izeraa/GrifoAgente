@@ -25,7 +25,7 @@ Este arquivo descreve o que **existe no código**; o que ainda é pergunta abert
 
 ## Princípios e garantias do código
 1. **Posição na tela não é lógica.** `x, y, largura, altura, cor` ficam em `colmeia_celula_layout`. Arrastar só grava aí.
-2. **Nada circula por padrão.** Conexão nasce com `compartilha='nada'`. O usuário libera um tipo (mensagem, resumo, artefato, resultado, referência, seleção) e só então é possível registrar um envio, que fica em `colmeia_compartilhamentos` (de, para, tipo, conteúdo, origem, data).
+2. **Nada circula por padrão.** Conexão nasce com `compartilha='nada'`. O usuário libera um tipo (mensagem, resumo, artefato, resultado, referência, seleção) e só então é possível registrar um envio, que fica em `colmeia_compartilhamentos` (de, para, tipo, conteúdo, origem, data). As referências `pedido_revisao`, `resposta_revisao:` e `avaliacao_revisao:` são reservadas aos fluxos oficiais de revisão; o compartilhamento comum não pode fabricá-las.
 3. **A Colmeia coordena a execução, mas não hospeda inferência.** O painel da célula escolhe uma conexão cadastrada e envia o histórico ao executor compartilhado em /api/chat; o Orquestrador/provedor executa o modelo. A Colmeia persiste a mensagem humana, a resposta ou o erro no histórico da célula. Não existe um segundo motor de IA dentro da Colmeia. Ela organiza e registra.
 4. **Uma Colmeia nunca mistura células de outra** (chaves compostas no banco).
 
