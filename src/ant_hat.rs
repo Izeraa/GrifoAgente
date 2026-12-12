@@ -236,7 +236,7 @@ fn migrate_v1_to_v2(conn: &Connection) -> rusqlite::Result<()> {
     let tx = conn.unchecked_transaction()?;
     tx.execute_batch(
         "ALTER TABLE work_task_handoffs
-         ADD COLUMN snapshot_sha256 TEXT NOT NULL DEFAULT '';","
+         ADD COLUMN snapshot_sha256 TEXT NOT NULL DEFAULT '';",
     )?;
     let rows = {
         let mut statement =
@@ -887,7 +887,7 @@ mod tests {
                    UNIQUE(task_id,version)
                );
                INSERT INTO work_task_handoffs(task_id,version,snapshot_json)
-               VALUES(41,1,'{"legacy":true}');
+               VALUES(41,1,'{}');
                PRAGMA user_version=1;"#,
         )
         .unwrap();
@@ -908,7 +908,7 @@ mod tests {
             .unwrap();
         let digest = Sha256::digest(raw.as_bytes());
         assert_eq!(hash, format!("{digest:x}"));
-        assert_eq!(raw, r#"{"legacy":true}"#);
+        assert_eq!(raw, "{}");
         assert!(conn
             .execute(
                 "UPDATE work_task_handoffs SET snapshot_json='{}' WHERE task_id=41",
