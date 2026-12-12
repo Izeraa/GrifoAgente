@@ -122,15 +122,15 @@ administra a organização do conhecimento, enquanto os bancos são estruturas d
         Preserva informações em bancos SQLite, árvores, índices e registros de histórico.
         Organiza o conhecimento do programa e dos projetos, permitindo sua recuperação e utilização pelas IAs.
 
-- [§2.2] SQLite — Persistência de dados:
-        - **Dados do programa:** armazenados na raiz do Grifo Agent, dentro de `/Database`.
-        - **Dados dos projetos:** armazenados em `projeto/GrifoAgente`.
-        - **Histórico:** armazenado em `~/Documentos/GrifoAgente/nome-do-projeto`.
+- [§2.2.0] SQLite — Persistência de dados:
+- [§2.2.1]**Dados do programa:** armazenados na raiz do Grifo Agent, dentro de `/Database`.
+- [§2.2.2]**Dados dos projetos:** armazenados em `projeto/GrifoAgente`.
+- [§2.2.3]**Histórico:** armazenado em `~/Documentos/GrifoAgente/nome-do-projeto`.
 - [§2.3.0] construir e recontruir os bancos: Informações do banco dentro de `/docs/verdade/Database`:a pasta verdade é pra explicar o real funcionamento principalmente do banco de dados.
    
 - [§2.3.1] Nome +sql.txt: estrutura física real do banco.
-- [§2.3.1] Nome +regras.txt: regras, finalidade e responsabilidades.
-- [§2.3.1] Nome +FUNCOES.txt: funções do código que interagem com o banco.
+- [§2.3.2] Nome +regras.txt: regras, finalidade e responsabilidades.
+- [§2.3.3] Nome +FUNCOES.txt: funções do código que interagem com o banco.
 
 
 
