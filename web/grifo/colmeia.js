@@ -39,7 +39,7 @@ const MODOS = { sem_ia: 'sem IA associada', single_ia: 'Single IA (uma IA em vá
 const PALETA = ['#3fd68f', '#4aa8ff', '#f2a33a', '#ff6b6b', '#a855f7', '#e6c84a', '#4ad6d0', '#ff8ad8'];
 const HEX = /^#[0-9a-f]{6}$/i;
 
-const S = { ambs: [], id: null, g: null, sel: null, conectar: false, origem: null, filtro: '', view: { x: 60, y: 40, z: 1 } };
+const S = { ambs: [], providers: [], id: null, g: null, sel: null, conectar: false, origem: null, filtro: '', view: { x: 60, y: 40, z: 1 } };
 let drag = null;
 
 function status(texto, tipo = '') {
@@ -88,6 +88,11 @@ function ask(label, valor = '') {
 
 /* ---------------- carga ---------------- */
 async function loadAmbs(preferido) {
+  try {
+    const pr = await fetch('/api/providers');
+    const pj = await pr.json();
+    S.providers = pr.ok && Array.isArray(pj.providers) ? pj.providers.filter(p => p.enabled) : [];
+  } catch { S.providers = []; }
   let lista = (await api('GET', '/ambientes')).ambientes;
   if (!lista.length) {
     await api('POST', '/ambientes', { nome: 'Minha Colmeia' });
@@ -306,8 +311,7 @@ function wire() {
     const d = drag; drag = null;
     if (!d) return;
     if (d.kind === 'cell') {
-      if (!d.moved && d.chat) abrirConversa(celula(d.id));
-      else if (!d.moved) clicarCelula(d.id);
+      if (!d.moved) clicarCelula(d.id);
       else if (!S.conectar) salvarLayout(celula(d.id));
     }
     else if (d.kind === 'edge' && !d.moved) select({ k: 'x', id: d.id });
@@ -406,6 +410,92 @@ async function mostrarCompartilhamentos(caixa, caminho, filtro) {
   } catch (e) { caixa.replaceChildren(h('small', {}, e.message)); }
 }
 
+async function carregarChatCelula(c, box) {
+  const seletor = h('select', { title: 'IA que responderá nesta conversa' });
+  const executaveis = c.ias.filter(i => i.provider_id && S.providers.some(p => p.id === i.provider_id));
+  seletor.append(h('option', { value: '' }, 'Selecione a IA responsável'));
+  executaveis.forEach(i => seletor.append(h('option', { value: i.id }, i.rotulo + (i.papel ? ' · ' + i.papel : ''))));
+  const historico = h('div', { class: 'cell-chat-log' });
+  const entrada = h('textarea', { rows: 4, placeholder: 'Converse com a IA desta célula… (Ctrl+Enter para enviar)' });
+  const statusChat = h('small', { class: 'chat-state' }, 'Carregando conversa…');
+  const acoes = h('div', { class: 'chat-actions' });
+  const enviar = h('button', { class: 'pri' }, 'Enviar');
+  const revisar = h('button', {}, 'Revisar última resposta');
+  const continuar = h('button', {}, 'Continuar');
+  const corrigir = h('button', {}, 'Corrigir resposta');
+  acoes.append(enviar, revisar, continuar, corrigir);
+  box.replaceChildren(h('label', {}, 'IA responsável', seletor), statusChat, historico, entrada, acoes);
+  let mensagens = [];
+  const pintar = () => {
+    historico.replaceChildren(...mensagens.map(m => h('article', { class: 'msg ' + m.papel },
+      h('small', {}, (m.papel === 'ia' ? 'IA' : m.papel === 'usuario' ? 'Você' : 'Sistema') + ' · ' + (m.created_at || 'agora')),
+      m.conteudo)));
+    historico.scrollTop = historico.scrollHeight;
+  };
+  try {
+    const r = await api('GET', `/celulas/${c.id}/mensagens?limite=200`);
+    mensagens = r.mensagens || []; pintar();
+    statusChat.textContent = executaveis.length ? 'Conversa da célula · respostas executadas pelo Orquestrador' : 'Associe uma IA com conexão válida para iniciar a execução.';
+  } catch (e) { statusChat.textContent = e.message; }
+  const enviarPrompt = async (prompt) => {
+    const texto = (prompt || entrada.value).trim();
+    if (!texto || enviar.disabled) return;
+    const ia = c.ias.find(i => i.id === Number(seletor.value));
+    if (!ia || !ia.provider_id) return status('Escolha uma IA executável associada à célula.', 'bad');
+    enviar.disabled = revisar.disabled = continuar.disabled = corrigir.disabled = true;
+    statusChat.textContent = 'Enviando ao Orquestrador…';
+    try {
+      const saved = await api('POST', `/celulas/${c.id}/mensagens`, { papel: 'usuario', ia_id: null, conteudo: texto });
+      mensagens.push(saved.mensagem); pintar(); entrada.value = '';
+      const history = mensagens.map(m => ({ role: m.papel === 'usuario' ? 'user' : 'assistant', content: m.conteudo }));
+      const response = await fetch('/api/chat', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: history, provider_id: ia.provider_id, tools: false, write: false, mode: 'guided' })
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.message || err.error || 'Falha ao iniciar a IA (HTTP ' + response.status + ').');
+      }
+      let resposta = '', buffer = '';
+      const reader = response.body.getReader(), decoder = new TextDecoder();
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split(/\r?\n\r?\n/); buffer = frames.pop() || '';
+        for (const frame of frames) {
+          const line = frame.split(/\r?\n/).find(x => x.startsWith('data:'));
+          if (!line) continue;
+          let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+          if (ev.type === 'text') { resposta += ev.delta || ''; statusChat.textContent = 'IA respondendo…'; }
+          else if (ev.type === 'error') throw new Error(ev.message || 'A IA retornou um erro.');
+          else if (ev.type === 'tool') statusChat.textContent = 'IA usando ferramenta: ' + ev.name;
+        }
+      }
+      if (!resposta.trim()) throw new Error('A IA encerrou sem produzir uma resposta.');
+      const result = await api('POST', `/celulas/${c.id}/mensagens`, { papel: 'ia', ia_id: ia.id, conteudo: resposta });
+      mensagens.push(result.mensagem); pintar();
+      statusChat.textContent = 'Resposta concluída · ' + ia.rotulo;
+      await act(reload);
+    } catch (e) {
+      statusChat.textContent = 'Erro: ' + e.message;
+      status(e.message, 'bad');
+      try {
+        const errMsg = await api('POST', `/celulas/${c.id}/mensagens`, { papel: 'sistema', ia_id: null, conteudo: 'Falha na execução: ' + e.message });
+        mensagens.push(errMsg.mensagem); pintar();
+      } catch { /* mantém o erro visível no painel */ }
+    } finally {
+      enviar.disabled = revisar.disabled = continuar.disabled = corrigir.disabled = false;
+    }
+  };
+  enviar.onclick = () => enviarPrompt();
+  entrada.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); enviarPrompt(); } };
+  const ultimaIA = () => [...mensagens].reverse().find(m => m.papel === 'ia')?.conteudo || '';
+  revisar.onclick = () => { const a = ultimaIA(); if (a) enviarPrompt('Revise criticamente sua última resposta. Identifique erros, lacunas e pontos que precisam de evidência. Apresente uma versão revisada.\n\nResposta anterior:\n' + a); };
+  continuar.onclick = () => enviarPrompt('Continue o trabalho desta célula a partir do histórico e da última resposta, sem repetir o que já foi concluído.');
+  corrigir.onclick = () => { const a = ultimaIA(); if (a) enviarPrompt('Verifique e corrija os problemas da resposta anterior. Explique brevemente as correções.\n\nResposta anterior:\n' + a); };
+}
+
 function painelCelula(c) {
   const campo = (rot, el) => h('label', {}, rot, el);
   const titulo = h('input', { value: c.titulo, maxlength: 120 });
@@ -413,8 +503,11 @@ function painelCelula(c) {
   const funcao = h('textarea', { rows: 3, placeholder: 'O que esta célula faz' }); funcao.value = c.funcao;
   const estado = h('select', {}, h('option', { value: 'ativa' }, 'ativa'), h('option', { value: 'arquivada' }, 'arquivada')); estado.value = c.estado;
   const conns = S.g.conexoes.filter(x => x.origem_id === c.id || x.destino_id === c.id);
-  const nova = h('input', { placeholder: 'IA (ex.: Claude)' }), papel = h('input', { placeholder: 'papel (ex.: revisora)' });
-  const historico = h('div', {});
+  const provSel = h('select', {}, h('option', { value: '' }, 'Escolha uma conexão cadastrada'));
+  S.providers.forEach(p => provSel.append(h('option', { value: p.id }, `${p.name} · ${p.model || p.provider}${p.access_tier === 'paid' ? ' · paga' : ''}`)));
+  const papel = h('input', { placeholder: 'papel nesta célula (ex.: revisora)' });
+  const historico = h('div', {}), chatBox = h('section', { class: 'cell-chat' });
+  carregarChatCelula(c, chatBox);
   return [
     h('h3', {}, 'Célula'),
     campo('Título', titulo), campo('Índice §', indice), campo('Função (o que ela faz)', funcao), campo('Estado', estado),
@@ -430,11 +523,20 @@ function painelCelula(c) {
       } }, '📜')),
     historico,
     h('h4', {}, 'IAs desta célula'),
-    h('ul', { class: 'lista' }, c.ias.length ? c.ias.map(i => h('li', {}, h('span', { class: 't' }, '🤖 ' + i.rotulo + (i.papel ? ' — ' + i.papel : '')),
-      h('button', { class: 'bad', title: 'Remover IA da célula', onclick: async () => { await act(() => api('DELETE', '/ias/' + i.id)); await act(reload); } }, '✕'))) : [h('li', {}, h('span', { class: 't' }, 'Nenhuma IA associada'))]),
-    nova, papel,
-    h('div', { class: 'row end' }, h('button', { onclick: async () => { if (!nova.value.trim()) return; if (await act(() => api('POST', `/celulas/${c.id}/ias`, { rotulo: nova.value, papel: papel.value }), 'IA associada.')) await act(reload); } }, '+ IA')),
-    h('small', {}, 'A mesma IA pode estar em várias células, com papéis diferentes.'),
+    h('ul', { class: 'lista' }, c.ias.length ? c.ias.map(i => {
+      const prov = S.providers.find(p => p.id === i.provider_id);
+      return h('li', {}, h('span', { class: 't' }, '🤖 ' + i.rotulo + (i.papel ? ' — ' + i.papel : '') + (prov ? ' · ' + prov.model : ' · sem conexão')),
+        h('button', { class: 'bad', title: 'Remover IA da célula', onclick: async () => { await act(() => api('DELETE', '/ias/' + i.id)); await act(reload); } }, '✕'));
+    }) : [h('li', {}, h('span', { class: 't' }, 'Nenhuma IA associada'))]),
+    provSel, papel,
+    h('div', { class: 'row end' }, h('button', { onclick: async () => {
+      const p = S.providers.find(x => x.id === Number(provSel.value));
+      if (!p) return status('Cadastre e habilite uma conexão em Provedores antes.', 'bad');
+      if (await act(() => api('POST', `/celulas/${c.id}/ias`, { provider_id: p.id, rotulo: p.name, papel: papel.value }), 'IA associada à célula.')) await act(reload);
+    } }, '+ Associar IA')),
+    h('small', {}, 'A IA é uma conexão real do catálogo de provedores. O custo e as credenciais seguem as regras do Orquestrador.'),
+    h('h4', {}, 'Chat da célula'),
+    chatBox,
     h('h4', {}, 'Redes'),
     ...(S.g.redes.length ? S.g.redes.map((r, i) => h('label', { class: 'chk' },
       h('input', { type: 'checkbox', checked: c.redes.includes(r.id) || null, onchange: async e => {
@@ -492,38 +594,8 @@ function painelConexao(x) {
   ];
 }
 
-/* ---------------- conversa da célula ---------------- */
-async function abrirConversa(c) {
-  const dlg = $('#dlgChat');
-  $('#chatTitulo').textContent = `💬 ${c.titulo}`;
-  $('#chatQuem').replaceChildren(h('option', { value: 'usuario' }, 'Você'), ...c.ias.map(i => h('option', { value: 'ia:' + i.id }, 'IA: ' + i.rotulo)), h('option', { value: 'sistema' }, 'Sistema'));
-  const lista = $('#chatLista');
-  const pinta = m => {
-    const ia = c.ias.find(i => i.id === m.ia_id);
-    lista.append(h('div', { class: 'msg ' + m.papel }, h('small', {}, `${m.papel === 'ia' ? 'IA' + (ia ? ': ' + ia.rotulo : '') : m.papel === 'usuario' ? 'Você' : 'Sistema'} · ${m.created_at}`), m.conteudo));
-    lista.scrollTop = lista.scrollHeight;
-  };
-  lista.replaceChildren();
-  const r = await act(() => api('GET', `/celulas/${c.id}/mensagens`));
-  if (!r) return;
-  r.mensagens.forEach(pinta);
-  const enviar = async () => {
-    const texto = $('#chatTexto').value;
-    if (!texto.trim()) return;
-    const quem = $('#chatQuem').value;
-    const corpo = { papel: quem.startsWith('ia:') ? 'ia' : quem, ia_id: quem.startsWith('ia:') ? Number(quem.slice(3)) : null, conteudo: texto };
-    const m = await act(() => api('POST', `/celulas/${c.id}/mensagens`, corpo));
-    if (m) {
-      pinta(m.mensagem);
-      $('#chatTexto').value = '';
-      await act(reload);
-    }
-  };
-  $('#chatEnviar').onclick = enviar;
-  $('#chatTexto').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); enviar(); } };
-  dlg.showModal();
-  $('#chatTexto').focus();
-}
+/* O chat completo agora vive no painel lateral da própria célula. */
+async function abrirConversa(c) { select({ k: 'c', id: c.id }); }
 
 wire();
 loadAmbs().catch(e => status('Servidor indisponível: ' + e.message, 'bad'));
