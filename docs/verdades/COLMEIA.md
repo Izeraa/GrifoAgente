@@ -21,6 +21,7 @@ Este arquivo descreve o que **existe no código**; o que ainda é pergunta abert
 - **IA** (`colmeia_celula_ias`): zero, uma ou várias por célula; a mesma IA pode estar em várias células com papéis diferentes.
 - **Rede** (`colmeia_redes` + `colmeia_rede_celulas`): agrupamento lógico N:N. Uma célula participa de várias redes sem cópia; rede não é pasta.
 - **Conexão** (`colmeia_conexoes`): `origem <tipo> destino`, com tipo `recebe`, `envia`, `depende_de`, `revisa` ou `colabora_com`.
+- **Pedido de revisão**: numa conexão `Auditoria revisa Programação`, a célula Programação pode solicitar a revisão e enviar contexto explicitamente para Auditoria; o pedido fica registrado no histórico de compartilhamentos.
 
 ## Princípios e garantias do código
 1. **Posição na tela não é lógica.** `x, y, largura, altura, cor` ficam em `colmeia_celula_layout`. Arrastar só grava aí.
@@ -45,6 +46,8 @@ Este arquivo descreve o que **existe no código**; o que ainda é pergunta abert
 - [implementado no código, validação de runtime pendente] O contexto enviado ao modelo inclui somente mensagens do usuário e respostas da IA; registros operacionais de erro (`sistema`) permanecem no histórico visual, mas não são apresentados como se fossem respostas do assistente.
 - [implementado no código, validação de runtime pendente] Se o executor emitir `reset` após uma tentativa de provedor, o painel descarta os deltas parciais anteriores antes de receber a nova tentativa, evitando concatenar respostas duplicadas.
 - [implementado no código, validação de runtime pendente] Ações de revisão, continuação e correção enviam novos prompts à IA escolhida, mantendo o histórico da célula.
+- [implementado no backend, interface pendente] `POST /api/colmeia/conexoes/{id}/solicitar-revisao` registra pedido na direção inversa de uma conexão `revisa`: a célula de destino solicita e a célula de origem recebe. Exige `compartilha='mensagem'`, instrução e contexto explícitos; grava em `colmeia_compartilhamentos` com `origem_ref` prefixada por `pedido_revisao`.
+- O pedido de revisão não executa IA nem injeta mensagens no chat de destino. A célula revisora consulta o compartilhamento recebido e decide explicitamente quando e qual IA utilizar. Não há migração de schema.
 - O chat da Colmeia usa ferramentas desligadas por padrão (tools=false, write=false). A habilitação de ferramentas por célula exige uma política própria e não é concedida implicitamente pelo chat.
 - A execução escolhida não faz fallback silencioso: se a conexão selecionada estiver indisponível, a célula mostra o erro e o registra.
 
@@ -52,4 +55,4 @@ Este arquivo descreve o que **existe no código**; o que ainda é pergunta abert
 Convenção de índices · quais conexões entre células podem disparar tarefas automaticamente · autorização e seleção explícita de contexto além do tipo liberado por conexão · várias IAs em paralelo na mesma célula e conflito de respostas · integração mais profunda com AntHAT/Sentinela e continuidade entre missões.
 
 ## Como testar
-Validar com `cargo fmt --all -- --check`, `cargo check --all-targets`, `cargo test` e teste manual no navegador com uma conexão local e uma conexão remota explicitamente selecionada. Os testes HTTP da Colmeia cobrem gravação, papéis, associação da IA à célula e paginação; os testes do runtime cobrem a elegibilidade de conexões pagas somente quando escolhidas explicitamente. A integração ponta a ponta ainda depende de validação de runtime e navegador; não declarar o fluxo validado antes disso.
+Validar com `cargo fmt --all -- --check`, `cargo check --all-targets`, `cargo test` e teste manual no navegador com uma conexão local e uma conexão remota explicitamente selecionada. Os testes HTTP da Colmeia cobrem gravação, papéis, associação da IA à célula, paginação e criação/consulta de pedido de revisão; os testes do runtime cobrem a elegibilidade de conexões pagas somente quando escolhidas explicitamente. A integração ponta a ponta ainda depende de validação de runtime e navegador; não declarar o fluxo validado antes disso.
