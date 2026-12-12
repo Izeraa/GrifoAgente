@@ -41,6 +41,7 @@ OWNERS = {
     "src/storage/task_repository.rs": "tasks.sqlite3",
     "src/colmeia/store.rs": "colmeia.sqlite3",
     "src/system/tree.rs": "trees/<nome>.sqlite",
+    "src/modes/lego.rs": "lego/<nome>.sqlite",
 }
 # Tabelas criadas FORA do padrão (sem user_version) em grifo.sqlite3.
 LEGACY_TABLE_SOURCES = {
@@ -51,7 +52,7 @@ LEGACY_TABLE_SOURCES = {
 ORDER = [
     "memory.sqlite3", "git.sqlite3", "providers.sqlite3", "logical_indices.sqlite3",
     "symbols.sqlite3", "work_tasks.sqlite3", "sentinel.sqlite3", "projects.sqlite3",
-    "tasks.sqlite3", "colmeia.sqlite3", "trees/<nome>.sqlite",
+    "tasks.sqlite3", "colmeia.sqlite3", "trees/<nome>.sqlite", "lego/<nome>.sqlite",
 ]
 
 
@@ -610,6 +611,8 @@ def catalog_for(an, db):
     for entry in an.catalog:
         if db.startswith("trees/") and entry.get("id") == "trees":
             return entry
+        if db.startswith("lego/") and entry.get("id") == "lego":
+            return entry
         if entry.get("file_name") == db:
             return entry
     return None
@@ -847,6 +850,7 @@ def render_leiame(an, findings):
         "  <banco>+regras.txt       finalidade, responsabilidade, integridade, referências entre bancos, divergências",
         "  <banco>+FUNCOES.txt      funções do código que acessam o banco: tabela, operação, chamadores e rotas HTTP",
         "  trees/_modelo-tree-v1+*  o mesmo para o schema das árvores (um .sqlite por workspace)",
+        "  lego/_modelo-lego-v1+*  o mesmo para o schema das lojas LEGO (um .sqlite por arquivo)",
         "  grifo-legado-em-uso+*    tabelas que o código ainda cria em grifo.sqlite3 (fora do catálogo)",
         "",
         "LEGENDA DAS FONTES",
@@ -901,6 +905,8 @@ def documentation_contract_problems(an, out_root):
     for db in ORDER:
         if db.startswith("trees/"):
             targets.append((db, os.path.join(out_root, "trees"), "_modelo-tree-v1", an.schemas[db]["ddl"]))
+        elif db.startswith("lego/"):
+            targets.append((db, os.path.join(out_root, "lego"), "_modelo-lego-v1", an.schemas[db]["ddl"]))
         else:
             targets.append((db, out_root, db.split(".")[0], an.schemas[db]["ddl"]))
     legacy_ddl = "\n".join(info["ddl"] for info in an.legacy.values())
@@ -948,7 +954,7 @@ def main():
         problems.append(f"rotas sem handler reconhecido: {an.route_problems}")
     # V7/V5: constantes x catálogo x DDL
     for db, info in an.schemas.items():
-        if db != "trees/<nome>.sqlite" and db not in an.consts.values():
+        if not db.startswith(("trees/", "lego/")) and db not in an.consts.values():
             problems.append(f"{db} não está em storage/paths.rs")
         cat = catalog_for(an, db)
         if not cat:
@@ -1025,9 +1031,14 @@ def main():
     for db in ORDER:
         info = an.schemas[db]
         rel = info["file"]
-        stem = db.split(".")[0] if not db.startswith("trees/") else "_modelo-tree-v1"
-        folder = out_root if not db.startswith("trees/") else os.path.join(out_root, "trees")
-        label = f"{args.db_dir}/{db}" if not db.startswith("trees/") else f"{args.db_dir}/trees/<nome>.sqlite (MODELO do schema Tree v1; cada árvore real é documentada pelo runtime como trees/<nome>+sql.txt)"
+        if db.startswith("trees/"):
+            stem, folder = "_modelo-tree-v1", os.path.join(out_root, "trees")
+            label = f"{args.db_dir}/trees/<nome>.sqlite (MODELO do schema Tree v1; cada árvore real é documentada pelo runtime como trees/<nome>+sql.txt)"
+        elif db.startswith("lego/"):
+            stem, folder = "_modelo-lego-v1", os.path.join(out_root, "lego")
+            label = f"{args.db_dir}/lego/<nome>.sqlite (MODELO do schema LEGO v1; uma loja por arquivo)"
+        else:
+            stem, folder, label = db.split(".")[0], out_root, f"{args.db_dir}/{db}"
         sql_text = reports_text[db].replace(f"Banco: {args.db_dir}/{db}", f"Banco: {label}", 1)
         log.append(write_file(os.path.join(folder, f"{stem}+sql.txt"), sql_text, RUNTIME_MARK_SQL, force_marker_check=False))
         regras = render_regras(an, db, info, [(rel, policies[rel])], reports[db], refs, cross, neg, divs, label)
@@ -1052,7 +1063,7 @@ def main():
         os.makedirs(os.path.join(repo, args.db_dir, "trees"), exist_ok=True)
         os.makedirs(os.path.join(repo, args.db_dir, "bkp"), exist_ok=True)
         for db in ORDER:
-            if db.startswith("trees/"):
+            if db.startswith(("trees/", "lego/")):
                 continue
             target = os.path.join(repo, args.db_dir, db)
             if os.path.exists(target):
