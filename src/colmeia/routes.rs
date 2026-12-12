@@ -18,7 +18,7 @@ use std::path::PathBuf;
 
 use super::store::{
     AtualizaCelula, AtualizaConexao, AtualizaLayout, NovaCelula, NovaConexao, NovaIa, NovaMensagem,
-    NovoCompartilhamento, Store,
+    NovoCompartilhamento, PedidoRevisao, Store,
 };
 use crate::intelligence::config::SharedConfig;
 
@@ -73,6 +73,10 @@ pub fn routes() -> Router<SharedConfig> {
         .route(
             "/api/colmeia/conexoes/{id}/compartilhar",
             post(compartilhar),
+        )
+        .route(
+            "/api/colmeia/conexoes/{id}/solicitar-revisao",
+            post(solicitar_revisao),
         )
 }
 
@@ -317,6 +321,17 @@ async fn compartilhar(
     .await
 }
 
+async fn solicitar_revisao(
+    ext: Ext,
+    Path(id): Path<i64>,
+    Json(b): Json<PedidoRevisao>,
+) -> Response {
+    executar(ext, move |s| {
+        Ok(json!({ "pedido": s.solicitar_revisao(id, b)? }))
+    })
+    .await
+}
+
 async fn listar_compartilhamentos(
     ext: Ext,
     Path(id): Path<i64>,
@@ -500,7 +515,7 @@ mod tests {
         let (st, g) = get(format!("/api/colmeia/ambientes/{amb}")).await;
         assert_eq!(st, 200);
         assert_eq!(g["resumo"]["celulas"], 2);
-        assert_eq!(g["resumo"]["modo_derivado"], "single_ia");
+        assert_eq!(g["resumo"]["modo_derivado"], "chat");
         assert_eq!(g["celulas"][1]["indice"], "1.2");
         assert_eq!(g["celulas"][1]["redes"], json!([rede]));
         let (_, h) = get(format!("/api/colmeia/ambientes/{amb}/compartilhamentos")).await;
