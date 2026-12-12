@@ -591,6 +591,9 @@ function painelConexao(x) {
   const liberado = x.compartilha !== 'nada';
   const hist = h('div', {});
   mostrarCompartilhamentos(hist, `/ambientes/${S.id}/compartilhamentos?limite=200`, c => c.conexao_id === x.id);
+  const pedidoInstrucao = h('textarea', { rows: 2, placeholder: 'O que a célula revisora deve verificar?' });
+  const pedidoContexto = h('textarea', { rows: 5, placeholder: 'Cole aqui somente o contexto que deseja compartilhar com a célula revisora.' });
+  const pedidoRef = h('input', { placeholder: 'Referência opcional (ex.: mensagem 12)' });
   return [
     h('h3', {}, 'Conexão'),
     h('p', {}, h('b', {}, o.titulo), ` ${TIPOS[x.tipo].texto} `, h('b', {}, d.titulo)),
@@ -611,6 +614,30 @@ function painelConexao(x) {
         if (r) { conteudo.value = ''; ref.value = ''; mostrarCompartilhamentos(hist, `/ambientes/${S.id}/compartilhamentos?limite=200`, c => c.conexao_id === x.id); }
       } }, 'Registrar')),
     ] : [h('small', {}, 'Libere um tipo de conteúdo acima para poder registrar envios.')],
+    ...(x.tipo === 'revisa' ? [
+      h('h4', {}, 'Solicitar revisão'),
+      h('small', {}, `A célula ${d.titulo} solicita; ${o.titulo} recebe o pedido. O contexto só é enviado quando você clicar no botão.`),
+      ...(x.compartilha === 'mensagem' ? [
+        h('label', {}, 'Instrução para a revisora', pedidoInstrucao),
+        h('label', {}, 'Contexto explícito', pedidoContexto),
+        h('label', {}, 'Referência de origem (opcional)', pedidoRef),
+        h('div', { class: 'row end' }, h('button', { class: 'pri', onclick: async () => {
+          if (!pedidoInstrucao.value.trim() || !pedidoContexto.value.trim()) return status('Informe a instrução e o contexto que serão compartilhados.', 'bad');
+          const r = await act(() => api('POST', `/conexoes/${x.id}/solicitar-revisao`, {
+            de_celula_id: d.id,
+            instrucao: pedidoInstrucao.value,
+            contexto: pedidoContexto.value,
+            origem_ref: pedidoRef.value
+          }), 'Pedido de revisão registrado na célula revisora.');
+          if (r) {
+            pedidoInstrucao.value = '';
+            pedidoContexto.value = '';
+            pedidoRef.value = '';
+            mostrarCompartilhamentos(hist, `/ambientes/${S.id}/compartilhamentos?limite=200`, c => c.conexao_id === x.id);
+          }
+        } }, 'Enviar pedido de revisão')),
+      ] : [h('small', {}, "Para solicitar revisão, libere 'Mensagem' em “O que pode circular por esta conexão” e salve.")]),
+    ] : []),
     h('h4', {}, 'Já circulou por aqui'), hist,
   ];
 }
