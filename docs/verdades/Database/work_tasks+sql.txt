@@ -2,7 +2,7 @@ GRIFO AGENT — CONTRATO FÍSICO SQLITE
 Banco: Database/work_tasks.sqlite3
 Gerado: unix:1796812733
 Inspeção: SOMENTE LEITURA
-user_version: 1
+user_version: 2
 integrity_check: ok
 foreign_key_check: sem violações
 
@@ -15,6 +15,7 @@ CREATE TABLE work_task_handoffs (
     task_id INTEGER NOT NULL,
     version INTEGER NOT NULL,
     snapshot_json TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT(datetime('now')),
     UNIQUE(task_id,version),
     FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
@@ -24,6 +25,7 @@ Colunas (nome | tipo | NOT NULL | padrão | PK):
 - task_id | INTEGER | sim | nenhum | não
 - version | INTEGER | sim | nenhum | não
 - snapshot_json | TEXT | sim | nenhum | não
+- snapshot_sha256 | TEXT | sim | nenhum | não
 - created_at | TEXT | sim | datetime('now') | não
 FK: task_id -> work_tasks.id | ON UPDATE NO ACTION | ON DELETE CASCADE | MATCH NONE
 ÍNDICE: idx_work_task_handoffs_task | unique=false | origem=c
@@ -95,3 +97,21 @@ CREATE INDEX idx_work_task_status_history_task ON work_task_status_history(task_
 Objeto associado: work_tasks
 DDL:
 CREATE INDEX idx_work_tasks_status_id ON work_tasks(status,id)
+
+## trigger: trg_work_task_handoffs_no_update
+Objeto associado: work_task_handoffs
+DDL:
+CREATE TRIGGER trg_work_task_handoffs_no_update
+BEFORE UPDATE ON work_task_handoffs
+BEGIN
+    SELECT RAISE(ABORT, 'Handoff versionado é somente leitura');
+END
+
+## trigger: trg_work_task_handoffs_no_delete
+Objeto associado: work_task_handoffs
+DDL:
+CREATE TRIGGER trg_work_task_handoffs_no_delete
+BEFORE DELETE ON work_task_handoffs
+BEGIN
+    SELECT RAISE(ABORT, 'Handoff versionado não pode ser excluído');
+END
