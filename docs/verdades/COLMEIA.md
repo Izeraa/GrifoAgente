@@ -17,6 +17,7 @@ Este arquivo descreve o que **existe no código**; o que ainda é pergunta abert
 ## Vocabulário implementado
 - **Colmeia** (`colmeia_ambientes`): ambiente que reúne células, redes e conexões. Um arquivo guarda várias.
 - **Célula** (`colmeia_celulas`): unidade de trabalho com título, **função** (o que faz), **índice** opcional e estado `ativa`/`arquivada`. Não é uma IA.
+- **Prévia de conversa**: o grafo inclui as últimas mensagens de usuário e IA (até 180 caracteres cada) para desenhá-las de forma compacta dentro do hexágono. A prévia é somente leitura; clicar nela abre o histórico completo da célula. O histórico integral continua em `colmeia_mensagens`.
 - **IA** (`colmeia_celula_ias`): zero, uma ou várias por célula; a mesma IA pode estar em várias células com papéis diferentes.
 - **Rede** (`colmeia_redes` + `colmeia_rede_celulas`): agrupamento lógico N:N. Uma célula participa de várias redes sem cópia; rede não é pasta.
 - **Conexão** (`colmeia_conexoes`): `origem <tipo> destino`, com tipo `recebe`, `envia`, `depende_de`, `revisa` ou `colabora_com`.
