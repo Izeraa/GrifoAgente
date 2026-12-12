@@ -1500,7 +1500,13 @@ impl Store {
                 return Err("Células arquivadas não podem concluir pedidos de revisão.".into());
             }
         }
-        let ia_valida: i64 = self.conn.query_row(
+        // Reserva a escrita antes de conferir IA e duplicidade: duas respostas concorrentes
+        // não podem concluir o mesmo pedido.
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(db)?;
+        let ia_valida: i64 = tx.query_row(
             "SELECT COUNT(*) FROM colmeia_celula_ias
              WHERE id=?1 AND celula_id=?2 AND provider_id IS NOT NULL",
             params![ia_id, revisor_id],
@@ -1510,7 +1516,7 @@ impl Store {
             return Err("A IA escolhida precisa estar associada à célula revisora e ter conexão de provedor.".into());
         }
         let prefixo = format!("resposta_revisao:{pedido_id}:ia:");
-        let ja_respondido: i64 = self.conn.query_row(
+        let ja_respondido: i64 = tx.query_row(
             "SELECT COUNT(*) FROM colmeia_compartilhamentos
              WHERE ambiente_id=?1 AND substr(origem_ref, 1, length(?2))=?2",
             params![ambiente_id, prefixo],
@@ -1519,8 +1525,6 @@ impl Store {
         if ja_respondido > 0 {
             return Err("Este pedido de revisão já recebeu uma resposta.".into());
         }
-
-        let tx = self.conn.transaction().map_err(db)?;
         tx.execute(
             "INSERT INTO colmeia_mensagens(celula_id, papel, ia_id, conteudo)
              VALUES(?1, 'ia', ?2, ?3)",
