@@ -300,6 +300,19 @@ impl HandoffSnapshot {
             "context_audit": context.get("context_audit").cloned().unwrap_or(Value::Null)
         });
 
+        // Decisões são parte da continuidade da missão. Se o contexto trouxer
+        // esse campo em formato inválido, falhamos explicitamente em vez de
+        // descartar decisões silenciosamente e persistir um snapshot incompleto.
+        let decisions: Vec<MissionDecision> = context
+            .get("decisions")
+            .filter(|value| !value.is_null())
+            .map(|value| {
+                serde_json::from_value(value.clone())
+                    .map_err(|error| format!("Decisões do contexto inválidas: {error}"))
+            })
+            .transpose()?
+            .unwrap_or_default();
+
         let snapshot = Self {
             format: HANDOFF_FORMAT.to_string(),
             schema_version: HANDOFF_SCHEMA_VERSION,
@@ -324,11 +337,7 @@ impl HandoffSnapshot {
             evidence,
             artifacts,
             context_refs: Vec::new(),
-            decisions: context
-                .get("decisions")
-                .cloned()
-                .and_then(|value| serde_json::from_value(value).ok())
-                .unwrap_or_default(),
+            decisions,
             context: Some(structured_context),
         };
         snapshot.validate()?;
@@ -870,6 +879,48 @@ mod tests {
         let canonical = serde_json::to_value(&snapshot).unwrap();
         assert_eq!(canonical["task"]["owner"], "grifo");
         assert!(canonical.get("system_prompt").is_none());
+    }
+
+    #[test]
+    fn rejects_malformed_decisions_instead_of_silently_dropping_them() {
+        let valid_context = json!({
+            "task": {
+                "id": 19,
+                "goal": "Preservar decisões",
+                "mode": "guided",
+                "status": "running"
+            },
+            "decisions": [{
+                "decision": "Manter o Handoff independente do executor",
+                "rationale": "A missão pertence ao Grifo.",
+                "origin": "human",
+                "verified": true
+            }]
+        });
+        let snapshot = HandoffSnapshot::from_context(
+            &valid_context,
+            "2026-12-12T00:00:00Z".into()
+        ).expect("decisão válida deve ser preservada");
+        assert_eq!(snapshot.decisions.len(), 1);
+        assert_eq!(
+            snapshot.decisions[0].decision,
+            "Manter o Handoff independente do executor"
+        );
+
+        let invalid_context = json!({
+            "task": {
+                "id": 20,
+                "goal": "Não perder decisões",
+                "mode": "guided",
+                "status": "running"
+            },
+            "decisions": "formato inválido"
+        });
+        let error = HandoffSnapshot::from_context(
+            &invalid_context,
+            "2026-12-12T00:00:00Z".into()
+        ).expect_err("decisões malformadas devem bloquear a criação");
+        assert!(error.contains("Decisões do contexto inválidas"));
     }
 
     #[test]
