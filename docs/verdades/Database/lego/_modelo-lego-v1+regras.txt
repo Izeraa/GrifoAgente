@@ -1,0 +1,64 @@
+GRIFO AGENT — REGRAS DO BANCO (VERDADES VERIFICADAS)
+Banco: Database/lego/<nome>.sqlite (MODELO do schema LEGO v1)
+Fonte principal: src/modes/lego.rs; catálogo: src/storage/catalog.rs.
+Este documento descreve o contrato do schema comum. Cada arquivo de loja é um banco separado.
+
+1. IDENTIDADE E RESPONSABILIDADE
+- ID no catálogo: lego.
+- Estado: UM BANCO POR WORKSPACE/ARQUIVO (Lifecycle::PerWorkspace).
+- Responsabilidade: representar um arquivo como sequência ordenada de blocos de texto com IDs permanentes.
+- Dados proprietários: lego_blocks e lego_meta.
+- Escritor e leitor principal: src/modes/lego.rs.
+- Consumidores: src/modes/tools.rs e src/modes/routes.rs.
+- Caminho padrão: Database/lego/<nome>.sqlite, por meio de storage::paths::lego_store_path.
+- Dados permanentes: o catálogo marca o banco como não reconstruível. Não apagar ou recriar lojas para "corrigir" schema.
+
+2. PROPRIEDADE DOS DADOS
+- Cada loja LEGO é um arquivo SQLite individual associado ao nome validado da loja.
+- O nome aceita letras ASCII, números, _, - e ., tem até 64 caracteres e não pode começar com ponto.
+- A pasta Database/lego/ contém as lojas; list_stores lista arquivos com a extensão sqlite.
+- O schema é compartilhado por todas as lojas. Este arquivo documenta o modelo, não inspeciona o conteúdo de cada loja real.
+
+3. VERSIONAMENTO E INICIALIZAÇÃO
+- SCHEMA_VERSION = 1.
+- Se user_version=0 e não houver tabelas, Store::init cria o schema e define user_version=1.
+- Se user_version=1, Store::init aceita o banco sem validar a presença ou a estrutura de lego_blocks e lego_meta.
+- Qualquer outra combinação de versão/tabelas é recusada com erro de schema desconhecido, sem migração automática.
+- A criação ocorre por execute_batch com o DDL SCHEMA_SQL; a versão é gravada depois do DDL.
+- Não há rotina de migração de versões neste módulo.
+
+4. REGRAS DE INTEGRIDADE
+- lego_blocks.id é AUTOINCREMENT e funciona como identidade permanente do bloco.
+- position é a posição mutável, iniciada em 1; as operações de inserção, remoção e movimento ajustam posições.
+- check_integrity verifica que as posições retornadas em ordem são exatamente 1..N, sem buracos ou repetições.
+- lego_blocks.content guarda o texto do bloco literalmente.
+- lego_meta guarda metadados chave/valor; a chave source registra o arquivo de origem importado.
+- O schema não declara chaves estrangeiras nem restrições CHECK.
+- O índice idx_lego_blocks_position apoia a ordenação por position.
+
+5. REGRAS DE OPERAÇÃO E PRESERVAÇÃO
+- insert limita o conteúdo de cada bloco a MAX_BLOCK_BYTES e a loja a MAX_BLOCKS.
+- update mantém ID e posição; delete remove o bloco e fecha o espaço na sequência.
+- move_block altera a posição, mas preserva o ID.
+- update e delete verificam o hash quando um hash esperado é fornecido; o hash informado precisa ter pelo menos 8 caracteres e corresponder ao prefixo do hash atual.
+- import_text só substitui uma loja não vazia quando replace=true; a substituição apaga os blocos anteriores e grava os novos em transação.
+- export_string concatena os blocos pela posição, sem inserir separadores.
+- export_file confere a sequência e usa escrita atômica com backup quando o destino já existe.
+- Operações transacionais são usadas em insert, delete, move_block e import_text.
+
+6. LIMITES TÉCNICOS OBSERVADOS
+- A conexão não configura busy_timeout, foreign_keys=ON ou journal_mode=WAL.
+- O schema atual não declara FKs, portanto foreign_key_check não encontra relações para validar.
+- O caminho user_version=1 não chama validate_schema nem confere se as tabelas esperadas existem. Um banco com versão 1 e schema incompleto pode passar pela inicialização e falhar em operações posteriores.
+- Store::open_at cria o diretório pai e abre/cria o arquivo; Store::open_named com create=false recusa arquivo inexistente antes de abrir.
+- Não foi identificada validação automática de integridade estrutural completa do banco existente.
+
+7. RELAÇÕES COM OUTROS DADOS
+- lego_meta.source guarda o caminho textual do arquivo importado; não é uma FK nem garante que o arquivo ainda exista.
+- O acesso ao arquivo original passa pelo módulo modes::fileio e pela pasta autorizada do Sistema.
+- O banco LEGO não é um executor de IA; é armazenamento e ordenação mecânica de blocos.
+
+8. MIGRAÇÃO E BACKUP
+- Não mover, apagar, renomear ou reconstruir automaticamente lojas existentes.
+- Qualquer migração futura deve criar backup consistente, validar a versão e preservar os IDs permanentes dos blocos.
+- WAL/SHM, se algum dia forem habilitados, pertencem ao ciclo de vida do SQLite e não devem ser removidos manualmente.
