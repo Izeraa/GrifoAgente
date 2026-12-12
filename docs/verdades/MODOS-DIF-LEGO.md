@@ -88,8 +88,9 @@ esse comportamento e grava o conteúdo literalmente.
 - Máximo de 200.000 bytes por bloco.
 - A inicialização cria schema apenas quando o banco está vazio e `user_version=0`.
 - Versões diferentes são recusadas sem migração automática.
-- Atenção: quando `user_version=1`, a inicialização atual aceita o banco sem validar a presença
-  ou a estrutura de todas as tabelas esperadas. Essa validação estrutural é uma melhoria pendente.
+- Quando `user_version=1`, a inicialização confere as colunas obrigatórias de
+  `lego_blocks` e `lego_meta` e a presença do índice `idx_lego_blocks_position`. Se faltar
+  qualquer elemento obrigatório, recusa a abertura sem tentar reparar ou alterar o banco.
 - O módulo não configura explicitamente `busy_timeout`, `foreign_keys=ON` ou WAL.
 - O caminho dos arquivos de loja é atualmente `Database/lego/<nome>.sqlite`, resolvido por
   `storage::paths::lego_store_path`. O catálogo declara o LEGO como `PerWorkspace`, mas o
