@@ -331,6 +331,28 @@ mod tests {
     }
 
     #[test]
+    fn conexao_paga_so_elegivel_quando_escolhida_explicitamente() {
+        let paga = record(
+            "direct",
+            "paid",
+            true,
+            "model",
+            "https://api.example.com/v1",
+        );
+        assert!(!eligible(&paga, false));
+        assert!(eligible(&paga, true));
+
+        let desconhecida = record(
+            "direct",
+            "unknown",
+            true,
+            "model",
+            "https://api.example.com/v1",
+        );
+        assert!(!eligible(&desconhecida, true));
+    }
+
+    #[test]
     fn conexao_desabilitada_ou_sem_modelo_e_ignorada() {
         assert!(!eligible(
             &record("local", "free", false, "model", "http://localhost:11434/v1"),
