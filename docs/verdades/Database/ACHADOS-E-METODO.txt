@@ -1,37 +1,55 @@
 GRIFO AGENT — VERDADES: ACHADOS E MÉTODO
 
-Complementa docs/verdades/README.txt e docs/verdades/Database/README.txt (que definem o critério de verdade).
-Este arquivo registra o MÉTODO usado nos TXT de cada banco e os ACHADOS gerais. Nada aqui é suposição:
-cada fato foi extraído do código-fonte, medido num banco SQLite criado a partir do DDL do código, ou conferido
-por regex com arquivo:linha de evidência. O que não pôde ser verificado está marcado como NÃO VERIFICADO.
+Complementa docs/verdades/README.txt e docs/verdades/Database/README.txt.
+Este arquivo registra o método da documentação SQLite, o escopo analisado e os achados gerais.
+Cada fato é extraído do código-fonte, medido em SQLite temporário criado a partir do DDL ou conferido por análise estática com arquivo:linha de evidência. O que não pôde ser verificado deve ser marcado como NÃO VERIFICADO.
 
-ESTRUTURA (a convenção de nomes é a do README.txt desta pasta)
-docs/verdades/Database/    verdades sobre os bancos de dados. Para cada banco:
-  <banco>+sql.txt          estrutura física real (DDL, colunas, FK, índices, integrity_check)
-  <banco>+regras.txt       finalidade, responsabilidade, integridade, referências entre bancos, divergências
-  <banco>+FUNCOES.txt      funções do código que acessam o banco: tabela, operação, chamadores e rotas HTTP
-  trees/_modelo-tree-v1+*  o mesmo para o schema das árvores (um .sqlite por workspace)
-  grifo-legado-em-uso+*    tabelas que o código ainda cria em grifo.sqlite3 (fora do catálogo)
+ESTRUTURA DOCUMENTAL
+
+docs/verdades/Database/
+  <banco>+sql.txt          DDL, colunas, chaves, índices e integridade do schema
+  <banco>+regras.txt       finalidade, propriedade, integridade, ciclo de vida e divergências
+  <banco>+FUNCOES.txt      funções, tabelas, operações, chamadores e rotas
+  trees/_modelo-tree-v1+*  schema comum das árvores, um SQLite por workspace
+  lego/_modelo-lego-v1+*   schema comum das lojas LEGO, um SQLite por arquivo
+  grifo-legado-em-uso+*    tabelas ainda criadas em grifo.sqlite3, fora do catálogo ativo
 
 LEGENDA DAS FONTES
 [CÓDIGO]      extraído do código-fonte Rust
-[BANCO]       medido num banco SQLite criado de verdade a partir do DDL extraído do código
-[VERIFICADO]  conferência automática (regex) com arquivo:linha de evidência
-[DOCUMENTO]   regra declarada em docs/, que NÃO é comportamento verificado
+[BANCO]       medido em SQLite temporário criado a partir do DDL extraído do código
+[VERIFICADO]  conferência automática/estática com arquivo:linha de evidência
+[DOCUMENTO]   regra declarada em docs/, não é comportamento verificado
 
 COMO REGENERAR E CONFERIR
-python3 scripts/gerar-verdades-database.py --check     confere sem escrever (falha se algo não bater)
-python3 scripts/gerar-verdades-database.py             regenera os TXT
-python3 scripts/gerar-verdades-database.py --create-dbs   também cria os bancos em Database/ (nunca sobrescreve)
-Arquivos +regras.txt/+FUNCOES.txt editados à mão (primeira linha diferente da do gerador) são PRESERVADOS.
+
+python3 scripts/gerar-verdades-database.py --check
+  Confere cobertura do catálogo, DDL, integridade do schema, referências, rotas reconhecidas e o trio documental sem escrever no repositório.
+
+python3 scripts/gerar-verdades-database.py
+  Regenera os documentos gerenciados pelo script. Arquivos +regras/+FUNCOES sem o cabeçalho do gerador são preservados.
+
+python3 scripts/gerar-verdades-database.py --create-dbs
+  Além de gerar os documentos, cria somente bancos centrais ausentes em --db-dir. Bancos existentes são preservados; Tree e LEGO são modelos por workspace/arquivo e não são criados como um único banco.
+
+O workflow .github/workflows/rust-validation.yml executa --check em pushes e pull requests para main, antes de cargo fmt, cargo check e cargo test.
 
 ESCOPO DA ANÁLISE
-- 565 funções analisadas (104 de teste) em 37 arquivos Rust; 79 rotas HTTP mapeadas a handlers.
-- No momento da geração NADA foi executado em Rust (sem cargo neste ambiente). Os bancos foram criados em Python a partir do DDL do código.
-- A análise de funções é estática: SQL montado com format!() e chamadas por nome curto (via `use`) podem escapar.
 
-ACHADOS GERAIS (código x documentação)
-- WAL é configurado pelo código somente em: git.sqlite3, memory.sqlite3, projects.sqlite3, providers.sqlite3, tasks.sqlite3, trees/<nome>.sqlite. Sem configuração de WAL em: logical_indices.sqlite3, sentinel.sqlite3, symbols.sqlite3, work_tasks.sqlite3. (docs/DATABASE-REGRAS-GERAIS.txt trata WAL como política por banco.)
-- O Database Intelligence grava em CARGO_MANIFEST_DIR/docs/verdades/Database a cada inicialização (src/database_intelligence.rs:483). <banco>+sql.txt é sempre regenerado (contrato físico medido no banco); <banco>+regras.txt e <banco>+FUNCOES.txt só são reescritos se ainda tiverem o cabeçalho genérico (src/database_intelligence.rs:356). Documentação curada não é sobrescrita.
+- 965 funções analisadas (251 de teste) em arquivos Rust; 111 rotas HTTP mapeadas a handlers.
+- Os schemas são reproduzidos em SQLite temporário a partir do DDL do código. O conteúdo de lojas LEGO e árvores reais não é inspecionado pelo modelo.
+- A análise de funções/rotas é estática: SQL dinâmico, chamadas indiretas e formatos não reconhecidos podem escapar.
+- O --check exige os três arquivos para cada banco Active/PerWorkspace mapeado no catálogo e compara o DDL atual com +sql.
+- +regras e +FUNCOES são verificados quanto à presença e conteúdo não vazio; sua atualidade semântica ainda exige revisão humana.
+- O --check não abre, migra, recria nem escreve nos bancos reais.
 
-ACHADOS POR BANCO: ver a seção 6 de cada <banco>+regras.txt.
+ACHADOS GERAIS (CÓDIGO X DOCUMENTAÇÃO)
+
+- WAL é configurado pelo código em: git.sqlite3, memory.sqlite3, projects.sqlite3, providers.sqlite3, tasks.sqlite3 e trees/<nome>.sqlite. Não há configuração de WAL detectada em: logical_indices.sqlite3, symbols.sqlite3, work_tasks.sqlite3, sentinel.sqlite3, colmeia.sqlite3 e lego/<nome>.sqlite.
+- O Database Intelligence grava documentação em CARGO_MANIFEST_DIR/docs/verdades/Database (src/database_intelligence.rs:516). O SQL é regenerado; +regras e +FUNCOES só são reescritos quando ainda têm o cabeçalho genérico (src/database_intelligence.rs:366). Documentação curada sem esse cabeçalho é preservada.
+- O banco LEGO usa um schema compartilhado versionado (v1), mas cada loja é um arquivo SQLite próprio. O documento _modelo-lego-v1 descreve o schema, não os dados de cada loja.
+
+LIMITES E CRITÉRIO DE VERDADE
+
+O schema é derivado do DDL do código e verificado em SQLite temporário. A responsabilidade vem do catálogo e da arquitetura. As regras de negócio e o mapa de funções devem ser conferidos contra o código após mudanças comportamentais.
+
+A automação reduz divergências detectáveis, mas não prova a correção de toda regra de negócio nem substitui revisão humana.
