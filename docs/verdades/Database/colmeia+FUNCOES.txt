@@ -114,6 +114,11 @@ B. Funções que acessam tabelas deste banco (leitura e escrita)
     tabelas: colmeia_celulas: lê; colmeia_celula_ias: lê
     chamada por: src/colmeia/routes.rs:173 grafo()  [GET /api/colmeia/ambientes/{id}]
 
+- src/colmeia/store.rs:1606 pub fn aceitar_revisao(&mut self, resposta_id: i64, comentario: &str) -> R<Value>
+    tabelas: colmeia_compartilhamentos: lê/grava; colmeia_celulas: lê
+    chamada por: src/colmeia/routes.rs:351 aceitar_revisao()  [POST /api/colmeia/compartilhamentos/{id}/aceitar-revisao]
+    regra: valida a resposta e o pedido original, registra uma única aceitação solicitante → revisora, sem alterar os eventos anteriores.
+
 C. Funções sem SQL próprio (regras puras de validação, ou delegam a funções da seção B)
 - src/colmeia/store.rs:175 fn s<E: ToString>(e: E) -> String
 - src/colmeia/store.rs:181 fn db(e: rusqlite::Error) -> String
@@ -159,4 +164,4 @@ E. Separação de responsabilidade por tabela
 - Nenhum outro módulo (Orquestrador, Tree, AntHAT, Sentinela) executa SQL neste banco; devem usar a API pública do Store.
 - colmeia_celula_layout é a única tabela de aparência (x, y, largura, altura, cor); só definir_layout() e criar_celula() a escrevem.
 
-Resumo: 36 função(ões) com acesso a tabelas neste banco.
+Resumo: 37 função(ões) com acesso a tabelas neste banco.
