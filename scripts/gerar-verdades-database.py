@@ -894,6 +894,7 @@ def documentation_contract_problems(an, out_root):
     problems = []
 
     def normalized_sql(value):
+        value = re.sub(r"\bIF\s+NOT\s+EXISTS\b", "", value, flags=re.I)
         return re.sub(r",\s+", ",", re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", re.sub(r"\s+", " ", value)))).strip()
 
     targets = []
