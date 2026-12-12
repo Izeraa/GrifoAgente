@@ -764,7 +764,10 @@ mod tests {
                         let docs_dir = docs_root.join(parent);
                         let model = format!(
                             "_modelo-{}-v1",
-                            parent.file_name().and_then(|s| s.to_str()).unwrap_or("database")
+                            parent
+                                .file_name()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("database")
                         );
                         assert_verified_triplet(&docs_dir, &model);
                     } else {
