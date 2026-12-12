@@ -873,6 +873,49 @@ mod tests {
     }
 
     #[test]
+    fn migrates_v1_handoffs_and_backfills_snapshot_hashes() {
+        let _dir = crate::storage::paths::TestDataDir::new("work-tasks-migrate-v1");
+        let conn = db().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE work_tasks(id INTEGER PRIMARY KEY);
+             CREATE TABLE work_task_status_history(id INTEGER PRIMARY KEY);
+             CREATE TABLE work_task_handoffs(
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 task_id INTEGER NOT NULL,
+                 version INTEGER NOT NULL,
+                 snapshot_json TEXT NOT NULL,
+                 created_at TEXT NOT NULL DEFAULT(datetime('now')),
+                 UNIQUE(task_id,version)
+             );
+             INSERT INTO work_task_handoffs(task_id,version,snapshot_json)
+             VALUES(41,1,'{"legacy":true}');
+             PRAGMA user_version=1;"
+        ).unwrap();
+        drop(conn);
+
+        initialize().expect("schema v1 deve migrar para v2");
+        let conn = db().unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, 2);
+        let (raw, hash): (String, String) = conn.query_row(
+            "SELECT snapshot_json,snapshot_sha256 FROM work_task_handoffs WHERE task_id=41 AND version=1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).unwrap();
+        let digest = Sha256::digest(raw.as_bytes());
+        assert_eq!(hash, format!("{digest:x}"));
+        assert_eq!(raw, r#"{"legacy":true}"#);
+        assert!(conn.execute(
+            "UPDATE work_task_handoffs SET snapshot_json='{}' WHERE task_id=41",
+            [],
+        ).is_err());
+        assert!(conn.execute(
+            "DELETE FROM work_task_handoffs WHERE task_id=41",
+            [],
+        ).is_err());
+    }
+
+    #[test]
     fn refuses_unknown_nonempty_work_tasks_database_without_modifying_it() {
         let _dir = crate::storage::paths::TestDataDir::new("work-tasks-unknown");
         let conn = db().unwrap();
