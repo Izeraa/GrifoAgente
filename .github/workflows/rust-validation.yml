@@ -21,6 +21,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate SQLite documentation
+        run: python3 scripts/gerar-verdades-database.py --check
+
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
         with:
