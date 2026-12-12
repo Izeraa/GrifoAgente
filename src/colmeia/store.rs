@@ -2268,6 +2268,38 @@ mod tests {
                 .unwrap();
         assert_eq!(recebidos["compartilhamentos"].as_array().unwrap().len(), 1);
 
+        let ia_aud = id(&c.s.adicionar_ia(
+            c.aud,
+            NovaIa {
+                provider_id: Some(77),
+                rotulo: "IA Revisora".into(),
+                papel: "auditoria".into(),
+            },
+        ).unwrap());
+        let resposta = c.s.responder_revisao(
+            salvo["id"].as_i64().unwrap(),
+            ia_aud,
+            "A implementação está correta, mas falta validar entrada vazia.",
+        ).unwrap();
+        assert_eq!(resposta["mensagem"]["papel"], "ia");
+        assert_eq!(resposta["mensagem"]["ia_id"], ia_aud);
+        assert_eq!(resposta["resposta"]["de_celula_id"], c.aud);
+        assert_eq!(resposta["resposta"]["para_celula_id"], c.prog);
+        assert_eq!(
+            resposta["resposta"]["origem_ref"],
+            format!("resposta_revisao:{}:ia:{ia_aud}", salvo["id"])
+        );
+        assert!(c.s.responder_revisao(
+            salvo["id"].as_i64().unwrap(),
+            ia_aud,
+            "Uma segunda resposta não deve ser aceita.",
+        ).unwrap_err().contains("já recebeu uma resposta"));
+
+        let devolvidas = c.s.listar_compartilhamentos(c.amb, Some(c.prog), None).unwrap();
+        assert!(devolvidas["compartilhamentos"].as_array().unwrap().iter().any(
+            |item| item["origem_ref"] == format!("resposta_revisao:{}:ia:{ia_aud}", salvo["id"])
+        ));
+
         let pedido_invertido = PedidoRevisao {
             de_celula_id: c.aud,
             instrucao: "Revisar".into(),
