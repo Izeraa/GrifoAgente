@@ -2351,9 +2351,8 @@ mod tests {
             .unwrap_err()
             .contains("associada à célula revisora"));
 
-        let resposta = c
-            .s
-            .responder_revisao(
+        let resposta =
+            c.s.responder_revisao(
                 salvo["id"].as_i64().unwrap(),
                 ia_aud,
                 "A implementação está correta, mas falta validar entrada vazia.",
@@ -2377,10 +2376,9 @@ mod tests {
             .unwrap_err()
             .contains("já recebeu uma resposta"));
 
-        let devolvidas = c
-            .s
-            .listar_compartilhamentos(c.amb, Some(c.prog), None)
-            .unwrap();
+        let devolvidas =
+            c.s.listar_compartilhamentos(c.amb, Some(c.prog), None)
+                .unwrap();
         assert!(devolvidas["compartilhamentos"]
             .as_array()
             .unwrap()
