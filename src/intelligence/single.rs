@@ -81,6 +81,9 @@ pub struct ChatRequest {
     /// guided: orientação e contexto enxutos do Grifo; free: autonomia de abordagem da IA.
     #[serde(default = "default_chat_mode")]
     pub mode: String,
+    /// Conexão explicitamente associada à célula. Quando ausente, mantém o roteamento global.
+    #[serde(default)]
+    pub provider_id: Option<i64>,
 }
 fn default_chat_mode() -> String {
     "guided".to_string()
@@ -1253,9 +1256,16 @@ pub async fn chat(
     // A seleção do Orquestrador tem precedência, mas o chat não depende dela.
     // Se não houver conexão selecionada/disponível no catálogo, usa a Single IA.
     // Se ambos estiverem vazios, informa como configurar um executor.
-    let selected_config = match crate::intelligence::providers::runtime::select().await {
-        Ok(value) => value,
-        Err(error) => return json_error(StatusCode::BAD_GATEWAY, &error),
+    let selected_config = if let Some(provider_id) = input.provider_id {
+        match crate::intelligence::providers::runtime::select_provider(provider_id).await {
+            Ok(value) => Some(value),
+            Err(error) => return json_error(StatusCode::BAD_GATEWAY, &error),
+        }
+    } else {
+        match crate::intelligence::providers::runtime::select().await {
+            Ok(value) => value,
+            Err(error) => return json_error(StatusCode::BAD_GATEWAY, &error),
+        }
     };
     let single_config = state.read().await.clone();
     let config = match choose_chat_config(single_config, selected_config) {
