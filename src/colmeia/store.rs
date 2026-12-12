@@ -1418,7 +1418,9 @@ impl Store {
             return Err("Pedidos de revisão exigem uma conexão do tipo 'revisa'.".into());
         }
         if liberado != "mensagem" {
-            return Err("A conexão precisa liberar 'mensagem' para transportar o pedido de revisão.".into());
+            return Err(
+                "A conexão precisa liberar 'mensagem' para transportar o pedido de revisão.".into(),
+            );
         }
         if novo.de_celula_id != solicitante_id {
             return Err(format!(
