@@ -133,6 +133,18 @@ def match_brace(masked, open_index):
                 return k
     return len(masked) - 1
 
+def match_delimiter(masked, open_index, opening="(", closing=")"):
+    depth = 0
+    for index in range(open_index, len(masked)):
+        if masked[index] == opening:
+            depth += 1
+        elif masked[index] == closing:
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
 
 class Fn:
     def __init__(self, file, name, start, body_start, body_end, vis, line, signature, is_test):
@@ -446,12 +458,27 @@ class Analysis:
         problems = []
         for rel in self.fns:
             src = self.ev.text(rel)
-            for m in re.finditer(r'\.route\(\s*"([^"]+)"\s*,([^\n]*)', src):
-                handlers = re.findall(r"(get|post|put|delete|patch)\(\s*(?:[\w]+::)*(\w+)\s*\)", m.group(2))
-                if not handlers:
-                    problems.append(f"{rel}:{line_of(src, m.start())}")
+            masked, _literals = mask_rust(src)
+            for match in re.finditer(r"\.route\s*\(", masked):
+                enclosing = self.enclosing(rel, match.start())
+                if enclosing is not None and enclosing.is_test:
+                    continue
+                opening = match.end() - 1
+                closing = match_delimiter(masked, opening, "(", ")")
+                if closing <= opening:
+                    problems.append(f"{rel}:{line_of(src, match.start())} (chamada .route sem fechamento)")
+                    continue
+                call = src[match.start():closing + 1]
+                route_path = re.search(r'\.route\s*\(\s*"([^"]+)"', call)
+                handlers = re.findall(
+                    r"\b(get|post|put|delete|patch|options|head|trace|connect)\s*\(\s*(?:[\w]+::)*(\w+)\s*\)",
+                    call,
+                )
+                if not route_path or not handlers:
+                    problems.append(f"{rel}:{line_of(src, match.start())}")
+                    continue
                 for method, handler in handlers:
-                    routes[handler].append(f"{method.upper()} {m.group(1)}")
+                    routes[handler].append(f"{method.upper()} {route_path.group(1)}")
         self.route_problems = problems
         return routes
 
@@ -513,7 +540,7 @@ def curated_refs(an):
     add("git.sqlite3", "git_repositories.id (repo_id nas demais tabelas)", "SHA-256 do caminho da raiz do workspace (texto)", "calculado por git_history::repository_id; sem FK entre bancos", [("src/system/git_history.rs", r"pub fn repository_id", 0), ("src/system/git_history.rs", r"Sha256::digest\(root_path", 0)])
     add("git.sqlite3", "git_commit_files.path", "arquivo do workspace e tree_nodes.path (trees/*.sqlite)", "octopus_hat::git_impact resolve o caminho e procura nós correspondentes nas árvores; referência lógica", [("src/octopus_hat/git_impact.rs", r"fn canonical_file", 0), ("src/octopus_hat/git_impact.rs", r"crate::system::git_history::search_changed_files", 0)])
     add("symbols.sqlite3", "code_symbols.repo_id / code_calls.repo_id", "SHA-256 do caminho canônico do workspace (texto)", "calculado por symbols::repo_id; mesma derivação de git_history::repository_id, mas código duplicado em dois módulos", [("src/system/symbols.rs", r"fn repo_id\(root:\s*&Path\)", 0), ("src/system/symbols.rs", r"Sha256::digest\(root\.to_string_lossy", 0)])
-    add("logical_indices.sqlite3", "logical_index_nodes.tree_name + tree_node_id; logical_index_files.source_tree + source_node_id", "trees/<tree_name>.sqlite -> tree_nodes.id", "sem FK possível (arquivos distintos); indices::sync_map só exige tree_node_id > 0 e NÃO consulta o banco da árvore", [("src/indices.rs", r"tree_node_id<=0", 0)])
+    add("logical_indices.sqlite3", "logical_index_nodes.tree_name + tree_node_id; logical_index_files.source_tree + source_node_id", "trees/<tree_name>.sqlite -> tree_nodes.id", "sem FK possível (arquivos distintos); indices::sync_map só exige tree_node_id > 0 e NÃO consulta o banco da árvore", [("src/indices.rs", r"tree_node_id\s*<=\s*0", 0)])
     add("logical_indices.sqlite3", "logical_indices.project_key", "texto livre do chamador; ant_hat passa o caminho do workspace", "sem tabela de projetos de destino; consulta por texto", [("src/ant_hat.rs", r"crate::indices::search\(workspace", 0)])
     add("sentinel.sqlite3", "sentinel_missions.work_task_id; sentinel_artifacts.task_id", "work_tasks.id em work_tasks.sqlite3", "referência entre bancos; a Sentinela consulta e atualiza a tarefa pela API crate::ant_hat", [("src/sentinel.rs", r"crate::ant_hat::get\(", 0), ("src/sentinel.rs", r"crate::ant_hat::set_status_with_source", 0)])
     add("providers.sqlite3", "provider_connections.secret_ref", "chave no arquivo grifo-secrets.json (não é banco)", "provider_runtime/provider_catalog leem o arquivo de segredos e usam secret_ref como chave", [("src/intelligence/providers/runtime.rs", r"grifo-secrets\.json", 0), ("src/intelligence/providers/catalog.rs", r"HashMap<String,\s*String>", 0)])
@@ -526,13 +553,14 @@ def negative_checks(an):
     """Afirmações sobre o que o código faz ou NÃO faz, cada uma com evidência verificável."""
     ev = an.ev
     out = {"logical_indices.sqlite3": [], "trees/<nome>.sqlite": []}
-    # indices.rs: nenhum acesso ao sistema de arquivos fora de testes
+    # indices.rs verifica a existência do próprio SQLite, mas não valida os caminhos
+    # armazenados em logical_index_files.path e logical_index_nodes.path no disco.
     src = ev.text("src/indices.rs").split("#[cfg(test)]")[0]
-    fs_use = re.search(r"fs::|metadata\(|\.exists\(|is_file\(|is_dir\(|canonicalize\(|Path::new|PathBuf|std::path", src)
+    stored_path_fs_use = re.search(r"fs::|metadata\(|\.exists\(|is_dir\(|canonicalize\(|Path::new|PathBuf|std::path", src)
     out["logical_indices.sqlite3"].append((
-        "indices.rs não usa o sistema de arquivos; portanto não valida se logical_index_files.path e logical_index_nodes.path existem no disco",
-        fs_use is None,
-        "src/indices.rs (nenhuma ocorrência de fs::, Path, PathBuf, metadata, exists, is_file, canonicalize fora de testes)",
+        "indices.rs não valida a existência no disco dos caminhos armazenados em logical_index_files.path e logical_index_nodes.path; verifica apenas a existência do próprio arquivo SQLite",
+        stored_path_fs_use is None,
+        "src/indices.rs: knowledge_snapshot usa path.is_file() para o banco SQLite; não foi detectada validação de caminhos de arquivos armazenados nas tabelas",
     ))
     # tree.rs: parent_id
     tsrc = ev.text("src/system/tree.rs")
@@ -892,7 +920,7 @@ def documentation_contract_problems(an, out_root):
         sql_path = paths["SQL"]
         if os.path.isfile(sql_path):
             doc = normalized_sql(read(sql_path))
-            statements = [normalized_sql(statement) + ";" for statement in ddl.split(";") if statement.strip()]
+            statements = [normalized_sql(statement) for statement in ddl.split(";") if statement.strip()]
             missing = [statement for statement in statements if statement not in doc]
             if missing:
                 problems.append(f"{sql_path} não contém {len(missing)} instrução(ões) do DDL atual de {label}")
