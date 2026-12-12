@@ -468,6 +468,7 @@ async function carregarChatCelula(c, box) {
     const ia = c.ias.find(i => i.id === Number(seletor.value));
     if (!ia || !ia.provider_id) return status('Escolha uma IA executável associada à célula.', 'bad');
     enviar.disabled = revisar.disabled = continuar.disabled = corrigir.disabled = true;
+    cancelarVinculoRevisao.disabled = true;
     statusChat.textContent = 'Enviando ao Orquestrador…';
     try {
       const saved = await api('POST', `/celulas/${c.id}/mensagens`, { papel: 'usuario', ia_id: null, conteudo: texto });
@@ -542,6 +543,7 @@ async function carregarChatCelula(c, box) {
       } catch { /* mantém o erro visível no painel */ }
     } finally {
       enviar.disabled = revisar.disabled = continuar.disabled = corrigir.disabled = false;
+      cancelarVinculoRevisao.disabled = !pedidoRevisaoAtivo;
     }
   };
   enviar.onclick = () => enviarPrompt();
