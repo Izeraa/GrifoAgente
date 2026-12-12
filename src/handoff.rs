@@ -16,7 +16,8 @@ pub(crate) fn snapshot_sha256(snapshot_json: &str) -> String {
     Sha256::digest(snapshot_json.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect()
+        .collect::<Vec<_>>()
+        .join("")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
