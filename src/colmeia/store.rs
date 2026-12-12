@@ -648,7 +648,11 @@ impl Store {
             .conn
             .prepare(
                 "SELECT c.id, c.indice, c.titulo, c.funcao, c.estado, c.created_at, c.updated_at,
-                        l.x, l.y, l.largura, l.altura, l.cor
+                        l.x, l.y, l.largura, l.altura, l.cor,
+                        (SELECT substr(m.conteudo, 1, 180) FROM colmeia_mensagens m
+                         WHERE m.celula_id=c.id AND m.papel='usuario' ORDER BY m.id DESC LIMIT 1),
+                        (SELECT substr(m.conteudo, 1, 180) FROM colmeia_mensagens m
+                         WHERE m.celula_id=c.id AND m.papel='ia' ORDER BY m.id DESC LIMIT 1)
                  FROM colmeia_celulas c JOIN colmeia_celula_layout l ON l.celula_id=c.id
                  WHERE c.ambiente_id=?1 AND (?2 IS NULL OR c.id=?2) ORDER BY c.id",
             )
@@ -674,6 +678,8 @@ impl Store {
                             "altura": r.get::<_, f64>(10)?,
                             "cor": r.get::<_, String>(11)?,
                         },
+                        "ultima_mensagem_usuario": r.get::<_, Option<String>>(12)?,
+                        "ultima_mensagem_ia": r.get::<_, Option<String>>(13)?,
                     }),
                 ))
             })
@@ -2454,6 +2460,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(m2["ia_id"], ia);
+
+        let grafo = c.s.grafo(c.amb).unwrap();
+        let celula_prog = grafo["celulas"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|celula| celula["id"] == c.prog)
+            .unwrap();
+        assert_eq!(celula_prog["ultima_mensagem_usuario"], "implemente");
+        assert_eq!(celula_prog["ultima_mensagem_ia"], "feito");
+        let celula_aud = grafo["celulas"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|celula| celula["id"] == c.aud)
+            .unwrap();
+        assert_eq!(celula_aud["ultima_mensagem_usuario"], "outra conversa");
+        assert!(celula_aud["ultima_mensagem_ia"].is_null());
 
         let lista = c.s.listar_mensagens(c.prog, None, None).unwrap();
         let textos: Vec<_> = lista["mensagens"]
