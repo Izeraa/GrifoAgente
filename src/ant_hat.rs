@@ -877,19 +877,19 @@ mod tests {
         let _dir = crate::storage::paths::TestDataDir::new("work-tasks-migrate-v1");
         let conn = db().unwrap();
         conn.execute_batch(
-            "CREATE TABLE work_tasks(id INTEGER PRIMARY KEY);
-             CREATE TABLE work_task_status_history(id INTEGER PRIMARY KEY);
-             CREATE TABLE work_task_handoffs(
-                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                 task_id INTEGER NOT NULL,
-                 version INTEGER NOT NULL,
-                 snapshot_json TEXT NOT NULL,
-                 created_at TEXT NOT NULL DEFAULT(datetime('now')),
-                 UNIQUE(task_id,version)
-             );
-             INSERT INTO work_task_handoffs(task_id,version,snapshot_json)
-             VALUES(41,1,'{"legacy":true}');
-             PRAGMA user_version=1;"
+            r#"CREATE TABLE work_tasks(id INTEGER PRIMARY KEY);
+               CREATE TABLE work_task_status_history(id INTEGER PRIMARY KEY);
+               CREATE TABLE work_task_handoffs(
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   task_id INTEGER NOT NULL,
+                   version INTEGER NOT NULL,
+                   snapshot_json TEXT NOT NULL,
+                   created_at TEXT NOT NULL DEFAULT(datetime('now')),
+                   UNIQUE(task_id,version)
+               );
+               INSERT INTO work_task_handoffs(task_id,version,snapshot_json)
+               VALUES(41,1,'{"legacy":true}');
+               PRAGMA user_version=1;"#
         ).unwrap();
         drop(conn);
 
