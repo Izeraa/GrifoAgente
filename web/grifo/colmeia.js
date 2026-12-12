@@ -415,6 +415,12 @@ async function carregarChatCelula(c, box) {
   const executaveis = c.ias.filter(i => i.provider_id && S.providers.some(p => p.id === i.provider_id));
   seletor.append(h('option', { value: '' }, 'Selecione a IA responsável'));
   executaveis.forEach(i => seletor.append(h('option', { value: i.id }, i.rotulo + (i.papel ? ' · ' + i.papel : ''))));
+  const chaveIa = 'colmeia:ia:' + c.id;
+  let iaGuardada = '';
+  try { iaGuardada = localStorage.getItem(chaveIa) || ''; } catch { /* armazenamento opcional */ }
+  if (executaveis.some(i => String(i.id) === iaGuardada)) seletor.value = iaGuardada;
+  else if (executaveis.length === 1) seletor.value = String(executaveis[0].id);
+  seletor.onchange = () => { try { localStorage.setItem(chaveIa, seletor.value); } catch { /* armazenamento opcional */ } };
   const historico = h('div', { class: 'cell-chat-log' });
   const entrada = h('textarea', { rows: 4, placeholder: 'Converse com a IA desta célula… (Ctrl+Enter para enviar)' });
   const statusChat = h('small', { class: 'chat-state' }, 'Carregando conversa…');
