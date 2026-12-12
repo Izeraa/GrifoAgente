@@ -1418,10 +1418,7 @@ impl Store {
             return Err("Pedidos de revisão exigem uma conexão do tipo 'revisa'.".into());
         }
         if liberado != "mensagem" {
-            return Err(
-                "A conexão precisa liberar 'mensagem' para transportar o pedido de revisão."
-                    .into(),
-            );
+            return Err("A conexão precisa liberar 'mensagem' para transportar o pedido de revisão.".into());
         }
         if novo.de_celula_id != solicitante_id {
             return Err(format!(
@@ -2173,12 +2170,14 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("Revise a implementação"));
-        assert!(salvo["conteudo"].as_str().unwrap().contains("Trecho selecionado"));
+        assert!(salvo["conteudo"]
+            .as_str()
+            .unwrap()
+            .contains("Trecho selecionado"));
 
-        let recebidos = c
-            .s
-            .listar_compartilhamentos(c.amb, Some(c.aud), None)
-            .unwrap();
+        let recebidos =
+            c.s.listar_compartilhamentos(c.amb, Some(c.aud), None)
+                .unwrap();
         assert_eq!(recebidos["compartilhamentos"].as_array().unwrap().len(), 1);
 
         let pedido_invertido = PedidoRevisao {
