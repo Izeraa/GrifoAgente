@@ -2,8 +2,8 @@
 //! delega ao [`Store`]; todas as regras vivem em `store.rs`. Respostas seguem o padrão dos demais
 //! módulos: `{"success": true, ...}` ou `{"success": false, "error": "..."}`.
 //!
-//! Colmeia não executa IAs: estas rotas só organizam células, redes, conexões e o registro do que
-//! circulou. Chamar provedores continua sendo trabalho do Orquestrador.
+//! A Colmeia solicita execuções ao executor compartilhado do Orquestrador; não mantém um motor
+//! próprio de inferência. Estas rotas persistem a estrutura e as mensagens de cada célula.
 
 use axum::{
     extract::{Extension, Path, Query},
