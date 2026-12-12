@@ -430,7 +430,15 @@ async function carregarChatCelula(c, box) {
   const revisar = h('button', {}, 'Revisar última resposta');
   const continuar = h('button', {}, 'Continuar');
   const corrigir = h('button', {}, 'Corrigir resposta');
-  acoes.append(enviar, revisar, continuar, corrigir);
+  const cancelarVinculoRevisao = h('button', {
+    disabled: true,
+    onclick: () => {
+      pedidoRevisaoAtivo = null;
+      cancelarVinculoRevisao.disabled = true;
+      status('Vínculo com o pedido cancelado. A próxima resposta ficará apenas no chat desta célula.', 'ok');
+    }
+  }, 'Cancelar resposta de revisão');
+  acoes.append(enviar, revisar, continuar, corrigir, cancelarVinculoRevisao);
   box.replaceChildren(
     h('h4', {}, 'Pedidos de revisão recebidos'),
     pedidosBox,
@@ -440,6 +448,7 @@ async function carregarChatCelula(c, box) {
   let pedidoRevisaoAtivo = null;
   carregarPedidosRevisao(c, pedidosBox, entrada, seletor, pedido => {
     pedidoRevisaoAtivo = pedido;
+    cancelarVinculoRevisao.disabled = false;
   });
   let mensagens = [];
   const pintar = () => {
@@ -512,6 +521,7 @@ async function carregarChatCelula(c, box) {
         });
         result = { mensagem: enviada.mensagem };
         pedidoRevisaoAtivo = null;
+        cancelarVinculoRevisao.disabled = true;
         statusChat.textContent = 'Revisão respondida e devolvida à célula solicitante · ' + ia.rotulo;
       } else {
         result = await api('POST', `/celulas/${c.id}/mensagens`, { papel: 'ia', ia_id: ia.id, conteudo: resposta });
@@ -520,6 +530,7 @@ async function carregarChatCelula(c, box) {
       mensagens.push(result.mensagem); pintar();
       await carregarPedidosRevisao(c, pedidosBox, entrada, seletor, pedido => {
         pedidoRevisaoAtivo = pedido;
+        cancelarVinculoRevisao.disabled = false;
       });
       await act(reload);
     } catch (e) {
