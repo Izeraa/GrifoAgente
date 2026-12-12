@@ -1,7 +1,7 @@
 //! AntHAT — Task Intelligence do Grifo.
 //! Gerencia tarefas/missões, ciclo de vida, persistência, contexto e continuidade.
 //! Diferente de tasks.sqlite3, que guarda jobs internos do scheduler.
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
 /// AntHAT owns the mission intent, lifecycle rules, persistence and continuity.
@@ -179,7 +179,7 @@ CREATE TABLE work_task_handoffs (
     task_id INTEGER NOT NULL,
     version INTEGER NOT NULL,
     snapshot_json TEXT NOT NULL,
-    snapshot_sha256 TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT(datetime('now')),
     UNIQUE(task_id,version),
     FOREIGN KEY(task_id) REFERENCES work_tasks(id) ON DELETE CASCADE
@@ -236,12 +236,11 @@ fn migrate_v1_to_v2(conn: &Connection) -> rusqlite::Result<()> {
     let tx = conn.unchecked_transaction()?;
     tx.execute_batch(
         "ALTER TABLE work_task_handoffs
-         ADD COLUMN snapshot_sha256 TEXT NOT NULL DEFAULT '';"
+         ADD COLUMN snapshot_sha256 TEXT NOT NULL DEFAULT '';","
     )?;
     let rows = {
-        let mut statement = tx.prepare(
-            "SELECT id,snapshot_json FROM work_task_handoffs ORDER BY id"
-        )?;
+        let mut statement =
+            tx.prepare("SELECT id,snapshot_json FROM work_task_handoffs ORDER BY id")?;
         let mapped = statement.query_map([], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
         })?;
@@ -265,7 +264,7 @@ fn migrate_v1_to_v2(conn: &Connection) -> rusqlite::Result<()> {
          BEFORE DELETE ON work_task_handoffs
          BEGIN
              SELECT RAISE(ABORT, 'Handoff versionado não pode ser excluído');
-         END;"
+         END;",
     )?;
     tx.execute_batch("PRAGMA user_version=2;")?;
     tx.commit()
@@ -889,7 +888,7 @@ mod tests {
                );
                INSERT INTO work_task_handoffs(task_id,version,snapshot_json)
                VALUES(41,1,'{"legacy":true}');
-               PRAGMA user_version=1;"#
+               PRAGMA user_version=1;"#,
         )
         .unwrap();
         drop(conn);
@@ -910,14 +909,15 @@ mod tests {
         let digest = Sha256::digest(raw.as_bytes());
         assert_eq!(hash, format!("{digest:x}"));
         assert_eq!(raw, r#"{"legacy":true}"#);
-        assert!(conn.execute(
-            "UPDATE work_task_handoffs SET snapshot_json='{}' WHERE task_id=41",
-            [],
-        ).is_err());
-        assert!(conn.execute(
-            "DELETE FROM work_task_handoffs WHERE task_id=41",
-            [],
-        ).is_err());
+        assert!(conn
+            .execute(
+                "UPDATE work_task_handoffs SET snapshot_json='{}' WHERE task_id=41",
+                [],
+            )
+            .is_err());
+        assert!(conn
+            .execute("DELETE FROM work_task_handoffs WHERE task_id=41", [],)
+            .is_err());
     }
 
     #[test]
