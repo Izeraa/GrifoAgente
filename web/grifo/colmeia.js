@@ -561,6 +561,9 @@ async function carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedi
     const pedidos = itens.filter(item =>
       item.para_celula_id === c.id && item.origem_ref.startsWith('pedido_revisao')
     );
+    const pedidosEnviados = itens.filter(item =>
+      item.de_celula_id === c.id && item.origem_ref.startsWith('pedido_revisao')
+    );
     const respostas = itens.filter(item =>
       item.para_celula_id === c.id && item.origem_ref.startsWith('resposta_revisao:')
     );
@@ -585,6 +588,14 @@ async function carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedi
           }
         }, resposta ? 'Já respondido' : 'Abrir no chat'));
     });
+    const cardsEnviados = pedidosEnviados.map(pedido => {
+      const prefixo = `resposta_revisao:${pedido.id}:ia:`;
+      const resposta = itens.find(item => item.origem_ref.startsWith(prefixo));
+      return h('article', { class: 'share' },
+        h('b', {}, `Pedido enviado para ${pedido.para_titulo}`),
+        h('small', {}, (resposta ? 'Respondido' : 'Aguardando revisão') + ' · ' + pedido.created_at),
+        h('pre', {}, pedido.conteudo));
+    });
     const cardsRespostas = respostas.map(resposta => {
       const idIa = Number(resposta.origem_ref.match(/:ia:(\d+)$/)?.[1] || 0);
       const celulaIa = S.g.celulas.find(item => item.id === resposta.de_celula_id);
@@ -597,6 +608,8 @@ async function carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedi
     caixa.replaceChildren(
       h('h5', {}, 'Pedidos recebidos'),
       ...(cardsPedidos.length ? cardsPedidos : [h('small', {}, 'Nenhum pedido de revisão recebido.')]),
+      h('h5', {}, 'Pedidos enviados'),
+      ...(cardsEnviados.length ? cardsEnviados : [h('small', {}, 'Nenhum pedido enviado por esta célula.')]),
       h('h5', {}, 'Respostas recebidas'),
       ...(cardsRespostas.length ? cardsRespostas : [h('small', {}, 'Nenhuma resposta de revisão recebida.')])
     );
