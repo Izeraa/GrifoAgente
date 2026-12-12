@@ -17,6 +17,17 @@ use super::units::{short_hash, split_units};
 use crate::storage::paths;
 
 const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_SQL: &str = "
+CREATE TABLE lego_blocks(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    position INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+    updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+);
+CREATE INDEX idx_lego_blocks_position ON lego_blocks(position);
+CREATE TABLE lego_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+";
 pub const MAX_BLOCK_BYTES: usize = 200_000;
 pub const MAX_BLOCKS: usize = 5_000;
 
@@ -159,18 +170,7 @@ impl Store {
             .map_err(s)?;
         match (version, has_tables) {
             (0, 0) => {
-                conn.execute_batch(
-                    "CREATE TABLE lego_blocks(
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        position INTEGER NOT NULL,
-                        content TEXT NOT NULL,
-                        created_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
-                        updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
-                     );
-                     CREATE INDEX idx_lego_blocks_position ON lego_blocks(position);
-                     CREATE TABLE lego_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);",
-                )
-                .map_err(s)?;
+                conn.execute_batch(SCHEMA_SQL).map_err(s)?;
                 conn.pragma_update(None, "user_version", SCHEMA_VERSION)
                     .map_err(s)?;
             }
