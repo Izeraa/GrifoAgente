@@ -96,6 +96,7 @@ B. Funções que acessam tabelas deste banco (leitura e escrita)
 - src/colmeia/store.rs:1337 pub fn compartilhar(&mut self, conexao_id: i64, novo: NovoCompartilhamento) -> R<Value>
     tabelas: colmeia_compartilhamentos: grava
     chamada por: src/colmeia/routes.rs:309 compartilhar()  [POST /api/colmeia/conexoes/{id}/compartilhar]
+    regra: rejeita os prefixos reservados `pedido_revisao`, `resposta_revisao:` e `avaliacao_revisao:`, usados somente pelos métodos oficiais de revisão.
 - src/colmeia/store.rs:1395 pub fn solicitar_revisao(&mut self, conexao_id: i64, novo: PedidoRevisao) -> R<Value>
     tabelas: colmeia_conexoes: lê; colmeia_celulas: lê; colmeia_compartilhamentos: grava
     chamada por: src/colmeia/routes.rs: solicitar_revisao()  [POST /api/colmeia/conexoes/{id}/solicitar-revisao]
