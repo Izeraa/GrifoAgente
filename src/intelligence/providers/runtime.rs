@@ -115,6 +115,28 @@ async fn probe(
 /// A principal é tentada primeiro; as alternativas explícitas são testadas
 /// na ordem salva. O fallback ocorre antes de iniciar a geração, nunca no meio
 /// de uma resposta já transmitida ao usuário.
+/// Resolve uma conexão escolhida explicitamente por uma célula da Colmeia.
+/// Não aplica fallback silencioso: a célula pediu esta IA, então indisponibilidade é erro.
+pub async fn select_provider(provider_id: i64) -> Result<AgentConfig, String> {
+    let records = tokio::task::spawn_blocking(
+        crate::intelligence::providers::store::list_provider_connections,
+    )
+    .await
+    .map_err(|_| "Falha ao consultar conexões cadastradas.".to_string())?
+    .map_err(|_| "Falha ao consultar conexões cadastradas no SQLite.".to_string())?;
+    let record = records
+        .iter()
+        .find(|record| record.id == provider_id)
+        .ok_or_else(|| format!("A conexão de IA #{provider_id} não existe mais."))?;
+    if !eligible(record, true) {
+        return Err(format!("{} está desabilitada ou não pode ser usada explicitamente.", record.name));
+    }
+    let secrets = secrets().await?;
+    let config = build_config(record, &secrets)?;
+    probe(record, &config).await?;
+    Ok(config)
+}
+
 pub async fn select() -> Result<Option<AgentConfig>, String> {
     let selection = tokio::task::spawn_blocking(crate::intelligence::orchestrator::load)
         .await
