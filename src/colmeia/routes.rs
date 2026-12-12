@@ -437,6 +437,14 @@ mod tests {
         )
         .await;
         assert_eq!(st, 200, "{r}");
+        let ia_prog = r["ia"]["id"].as_i64().unwrap();
+        let (st, r) = post(
+            &format!("/api/colmeia/celulas/{plan}/ias"),
+            json!({"rotulo": "Revisora", "papel": "auditoria"}),
+        )
+        .await;
+        assert_eq!(st, 200, "{r}");
+        let ia_estrangeira = r["ia"]["id"].as_i64().unwrap();
         let (_, r) = post(
             &format!("/api/colmeia/ambientes/{amb}/redes"),
             json!({"nome": "Testes"}),
@@ -449,12 +457,42 @@ mod tests {
         )
         .await;
         assert_eq!(st, 200);
-        let (st, _) = post(
+        let (st, r) = post(
             &format!("/api/colmeia/celulas/{prog}/mensagens"),
             json!({"papel": "usuario", "conteudo": "oi"}),
         )
         .await;
-        assert_eq!(st, 200);
+        assert_eq!(st, 200, "{r}");
+        let mensagem_usuario = r["mensagem"]["id"].as_i64().unwrap();
+        let (st, r) = post(
+            &format!("/api/colmeia/celulas/{prog}/mensagens"),
+            json!({"papel": "ia", "ia_id": ia_prog, "conteudo": "resposta da IA"}),
+        )
+        .await;
+        assert_eq!(st, 200, "{r}");
+        let mensagem_ia = r["mensagem"]["id"].as_i64().unwrap();
+        assert_eq!(r["mensagem"]["papel"], "ia");
+        assert_eq!(r["mensagem"]["ia_id"], ia_prog);
+        let (st, r) = post(
+            &format!("/api/colmeia/celulas/{prog}/mensagens"),
+            json!({"papel": "sistema", "conteudo": "Falha simulada"}),
+        )
+        .await;
+        assert_eq!(st, 200, "{r}");
+        let mensagem_sistema = r["mensagem"]["id"].as_i64().unwrap();
+
+        let (st, r) = post(
+            &format!("/api/colmeia/celulas/{prog}/mensagens"),
+            json!({"papel": "ia", "ia_id": ia_estrangeira, "conteudo": "não pode entrar"}),
+        )
+        .await;
+        assert_eq!(st, 400, "uma IA de outra célula não pode assinar a mensagem: {r}");
+        let (st, r) = post(
+            &format!("/api/colmeia/celulas/{prog}/mensagens"),
+            json!({"papel": "desconhecido", "conteudo": "papel inválido"}),
+        )
+        .await;
+        assert_eq!(st, 400, "papéis fora do contrato devem ser rejeitados: {r}");
 
         let (st, g) = get(format!("/api/colmeia/ambientes/{amb}")).await;
         assert_eq!(st, 200);
@@ -464,8 +502,25 @@ mod tests {
         assert_eq!(g["celulas"][1]["redes"], json!([rede]));
         let (_, h) = get(format!("/api/colmeia/ambientes/{amb}/compartilhamentos")).await;
         assert_eq!(h["compartilhamentos"].as_array().unwrap().len(), 1);
-        let (_, m) = get(format!("/api/colmeia/celulas/{prog}/mensagens")).await;
+        let (st, m) = get(format!("/api/colmeia/celulas/{prog}/mensagens")).await;
+        assert_eq!(st, 200);
+        assert_eq!(m["mensagens"].as_array().unwrap().len(), 3);
+        assert_eq!(m["mensagens"][0]["id"], mensagem_usuario);
+        assert_eq!(m["mensagens"][0]["papel"], "usuario");
         assert_eq!(m["mensagens"][0]["conteudo"], "oi");
+        assert_eq!(m["mensagens"][1]["id"], mensagem_ia);
+        assert_eq!(m["mensagens"][1]["papel"], "ia");
+        assert_eq!(m["mensagens"][1]["ia_id"], ia_prog);
+        assert_eq!(m["mensagens"][2]["id"], mensagem_sistema);
+        assert_eq!(m["mensagens"][2]["papel"], "sistema");
+
+        let (st, pagina) = get(format!(
+            "/api/colmeia/celulas/{prog}/mensagens?depois_de={mensagem_usuario}&limite=1"
+        ))
+        .await;
+        assert_eq!(st, 200);
+        assert_eq!(pagina["mensagens"].as_array().unwrap().len(), 1);
+        assert_eq!(pagina["mensagens"][0]["id"], mensagem_ia);
         let (_, f) = get(format!("/api/colmeia/celulas/{prog}/funcoes")).await;
         assert_eq!(f["funcoes"].as_array().unwrap().len(), 2);
 
