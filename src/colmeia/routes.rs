@@ -18,7 +18,7 @@ use std::path::PathBuf;
 
 use super::store::{
     AtualizaCelula, AtualizaConexao, AtualizaLayout, NovaCelula, NovaConexao, NovaIa, NovaMensagem,
-    NovoCompartilhamento, PedidoRevisao, Store,
+    NovoCompartilhamento, PedidoRevisao, RespostaRevisao, Store,
 };
 use crate::intelligence::config::SharedConfig;
 
@@ -77,6 +77,10 @@ pub fn routes() -> Router<SharedConfig> {
         .route(
             "/api/colmeia/conexoes/{id}/solicitar-revisao",
             post(solicitar_revisao),
+        )
+        .route(
+            "/api/colmeia/compartilhamentos/{id}/responder-revisao",
+            post(responder_revisao),
         )
 }
 
@@ -328,6 +332,17 @@ async fn solicitar_revisao(
 ) -> Response {
     executar(ext, move |s| {
         Ok(json!({ "pedido": s.solicitar_revisao(id, b)? }))
+    })
+    .await
+}
+
+async fn responder_revisao(
+    ext: Ext,
+    Path(id): Path<i64>,
+    Json(b): Json<RespostaRevisao>,
+) -> Response {
+    executar(ext, move |s| {
+        s.responder_revisao(id, b.ia_id, &b.conteudo)
     })
     .await
 }
