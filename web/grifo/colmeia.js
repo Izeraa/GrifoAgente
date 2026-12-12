@@ -599,8 +599,8 @@ async function carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedi
         h('pre', {}, pedido.conteudo));
     });
     const cardsRespostas = respostas.map(resposta => {
-      const idIa = Number(resposta.origem_ref.match(/:ia:(\\d+)$/)?.[1] || 0);
-      const pedidoId = Number(resposta.origem_ref.match(/^resposta_revisao:(\\d+):ia:/)?.[1] || 0);
+      const idIa = Number(resposta.origem_ref.match(/:ia:(\d+)$/)?.[1] || 0);
+      const pedidoId = Number(resposta.origem_ref.match(/^resposta_revisao:(\d+):ia:/)?.[1] || 0);
       const celulaIa = S.g.celulas.find(item => item.id === resposta.de_celula_id);
       const ia = celulaIa?.ias.find(item => item.id === idIa);
       const aceita = itens.some(item => item.origem_ref === `avaliacao_revisao:${pedidoId}:aceita`);
@@ -633,7 +633,7 @@ async function carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedi
                 () => api('POST', `/conexoes/${resposta.conexao_id}/solicitar-revisao`, {
                   de_celula_id: c.id,
                   instrucao: 'Esclareça a resposta anterior e responda à dúvida indicada pela célula solicitante.',
-                  contexto: 'Resposta anterior da revisão:\\n' + resposta.conteudo + '\\n\\nDúvida da solicitante:\\n' + esclarecimentoTexto,
+                  contexto: 'Resposta anterior da revisão:\n' + resposta.conteudo + '\n\nDúvida da solicitante:\n' + esclarecimentoTexto,
                   origem_ref: `rodada_revisao:${resposta.id}`
                 }),
                 'Pedido de esclarecimento enviado como nova rodada de revisão.'
