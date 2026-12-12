@@ -73,11 +73,27 @@ Bancos legados e bancos em backup devem ser identificados como tais. Sua presen�
 
 AUTOMAÇÃO E ESTADO REAL
 
-O trio documental é uma exigência do projeto. Isso não significa, por si só, que a automação atual já consiga verificar todos os bancos e documentos.
+O workflow .github/workflows/rust-validation.yml executa
+python3 scripts/gerar-verdades-database.py --check em pushes e pull requests para main,
+antes das verificações Rust.
 
-Só afirmar que testes, scripts ou CI garantem o contrato quando essa verificação existir, estiver atualizada e for executada no fluxo de integração contínua. Até lá, registrar a lacuna como trabalho pendente e não apresentar uma regra desejada como garantia técnica já implementada.
+O --check confere:
+- se todos os bancos Active e PerWorkspace do catálogo estão mapeados em OWNERS e ORDER;
+- se os bancos conhecidos têm correspondência entre catálogo, tabelas do DDL e documentação;
+- se o trio +sql, +regras e +FUNCOES existe e não está vazio para cada schema conhecido, incluindo os modelos Tree e LEGO;
+- se o arquivo +sql contém as instruções DDL extraídas do código;
+- se as referências curadas e as rotas reconhecidas possuem evidências estáticas;
+- se o schema extraído pode ser criado em SQLite temporário e passa por integrity_check, foreign_key_check e user_version.
 
-O verificador scripts/gerar-verdades-database.py e os testes relacionados precisam ser auditados e validados antes de serem descritos como garantia automática. A execução local de um script não equivale à sua execução no CI.
+LIMITES DO VERIFICADOR
+
+- +regras.txt e +FUNCOES.txt são verificados quanto à existência e conteúdo não vazio; o --check ainda não prova que toda regra ou descrição de função continua semanticamente atualizada.
+- A análise de funções e rotas é estática. SQL dinâmico, chamadas indiretas e formatos não reconhecidos podem escapar.
+- Bancos em estado Planned ou Quarantine não são tratados como bancos ativos documentados pelo gerador.
+- O modelo Tree/LEGO representa o schema comum; não inspeciona o conteúdo de cada arquivo de loja ou árvore real.
+- --check cria bancos temporários fora do repositório para validar o DDL, mas não escreve nos bancos reais nem nos documentos versionados.
+
+A automação reduz divergências detectáveis, mas não substitui revisão humana das regras de negócio e do mapa de funções após mudanças no comportamento.
 
 CRITÉRIO DE VERDADE
 
