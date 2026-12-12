@@ -437,7 +437,10 @@ async function carregarChatCelula(c, box) {
     h('label', {}, 'IA responsável', seletor),
     statusChat, historico, entrada, acoes
   );
-  carregarPedidosRevisao(c, pedidosBox, entrada, seletor);
+  let pedidoRevisaoAtivo = null;
+  carregarPedidosRevisao(c, pedidosBox, entrada, seletor, pedido => {
+    pedidoRevisaoAtivo = pedido;
+  });
   let mensagens = [];
   const pintar = () => {
     historico.replaceChildren(...mensagens.map(m => h('article', { class: 'msg ' + m.papel },
@@ -501,9 +504,23 @@ async function carregarChatCelula(c, box) {
       }
       if (buffer.trim()) processarFrame(buffer);
       if (!resposta.trim()) throw new Error('A IA encerrou sem produzir uma resposta.');
-      const result = await api('POST', `/celulas/${c.id}/mensagens`, { papel: 'ia', ia_id: ia.id, conteudo: resposta });
+      let result;
+      if (pedidoRevisaoAtivo) {
+        const enviada = await api('POST', `/compartilhamentos/${pedidoRevisaoAtivo.id}/responder-revisao`, {
+          ia_id: ia.id,
+          conteudo: resposta
+        });
+        result = { mensagem: enviada.mensagem };
+        pedidoRevisaoAtivo = null;
+        statusChat.textContent = 'Revisão respondida e devolvida à célula solicitante · ' + ia.rotulo;
+      } else {
+        result = await api('POST', `/celulas/${c.id}/mensagens`, { papel: 'ia', ia_id: ia.id, conteudo: resposta });
+        statusChat.textContent = 'Resposta concluída · ' + ia.rotulo;
+      }
       mensagens.push(result.mensagem); pintar();
-      statusChat.textContent = 'Resposta concluída · ' + ia.rotulo;
+      await carregarPedidosRevisao(c, pedidosBox, entrada, seletor, pedido => {
+        pedidoRevisaoAtivo = pedido;
+      });
       await act(reload);
     } catch (e) {
       statusChat.textContent = 'Erro: ' + e.message;
@@ -524,27 +541,52 @@ async function carregarChatCelula(c, box) {
   corrigir.onclick = () => { const a = ultimaIA(); if (a) enviarPrompt('Verifique e corrija os problemas da resposta anterior. Explique brevemente as correções.\n\nResposta anterior:\n' + a); };
 }
 
-async function carregarPedidosRevisao(c, caixa, entrada, seletor) {
+async function carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedido) {
   try {
-    const r = await api('GET', `/ambientes/${S.id}/compartilhamentos?celula_id=${c.id}&limite=200`);
-    const pedidos = (r.compartilhamentos || []).filter(item =>
+    const r = await api('GET', \`/ambientes/\${S.id}/compartilhamentos?celula_id=\${c.id}&limite=200\`);
+    const itens = r.compartilhamentos || [];
+    const pedidos = itens.filter(item =>
       item.para_celula_id === c.id && item.origem_ref.startsWith('pedido_revisao')
     );
-    caixa.replaceChildren(...(pedidos.length ? pedidos.map(pedido => {
-      const card = h('article', { class: 'share' },
-        h('b', {}, `Pedido de ${pedido.de_titulo}`),
-        h('small', {}, pedido.created_at + (pedido.origem_ref ? ' · ' + pedido.origem_ref : '')),
+    const respostas = itens.filter(item =>
+      item.para_celula_id === c.id && item.origem_ref.startsWith('resposta_revisao:')
+    );
+    const cardsPedidos = pedidos.map(pedido => {
+      const prefixo = \`resposta_revisao:\${pedido.id}:ia:\`;
+      const resposta = itens.find(item => item.origem_ref.startsWith(prefixo));
+      return h('article', { class: 'share' },
+        h('b', {}, \`Pedido de \${pedido.de_titulo}\`),
+        h('small', {}, (resposta ? 'Respondido' : 'Pendente') + ' · ' + pedido.created_at),
         h('pre', {}, pedido.conteudo),
-        h('button', { class: 'pri', onclick: () => {
-          entrada.value = 'Analise este pedido de revisão. Responda considerando a instrução e o contexto compartilhado abaixo. Não presuma acesso a arquivos ou informações que não foram fornecidos.\n\n' + pedido.conteudo;
-          // Pedido recebido não escolhe uma IA implicitamente: a revisora deve selecionar uma.
-          seletor.value = '';
-          entrada.focus();
-          entrada.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          status('Pedido carregado no chat. Escolha explicitamente a IA revisora antes de enviar.', 'ok');
-        } }, 'Abrir no chat'));
-      return card;
-    }) : [h('small', {}, 'Nenhum pedido de revisão recebido por esta célula.')]));
+        h('button', {
+          class: 'pri',
+          disabled: !!resposta,
+          onclick: () => {
+            selecionarPedido(pedido);
+            entrada.value = 'Analise este pedido de revisão. Responda considerando a instrução e o contexto compartilhado abaixo. Não presuma acesso a arquivos ou informações que não foram fornecidos.\n\n' + pedido.conteudo;
+            // A IA não é escolhida implicitamente: a revisora precisa selecioná-la.
+            seletor.value = '';
+            entrada.focus();
+            entrada.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            status('Pedido carregado no chat. Escolha explicitamente a IA revisora antes de enviar.', 'ok');
+          }
+        }, resposta ? 'Já respondido' : 'Abrir no chat'));
+    });
+    const cardsRespostas = respostas.map(resposta => {
+      const idIa = Number(resposta.origem_ref.match(/:ia:(\d+)$/)?.[1] || 0);
+      const celulaIa = S.g.celulas.find(item => item.id === resposta.de_celula_id);
+      const ia = celulaIa?.ias.find(item => item.id === idIa);
+      return h('article', { class: 'share' },
+        h('b', {}, \`Resposta de \${resposta.de_titulo}\`),
+        h('small', {}, \`IA: \${ia?.rotulo || (idIa ? 'registro #' + idIa : 'não identificada')} · \${resposta.created_at}\`),
+        h('pre', {}, resposta.conteudo));
+    });
+    caixa.replaceChildren(
+      h('h5', {}, 'Pedidos recebidos'),
+      ...(cardsPedidos.length ? cardsPedidos : [h('small', {}, 'Nenhum pedido de revisão recebido.')]),
+      h('h5', {}, 'Respostas recebidas'),
+      ...(cardsRespostas.length ? cardsRespostas : [h('small', {}, 'Nenhuma resposta de revisão recebida.')])
+    );
   } catch (e) {
     caixa.replaceChildren(h('small', {}, 'Não foi possível carregar os pedidos: ' + e.message));
   }
