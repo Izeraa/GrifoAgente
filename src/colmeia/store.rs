@@ -2150,6 +2150,68 @@ mod tests {
     }
 
     #[test]
+    fn review_request_uses_review_edge_in_reverse_and_records_explicit_context() {
+        let mut c = cena();
+        let revisa = id(&c
+            .s
+            .criar_conexao(
+                c.amb,
+                NovaConexao {
+                    compartilha: Some("mensagem".into()),
+                    ..conexao(c.aud, c.prog, "revisa")
+                },
+            )
+            .unwrap());
+        let pedido = PedidoRevisao {
+            de_celula_id: c.prog,
+            instrucao: "Revise a implementação e aponte riscos.".into(),
+            contexto: "Trecho selecionado: fn processar() {}".into(),
+            origem_ref: "mensagem 12".into(),
+        };
+        let salvo = c.s.solicitar_revisao(revisa, pedido).unwrap();
+        assert_eq!(salvo["de_celula_id"], c.prog);
+        assert_eq!(salvo["para_celula_id"], c.aud);
+        assert_eq!(salvo["tipo"], "mensagem");
+        assert_eq!(salvo["origem_ref"], "pedido_revisao: mensagem 12");
+        assert!(salvo["conteudo"].as_str().unwrap().contains("Revise a implementação"));
+        assert!(salvo["conteudo"].as_str().unwrap().contains("Trecho selecionado"));
+
+        let recebidos = c
+            .s
+            .listar_compartilhamentos(c.amb, Some(c.aud), None)
+            .unwrap();
+        assert_eq!(recebidos["compartilhamentos"].as_array().unwrap().len(), 1);
+
+        let pedido_invertido = PedidoRevisao {
+            de_celula_id: c.aud,
+            instrucao: "Revisar".into(),
+            contexto: "Contexto".into(),
+            origem_ref: String::new(),
+        };
+        assert!(c
+            .s
+            .solicitar_revisao(revisa, pedido_invertido)
+            .unwrap_err()
+            .contains("quem solicita"));
+
+        let envia = id(&c
+            .s
+            .criar_conexao(c.amb, conexao(c.plan, c.prog, "envia"))
+            .unwrap());
+        let pedido_na_conexao_errada = PedidoRevisao {
+            de_celula_id: c.prog,
+            instrucao: "Revisar".into(),
+            contexto: "Contexto".into(),
+            origem_ref: String::new(),
+        };
+        assert!(c
+            .s
+            .solicitar_revisao(envia, pedido_na_conexao_errada)
+            .unwrap_err()
+            .contains("tipo 'revisa'"));
+    }
+
+    #[test]
     fn nothing_is_shared_until_the_user_allows_it_and_direction_is_respected() {
         let mut c = cena();
         let envia = id(&c
