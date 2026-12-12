@@ -9,7 +9,12 @@ use std::path::{Path, PathBuf};
 
 const REGISTRY: &str = "DATABASE-REGISTRY.txt";
 const RULES: &str = "DATABASE-RULES.txt";
-const SUPPORTED_SCHEMA_VERSION: i64 = 1;
+fn supported_schema_version(path: &Path) -> i64 {
+    match path.file_name().and_then(|name| name.to_str()) {
+        Some(name) if name == crate::storage::paths::DB_WORK_TASKS => 2,
+        _ => 1,
+    }
+}
 /// Primeira linha dos arquivos `+regras.txt` e `+FUNCOES.txt` GERADOS por este módulo. Um arquivo
 /// cuja primeira linha seja outra (documentação curada ou verificada à mão) nunca é sobrescrito.
 const GENERATED_RULES_HEADER: &str = "GRIFO AGENT — REGRAS DO BANCO";
@@ -159,9 +164,10 @@ pub fn inspect_database(path: &Path) -> Result<String, String> {
     let version: i64 = conn
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(|e| format!("user_version: {e}"))?;
-    if version != SUPPORTED_SCHEMA_VERSION {
+    let expected_version = supported_schema_version(path);
+    if version != expected_version {
         return Err(format!(
-            "Schema version {version} não reconhecida; versão documentável: {SUPPORTED_SCHEMA_VERSION}. Nenhuma alteração foi feita."
+            "Schema version {version} não reconhecida para este banco; versão documentável: {expected_version}. Nenhuma alteração foi feita."
         ));
     }
 
@@ -410,7 +416,7 @@ fn refresh_directory(database_dir: &Path, documentation_root: &Path) -> Result<u
     let mut registry = String::from(
         "GRIFO AGENT — DATABASE REGISTRY\n\n\
          Os bancos SQLite são a fonte técnica de verdade. A documentação é derivada.\n\
-         Apenas user_version=1 é inspecionado como schema conhecido nesta versão.\n\
+         Schemas conhecidos: user_version=1 nos bancos gerais e user_version=2 em work_tasks.sqlite3.\n\
          Bancos em bkp/, backups/ e grifo.sqlite3 legado são excluídos.\n\
          Os TXT ficam em docs/verdades/Database/, espelhando subpastas de origem.\n\n",
     );
@@ -421,7 +427,7 @@ fn refresh_directory(database_dir: &Path, documentation_root: &Path) -> Result<u
         let label = relative.to_string_lossy();
         let spec = semantic_spec(database_dir, &path);
         match user_version(&path) {
-            Ok(version) if version == SUPPORTED_SCHEMA_VERSION => match inspect_database(&path) {
+            Ok(version) if version == supported_schema_version(&path) => match inspect_database(&path) {
                 Ok(sql) => {
                     let docs = write_triplet(
                         database_dir,
@@ -456,8 +462,9 @@ fn refresh_directory(database_dir: &Path, documentation_root: &Path) -> Result<u
             },
             Ok(version) => {
                 let report = format!(
-                    "SCHEMA NÃO RECONHECIDO\nBanco: {}\nuser_version: {version}\nVersão documentável: {SUPPORTED_SCHEMA_VERSION}\n\nA Database Intelligence não enumerou tabelas nem dados. Não migrar ou escrever neste banco até identificar seu contrato.\n",
-                    path.display()
+                    "SCHEMA NÃO RECONHECIDO\nBanco: {}\nuser_version: {version}\nVersão documentável para este banco: {}\n\nA Database Intelligence não enumerou tabelas nem dados. Não migrar ou escrever neste banco até identificar seu contrato.\n",
+                    path.display(),
+                    supported_schema_version(&path)
                 );
                 let docs = write_triplet(
                     database_dir,
@@ -720,12 +727,18 @@ mod tests {
 
         let sql = fs::read_to_string(&sql_path)
             .unwrap_or_else(|e| panic!("Falta {}: {e}", sql_path.display()));
+        let documented_version = sql
+            .lines()
+            .find_map(|line| line.strip_prefix("user_version: "))
+            .and_then(|value| value.parse::<i64>().ok());
+        let expected_version = if stem == "work_tasks" { 2 } else { 1 };
         assert!(
             sql.starts_with("GRIFO AGENT — CONTRATO FÍSICO SQLITE")
-                && sql.contains("user_version: 1")
+                && documented_version == Some(expected_version)
                 && sql.contains("integrity_check: ok"),
-            "{} precisa conter contrato físico validado (user_version=1 e integrity_check=ok)",
-            sql_path.display()
+            "{} precisa conter contrato físico validado (user_version={} e integrity_check=ok)",
+            sql_path.display(),
+            expected_version
         );
 
         let rules = fs::read_to_string(&rules_path)
