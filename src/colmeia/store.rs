@@ -289,6 +289,12 @@ pub struct RespostaRevisao {
     pub conteudo: String,
 }
 
+#[derive(Debug, Default, Deserialize)]
+pub struct AvaliacaoRevisao {
+    #[serde(default)]
+    pub comentario: String,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct NovaMensagem {
     pub papel: String,
@@ -1595,6 +1601,154 @@ impl Store {
             json!({ "mensagem": mensagem, "resposta": resposta, "pedido_id": pedido_id, "ia_id": ia_id }),
         )
     }
+    /// Registra que a célula solicitante aceitou uma resposta de revisão.
+    /// A avaliação é um evento de histórico, não altera nem apaga o pedido ou a resposta.
+    pub fn aceitar_revisao(&mut self, resposta_id: i64, comentario: &str) -> R<Value> {
+        let comentario = texto(comentario, "O comentário", 4_000, false)?;
+        let (
+            ambiente_id,
+            revisor_id,
+            solicitante_id,
+            conexao_id,
+            tipo_resposta,
+            origem_ref,
+        ) = self
+            .conn
+            .query_row(
+                "SELECT ambiente_id, de_celula_id, para_celula_id, conexao_id, tipo, origem_ref
+                 FROM colmeia_compartilhamentos WHERE id=?1",
+                [resposta_id],
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, Option<i64>>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, String>(5)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| format!("A resposta de revisão {resposta_id} não existe."))?;
+        let partes: Vec<&str> = origem_ref.split(':').collect();
+        if tipo_resposta != "mensagem"
+            || partes.len() != 4
+            || partes[0] != "resposta_revisao"
+            || partes[2] != "ia"
+            || partes[3].parse::<i64>().is_err()
+        {
+            return Err("O compartilhamento informado não é uma resposta de revisão válida.".into());
+        }
+        let pedido_id = partes[1]
+            .parse::<i64>()
+            .map_err(|_| "A referência da resposta não contém um pedido válido.")?;
+        let (
+            ambiente_pedido,
+            solicitante_pedido,
+            revisor_pedido,
+            conexao_pedido,
+            tipo_pedido,
+            origem_pedido,
+            conteudo_pedido,
+        ) = self
+            .conn
+            .query_row(
+                "SELECT ambiente_id, de_celula_id, para_celula_id, conexao_id, tipo, origem_ref, conteudo
+                 FROM colmeia_compartilhamentos WHERE id=?1",
+                [pedido_id],
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, Option<i64>>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, String>(5)?,
+                        r.get::<_, String>(6)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| format!("O pedido de revisão {pedido_id} não existe."))?;
+        if ambiente_pedido != ambiente_id
+            || solicitante_pedido != solicitante_id
+            || revisor_pedido != revisor_id
+            || conexao_pedido != conexao_id
+            || tipo_pedido != "mensagem"
+            || !origem_pedido.starts_with("pedido_revisao")
+            || !conteudo_pedido.starts_with("PEDIDO DE REVISÃO\nInstrução:")
+        {
+            return Err("A resposta não corresponde ao pedido de revisão original.".into());
+        }
+        if let Some(conexao_id) = conexao_id {
+            let conexao_valida: i64 = self
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM colmeia_conexoes
+                     WHERE id=?1 AND ambiente_id=?2 AND origem_id=?3 AND destino_id=?4
+                       AND tipo='revisa'",
+                    params![conexao_id, ambiente_id, revisor_id, solicitante_id],
+                    |r| r.get(0),
+                )
+                .map_err(db)?;
+            if conexao_valida == 0 {
+                return Err("A conexão original não corresponde a esta resposta de revisão.".into());
+            }
+        }
+        for celula in [solicitante_id, revisor_id] {
+            if self.celula_basica(celula)?.1 != "ativa" {
+                return Err("Células arquivadas não podem avaliar pedidos de revisão.".into());
+            }
+        }
+
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(db)?;
+        let origem_ref = format!("avaliacao_revisao:{pedido_id}:aceita");
+        let ja_avaliada: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM colmeia_compartilhamentos
+                 WHERE ambiente_id=?1 AND origem_ref=?2",
+                params![ambiente_id, origem_ref],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
+        if ja_avaliada > 0 {
+            return Err("Esta resposta de revisão já foi aceita.".into());
+        }
+        let conteudo = if comentario.is_empty() {
+            "AVALIAÇÃO DE REVISÃO\nStatus: aceita".to_string()
+        } else {
+            format!("AVALIAÇÃO DE REVISÃO\nStatus: aceita\nComentário: {comentario}")
+        };
+        tx.execute(
+            "INSERT INTO colmeia_compartilhamentos
+             (ambiente_id, conexao_id, de_celula_id, para_celula_id, tipo, conteudo, origem_ref)
+             VALUES(?1, ?2, ?3, ?4, 'mensagem', ?5, ?6)",
+            params![
+                ambiente_id,
+                conexao_id,
+                solicitante_id,
+                revisor_id,
+                conteudo,
+                origem_ref
+            ],
+        )
+        .map_err(db)?;
+        let avaliacao_id = tx.last_insert_rowid();
+        tx.commit().map_err(db)?;
+
+        Ok(self
+            .compartilhamentos_json(ambiente_id, None, Some(avaliacao_id), 1)?
+            .into_iter()
+            .next()
+            .unwrap_or(Value::Null))
+    }
+
     fn compartilhamentos_json(
         &self,
         ambiente_id: i64,
