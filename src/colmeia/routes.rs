@@ -17,8 +17,8 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 use super::store::{
-    AtualizaCelula, AtualizaConexao, AtualizaLayout, NovaCelula, NovaConexao, NovaIa, NovaMensagem,
-    AvaliacaoRevisao, NovoCompartilhamento, PedidoRevisao, RespostaRevisao, Store,
+    AtualizaCelula, AtualizaConexao, AtualizaLayout, AvaliacaoRevisao, NovaCelula, NovaConexao,
+    NovaIa, NovaMensagem, NovoCompartilhamento, PedidoRevisao, RespostaRevisao, Store,
 };
 use crate::intelligence::config::SharedConfig;
 
