@@ -1621,7 +1621,8 @@ mod workspace_tool_tests {
     fn chat_request_keeps_global_routing_when_provider_is_omitted() {
         let request: super::ChatRequest = serde_json::from_value(json!({
             "messages": [{"role":"user","content":"oi"}]
-        })).unwrap();
+        }))
+        .unwrap();
         assert_eq!(request.provider_id, None);
     }
 
@@ -1630,7 +1631,8 @@ mod workspace_tool_tests {
         let request: super::ChatRequest = serde_json::from_value(json!({
             "messages": [{"role":"user","content":"oi"}],
             "provider_id": 42
-        })).unwrap();
+        }))
+        .unwrap();
         assert_eq!(request.provider_id, Some(42));
     }
 
