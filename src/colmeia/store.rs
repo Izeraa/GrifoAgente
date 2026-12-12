@@ -1500,7 +1500,7 @@ impl Store {
             .ok_or_else(|| format!("O pedido de revisão {pedido_id} não existe."))?;
         if !origem_ref.starts_with("pedido_revisao")
             || tipo != "mensagem"
-            || !conteudo_pedido.starts_with("PEDIDO DE REVISÃO\\nInstrução:")
+            || !conteudo_pedido.starts_with("PEDIDO DE REVISÃO\nInstrução:")
         {
             return Err("O compartilhamento informado não é um pedido de revisão válido.".into());
         }
