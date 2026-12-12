@@ -156,10 +156,10 @@ function drawCells() {
     const estilo = [cor && HEX.test(cor) ? 'fill:' + cor : '', ativa ? 'stroke:' + redeCor(...ativa) : ''].filter(Boolean).join(';');
     const ias = c.ias.map(i => i.rotulo).join(' · ');
     const previaUsuario = c.ultima_mensagem_usuario
-      ? 'Você: ' + clip(c.ultima_mensagem_usuario.replace(/\s+/g, ' '), Math.max(12, Math.floor(w / 5.8)))
+      ? 'Você: ' + clip(c.ultima_mensagem_usuario.replace(/\s+/g, ' '), Math.max(8, Math.floor(w / 12)))
       : '💬 sem mensagem';
     const previaIa = c.ultima_mensagem_ia
-      ? 'IA: ' + clip(c.ultima_mensagem_ia.replace(/\s+/g, ' '), Math.max(12, Math.floor(w / 5.8)))
+      ? 'IA: ' + clip(c.ultima_mensagem_ia.replace(/\s+/g, ' '), Math.max(8, Math.floor(w / 12)))
       : (ias ? 'IA aguardando resposta' : 'sem IA associada');
     return h('g', {
       class: ['cell', c.estado === 'arquivada' && 'arq', sel && 'sel', S.origem === c.id && 'origem', fora && 'dim', dentro && 'rede'].filter(Boolean).join(' '),
@@ -171,9 +171,9 @@ function drawCells() {
       c.indice ? h('text', { class: 'ix', x: w / 2, y: a * .24 }, '§ ' + c.indice) : null,
       h('text', { class: 'ti', x: w / 2, y: a * .44 }, clip(c.titulo, Math.floor(w / 9))),
       c.funcao ? h('text', { class: 'fn', x: w / 2, y: a * .6 }, clip(c.funcao.split('\n')[0], Math.floor(w / 7))) : null,
-      h('text', { class: 'chat-preview user chat-open', 'data-chat-open': true, x: w / 2, y: a * .74 }, previaUsuario,
+      h('text', { class: 'chat-preview user chat-open', 'data-chat-open': true, x: w / 2, y: a * .69 }, previaUsuario,
         h('title', {}, c.ultima_mensagem_usuario || 'Abrir conversa da célula')),
-      h('text', { class: 'chat-preview assistant chat-open', 'data-chat-open': true, x: w / 2, y: a * .86 }, previaIa,
+      h('text', { class: 'chat-preview assistant chat-open', 'data-chat-open': true, x: w / 2, y: a * .79 }, previaIa,
         h('title', {}, c.ultima_mensagem_ia || ias || 'Abrir conversa da célula')),
     );
   }));
