@@ -552,9 +552,7 @@ mod tests {
         assert_eq!(st, 200, "{conexao_revisao}");
         let conexao_revisao_id = conexao_revisao["conexao"]["id"].as_i64().unwrap();
         let (st, pedido) = post(
-            &format!(
-                "/api/colmeia/conexoes/{conexao_revisao_id}/solicitar-revisao"
-            ),
+            &format!("/api/colmeia/conexoes/{conexao_revisao_id}/solicitar-revisao"),
             json!({
                 "de_celula_id": prog,
                 "instrucao": "Revise a solução e procure casos extremos.",
@@ -572,11 +570,14 @@ mod tests {
         ))
         .await;
         assert_eq!(st, 200);
-        assert!(caixa_entrada["compartilhamentos"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|item| item["origem_ref"] == format!("pedido_revisao: mensagem {mensagem_usuario}")));
+        assert!(
+            caixa_entrada["compartilhamentos"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["origem_ref"]
+                    == format!("pedido_revisao: mensagem {mensagem_usuario}"))
+        );
         let (_, f) = get(format!("/api/colmeia/celulas/{prog}/funcoes")).await;
         assert_eq!(f["funcoes"].as_array().unwrap().len(), 2);
 
