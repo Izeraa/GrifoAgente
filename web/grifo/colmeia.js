@@ -556,103 +556,111 @@ async function carregarChatCelula(c, box) {
 
 async function carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedido) {
   try {
-    const r = await api('GET', \`/ambientes/\${S.id}/compartilhamentos?celula_id=\${c.id}&limite=200\`);
+    const r = await api('GET', '/ambientes/' + S.id + '/compartilhamentos?celula_id=' + c.id + '&limite=200');
     const itens = r.compartilhamentos || [];
-    const pedidos = itens.filter(item =>
-      item.para_celula_id === c.id && item.origem_ref.startsWith('pedido_revisao')
+    const pedidos = itens.filter(item => String(item.origem_ref || '').startsWith('pedido_revisao'));
+    const respostas = itens.filter(item => String(item.origem_ref || '').startsWith('resposta_revisao:'));
+    const pedidosPorResposta = new Map();
+    for (const pedido of pedidos) {
+      const pai = String(pedido.origem_ref || '').match(/rodada_revisao:(\d+)/);
+      if (!pai) continue;
+      const lista = pedidosPorResposta.get(Number(pai[1])) || [];
+      lista.push(pedido);
+      pedidosPorResposta.set(Number(pai[1]), lista);
+    }
+    const respostaDoPedido = pedido => respostas.find(item =>
+      String(item.origem_ref || '').startsWith('resposta_revisao:' + pedido.id + ':ia:')
     );
-    const pedidosEnviados = itens.filter(item =>
-      item.de_celula_id === c.id && item.origem_ref.startsWith('pedido_revisao')
+    const avaliacaoDoPedido = pedido => itens.find(item =>
+      item.origem_ref === 'avaliacao_revisao:' + pedido.id + ':aceita'
     );
-    const respostas = itens.filter(item =>
-      item.para_celula_id === c.id && item.origem_ref.startsWith('resposta_revisao:')
-    );
-    const cardsPedidos = pedidos.map(pedido => {
-      const prefixo = \`resposta_revisao:\${pedido.id}:ia:\`;
-      const resposta = itens.find(item => item.origem_ref.startsWith(prefixo));
-      const aceita = itens.some(item => item.origem_ref === `avaliacao_revisao:${pedido.id}:aceita`);
-      return h('article', { class: 'share' },
-        h('b', {}, \`Pedido de \${pedido.de_titulo}\`),
-        h('small', {}, (aceita ? 'Aceita pela solicitante' : resposta ? 'Respondido' : 'Pendente') + ' · ' + pedido.created_at),
+    const renderPedido = (pedido, nivel = 0, visitados = new Set()) => {
+      if (visitados.has(pedido.id)) return null;
+      const caminho = new Set(visitados);
+      caminho.add(pedido.id);
+      const resposta = respostaDoPedido(pedido);
+      const avaliacao = avaliacaoDoPedido(pedido);
+      const filhos = resposta ? (pedidosPorResposta.get(resposta.id) || []) : [];
+      const statusPedido = avaliacao ? 'Aceita pela solicitante' : resposta ? 'Respondido · aguardando decisão' : 'Pendente';
+      const partes = [h('article', { class: 'review-step review-request' },
+        h('small', {}, 'ETAPA ' + (nivel + 1) + ' · ' + statusPedido + ' · ' + (pedido.created_at || 'data indisponível')),
+        h('b', {}, 'Pedido de ' + pedido.de_titulo + ' para ' + pedido.para_titulo),
         h('pre', {}, pedido.conteudo),
-        h('button', {
+        pedido.para_celula_id === c.id && !resposta ? h('button', {
           class: 'pri',
-          disabled: !!resposta,
           onclick: () => {
             selecionarPedido(pedido);
             entrada.value = 'Analise este pedido de revisão. Responda considerando a instrução e o contexto compartilhado abaixo. Não presuma acesso a arquivos ou informações que não foram fornecidos.\n\n' + pedido.conteudo;
-            // A IA não é escolhida implicitamente: a revisora precisa selecioná-la.
             seletor.value = '';
             entrada.focus();
             entrada.scrollIntoView({ behavior: 'smooth', block: 'center' });
             status('Pedido carregado no chat. Escolha explicitamente a IA revisora antes de enviar.', 'ok');
           }
-        }, resposta ? 'Já respondido' : 'Abrir no chat'));
-    });
-    const cardsEnviados = pedidosEnviados.map(pedido => {
-      const prefixo = `resposta_revisao:${pedido.id}:ia:`;
-      const resposta = itens.find(item => item.origem_ref.startsWith(prefixo));
-      const aceita = itens.some(item => item.origem_ref === `avaliacao_revisao:${pedido.id}:aceita`);
-      return h('article', { class: 'share' },
-        h('b', {}, `Pedido enviado para ${pedido.para_titulo}`),
-        h('small', {}, (aceita ? 'Aceita' : resposta ? 'Respondido' : 'Aguardando revisão') + ' · ' + pedido.created_at),
-        h('pre', {}, pedido.conteudo));
-    });
-    const cardsRespostas = respostas.map(resposta => {
-      const idIa = Number(resposta.origem_ref.match(/:ia:(\d+)$/)?.[1] || 0);
-      const pedidoId = Number(resposta.origem_ref.match(/^resposta_revisao:(\d+):ia:/)?.[1] || 0);
-      const celulaIa = S.g.celulas.find(item => item.id === resposta.de_celula_id);
-      const ia = celulaIa?.ias.find(item => item.id === idIa);
-      const aceita = itens.some(item => item.origem_ref === `avaliacao_revisao:${pedidoId}:aceita`);
-      const esclarecimento = itens.some(item =>
-        item.de_celula_id === c.id && item.origem_ref.includes(`rodada_revisao:${resposta.id}`)
-      );
-      return h('article', { class: 'share' },
-        h('b', {}, `Resposta de ${resposta.de_titulo}`),
-        h('small', {}, `IA: ${ia?.rotulo || (idIa ? 'registro #' + idIa : 'não identificada')} · ${resposta.created_at}`),
-        h('pre', {}, resposta.conteudo),
-        h('div', { class: 'row' },
-          h('button', {
+        }, 'Abrir no chat da célula revisora') : null
+      )];
+      if (resposta) {
+        const idIa = Number(String(resposta.origem_ref || '').match(/:ia:(\d+)$/)?.[1] || 0);
+        const celulaIa = S.g.celulas.find(item => item.id === resposta.de_celula_id);
+        const ia = celulaIa?.ias.find(item => item.id === idIa);
+        const acoes = [];
+        if (resposta.para_celula_id === c.id) {
+          acoes.push(h('button', {
             class: 'pri',
-            disabled: aceita || esclarecimento,
+            disabled: !!avaliacao || filhos.length > 0,
             onclick: async () => {
-              const r = await act(
-                () => api('POST', `/compartilhamentos/${resposta.id}/aceitar-revisao`, { comentario: '' }),
+              const resultado = await act(
+                () => api('POST', '/compartilhamentos/' + resposta.id + '/aceitar-revisao', { comentario: '' }),
                 'Resposta aceita e registrada no histórico.'
               );
-              if (r) await carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedido);
+              if (resultado) await carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedido);
             }
-          }, aceita ? 'Revisão aceita' : 'Aceitar revisão'),
-          h('button', {
-            disabled: aceita || esclarecimento || !resposta.conexao_id,
+          }, avaliacao ? 'Revisão aceita' : filhos.length ? 'Nova rodada aberta' : 'Aceitar revisão'));
+          acoes.push(h('button', {
+            disabled: !!avaliacao || filhos.length > 0 || !resposta.conexao_id,
             title: !resposta.conexao_id ? 'A conexão original foi removida; não é possível abrir outra rodada.' : '',
             onclick: async () => {
-              const esclarecimentoTexto = await ask('O que precisa ser esclarecido nesta revisão?');
-              if (!esclarecimentoTexto) return;
-              const r = await act(
-                () => api('POST', `/conexoes/${resposta.conexao_id}/solicitar-revisao`, {
+              const duvida = await ask('O que precisa ser esclarecido nesta revisão?');
+              if (!duvida) return;
+              const resultado = await act(
+                () => api('POST', '/conexoes/' + resposta.conexao_id + '/solicitar-revisao', {
                   de_celula_id: c.id,
                   instrucao: 'Esclareça a resposta anterior e responda à dúvida indicada pela célula solicitante.',
-                  contexto: 'Resposta anterior da revisão:\n' + resposta.conteudo + '\n\nDúvida da solicitante:\n' + esclarecimentoTexto,
-                  origem_ref: `rodada_revisao:${resposta.id}`
+                  contexto: 'Resposta anterior da revisão:\n' + resposta.conteudo + '\n\nDúvida da solicitante:\n' + duvida,
+                  origem_ref: 'rodada_revisao:' + resposta.id
                 }),
                 'Pedido de esclarecimento enviado como nova rodada de revisão.'
               );
-              if (r) await carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedido);
+              if (resultado) await carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedido);
             }
-          }, esclarecimento ? 'Esclarecimento solicitado' : 'Pedir esclarecimento')
+          }, filhos.length ? 'Esclarecimento solicitado' : 'Pedir esclarecimento'));
+        }
+        partes.push(h('article', { class: 'review-step review-response' },
+          h('small', {}, 'RESPOSTA · ' + (ia?.rotulo || (idIa ? 'IA #' + idIa : 'IA não identificada')) + ' · ' + (resposta.created_at || 'data indisponível')),
+          h('b', {}, 'Análise de ' + resposta.de_titulo),
+          h('pre', {}, resposta.conteudo),
+          acoes.length ? h('div', { class: 'row' }, acoes) : null,
+          avaliacao ? h('small', {}, 'Aceitação registrada: ' + (avaliacao.created_at || 'data indisponível')) : null
         ));
-    });
+      }
+      for (const filho of filhos.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))) {
+        const etapa = renderPedido(filho, nivel + 1, caminho);
+        if (etapa) partes.push(etapa);
+      }
+      return h('div', { class: 'review-thread', style: 'margin-left:' + Math.min(nivel, 4) * 12 + 'px' }, partes);
+    };
+    const idsRespostaConhecidos = new Set(respostas.map(item => item.id));
+    const raizes = pedidos.filter(pedido => {
+      const pai = String(pedido.origem_ref || '').match(/rodada_revisao:(\d+)/);
+      return !pai || !idsRespostaConhecidos.has(Number(pai[1]));
+    }).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+    const linhas = raizes.map(pedido => renderPedido(pedido)).filter(Boolean);
     caixa.replaceChildren(
-      h('h5', {}, 'Pedidos recebidos'),
-      ...(cardsPedidos.length ? cardsPedidos : [h('small', {}, 'Nenhum pedido de revisão recebido.')]),
-      h('h5', {}, 'Pedidos enviados'),
-      ...(cardsEnviados.length ? cardsEnviados : [h('small', {}, 'Nenhum pedido enviado por esta célula.')]),
-      h('h5', {}, 'Respostas recebidas'),
-      ...(cardsRespostas.length ? cardsRespostas : [h('small', {}, 'Nenhuma resposta de revisão recebida.')])
+      h('h5', {}, 'Histórico de revisões'),
+      h('small', {}, 'Cada esclarecimento aparece ligado à resposta que o originou. O histórico é compartilhado entre a célula solicitante e a revisora.'),
+      h('div', { class: 'review-timeline' }, ...(linhas.length ? linhas : [h('small', {}, 'Nenhuma revisão registrada para esta célula.')]))
     );
   } catch (e) {
-    caixa.replaceChildren(h('small', {}, 'Não foi possível carregar os pedidos: ' + e.message));
+    caixa.replaceChildren(h('small', {}, 'Não foi possível carregar o histórico de revisões: ' + e.message));
   }
 }
 
