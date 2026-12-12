@@ -464,20 +464,32 @@ async function carregarChatCelula(c, box) {
       }
       let resposta = '', buffer = '';
       const reader = response.body.getReader(), decoder = new TextDecoder();
+      const processarFrame = frame => {
+        const dados = frame.split(/\r?\n/)
+          .filter(x => x.startsWith('data:'))
+          .map(x => x.slice(5).trim());
+        if (!dados.length) return;
+        let ev;
+        try { ev = JSON.parse(dados.join('\n')); }
+        catch { throw new Error('A IA enviou um evento de streaming inválido.'); }
+        if (ev.type === 'text') {
+          resposta += ev.delta || '';
+          statusChat.textContent = 'IA respondendo…';
+        } else if (ev.type === 'error') {
+          throw new Error(ev.message || 'A IA retornou um erro.');
+        } else if (ev.type === 'tool') {
+          statusChat.textContent = 'IA usando ferramenta: ' + ev.name;
+        }
+      };
       while (true) {
         const { value, done } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        const frames = buffer.split(/\r?\n\r?\n/);
+        buffer = frames.pop() || '';
+        for (const frame of frames) processarFrame(frame);
         if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const frames = buffer.split(/\r?\n\r?\n/); buffer = frames.pop() || '';
-        for (const frame of frames) {
-          const line = frame.split(/\r?\n/).find(x => x.startsWith('data:'));
-          if (!line) continue;
-          let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
-          if (ev.type === 'text') { resposta += ev.delta || ''; statusChat.textContent = 'IA respondendo…'; }
-          else if (ev.type === 'error') throw new Error(ev.message || 'A IA retornou um erro.');
-          else if (ev.type === 'tool') statusChat.textContent = 'IA usando ferramenta: ' + ev.name;
-        }
       }
+      if (buffer.trim()) processarFrame(buffer);
       if (!resposta.trim()) throw new Error('A IA encerrou sem produzir uma resposta.');
       const result = await api('POST', `/celulas/${c.id}/mensagens`, { papel: 'ia', ia_id: ia.id, conteudo: resposta });
       mensagens.push(result.mensagem); pintar();
