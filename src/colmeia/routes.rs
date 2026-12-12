@@ -472,7 +472,10 @@ mod tests {
                 }),
             )
             .await;
-            assert_eq!(st, 400, "referência reservada deve ser rejeitada ({origem_ref}): {r}");
+            assert_eq!(
+                st, 400,
+                "referência reservada deve ser rejeitada ({origem_ref}): {r}"
+            );
         }
 
         // rotas /celulas/{id} e /ambientes/{id} não se confundem
