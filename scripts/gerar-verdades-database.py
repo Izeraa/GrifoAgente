@@ -964,6 +964,24 @@ def main():
         real = {t for t, d in an.tables.items() if d == db}
         if owned != real:
             problems.append(f"{db}: catálogo owns={sorted(owned)} difere das tabelas do DDL={sorted(real)}")
+
+    # O catálogo é a lista de responsabilidades; nenhum banco ativo pode ficar fora do gerador.
+    mapped_catalog_ids = set()
+    for db in an.schemas:
+        cat = catalog_for(an, db)
+        if cat:
+            mapped_catalog_ids.add(cat["id"])
+        if db not in ORDER:
+            problems.append(f"{db} tem schema em OWNERS, mas não está na ordem de geração/verificação")
+    for db in ORDER:
+        if db not in an.schemas:
+            problems.append(f"{db} está em ORDER, mas não possui schema em OWNERS")
+    for entry in an.catalog:
+        if entry.get("lifecycle") in ("Active", "PerWorkspace") and entry.get("id") not in mapped_catalog_ids:
+            problems.append(
+                f"{entry.get('file_name')} está no catálogo como {entry.get('lifecycle')}, "
+                "mas não está mapeado em OWNERS/ORDER para documentação"
+            )
     # V6: --check exige o trio documental; a geração normal pode criar arquivos ausentes.
     out_root = os.path.join(repo, args.out)
     if args.check:
