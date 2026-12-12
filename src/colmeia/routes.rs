@@ -542,7 +542,7 @@ mod tests {
         let (st, conexao_revisao) = post(
             &format!("/api/colmeia/ambientes/{amb}/conexoes"),
             json!({
-                "origem_id": aud,
+                "origem_id": plan,
                 "destino_id": prog,
                 "tipo": "revisa",
                 "compartilha": "mensagem"
@@ -563,10 +563,10 @@ mod tests {
         .await;
         assert_eq!(st, 200, "{pedido}");
         assert_eq!(pedido["pedido"]["de_celula_id"], prog);
-        assert_eq!(pedido["pedido"]["para_celula_id"], aud);
+        assert_eq!(pedido["pedido"]["para_celula_id"], plan);
         assert_eq!(pedido["pedido"]["tipo"], "mensagem");
         let (st, caixa_entrada) = get(format!(
-            "/api/colmeia/ambientes/{amb}/compartilhamentos?celula_id={aud}"
+            "/api/colmeia/ambientes/{amb}/compartilhamentos?celula_id={plan}"
         ))
         .await;
         assert_eq!(st, 200);
