@@ -112,9 +112,6 @@ async fn probe(
     Ok(())
 }
 
-/// A principal é tentada primeiro; as alternativas explícitas são testadas
-/// na ordem salva. O fallback ocorre antes de iniciar a geração, nunca no meio
-/// de uma resposta já transmitida ao usuário.
 /// Resolve uma conexão escolhida explicitamente por uma célula da Colmeia.
 /// Não aplica fallback silencioso: a célula pediu esta IA, então indisponibilidade é erro.
 pub async fn select_provider(provider_id: i64) -> Result<AgentConfig, String> {
@@ -140,6 +137,9 @@ pub async fn select_provider(provider_id: i64) -> Result<AgentConfig, String> {
     Ok(config)
 }
 
+/// A principal é tentada primeiro; as alternativas explícitas são testadas
+/// na ordem salva. O fallback ocorre antes de iniciar a geração, nunca no meio
+/// de uma resposta já transmitida ao usuário.
 pub async fn select() -> Result<Option<AgentConfig>, String> {
     let selection = tokio::task::spawn_blocking(crate::intelligence::orchestrator::load)
         .await
