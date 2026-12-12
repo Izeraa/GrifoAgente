@@ -453,7 +453,7 @@ async function carregarChatCelula(c, box) {
     try {
       const saved = await api('POST', `/celulas/${c.id}/mensagens`, { papel: 'usuario', ia_id: null, conteudo: texto });
       mensagens.push(saved.mensagem); pintar(); entrada.value = '';
-      const history = mensagens.map(m => ({ role: m.papel === 'usuario' ? 'user' : 'assistant', content: m.conteudo }));
+      const history = mensagens.filter(m => m.papel === 'usuario' || m.papel === 'ia').map(m => ({ role: m.papel === 'usuario' ? 'user' : 'assistant', content: m.conteudo }));
       const response = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: history, provider_id: ia.provider_id, tools: false, write: false, mode: 'guided' })
@@ -475,6 +475,9 @@ async function carregarChatCelula(c, box) {
         if (ev.type === 'text') {
           resposta += ev.delta || '';
           statusChat.textContent = 'IA respondendo…';
+        } else if (ev.type === 'reset') {
+          resposta = '';
+          statusChat.textContent = 'Conexão instável · aguardando nova tentativa da IA…';
         } else if (ev.type === 'error') {
           throw new Error(ev.message || 'A IA retornou um erro.');
         } else if (ev.type === 'tool') {
