@@ -192,10 +192,8 @@ impl Store {
             let mut stmt = conn
                 .prepare(&format!("PRAGMA table_info({table})"))
                 .map_err(s)?;
-            stmt.query_map([], |row| row.get(1))
-                .map_err(s)?
-                .collect::<Result<Vec<String>, _>>()
-                .map_err(s)
+            let rows = stmt.query_map([], |row| row.get(1)).map_err(s)?;
+            rows.collect::<Result<Vec<String>, _>>().map_err(s)
         }
 
         let blocks = columns(conn, "lego_blocks")?;
@@ -738,6 +736,38 @@ mod tests {
             )
             .unwrap();
         assert_eq!(tables, 1, "nada foi alterado");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_incomplete_known_schema_without_mutating_it() {
+        let dir = scratch_dir("lego-incomplete");
+        let path = dir.join("partial.db");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(
+                "CREATE TABLE lego_blocks(id INTEGER PRIMARY KEY, position INTEGER, content TEXT);
+                 PRAGMA user_version=1;",
+            )
+            .unwrap();
+        }
+
+        let error = Store::open_at(&path).unwrap_err();
+        assert!(error.contains("estrutura incompleta"));
+
+        let c = Connection::open(&path).unwrap();
+        let tables: i64 = c
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let version: i64 = c
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(tables, 1, "a validação não criou tabelas");
+        assert_eq!(version, 1, "a validação não alterou a versão");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
