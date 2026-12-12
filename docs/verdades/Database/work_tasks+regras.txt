@@ -26,7 +26,7 @@ Legenda das fontes: [CÓDIGO] [BANCO] [VERIFICADO] [DOCUMENTO] (ver docs/verdade
 
 3. INTEGRIDADE MEDIDA NO BANCO CRIADO
 - PRAGMA integrity_check: ok; PRAGMA foreign_key_check: 0 violação(ões); user_version: 2.  [BANCO]
-- Tabela work_task_handoffs: 6 coluna(s); PK(id) AUTOINCREMENT.\n    snapshot_sha256 TEXT NOT NULL\n    Triggers: trg_work_task_handoffs_no_update e trg_work_task_handoffs_no_delete bloqueiam UPDATE/DELETE.  [BANCO]
+- Tabela work_task_handoffs: 6 coluna(s); PK(id) AUTOINCREMENT.\n    snapshot_sha256 TEXT NOT NULL DEFAULT ''\n    Triggers: trg_work_task_handoffs_no_update e trg_work_task_handoffs_no_delete bloqueiam UPDATE/DELETE.  [BANCO]
     UNIQUE(task_id, version)
     FK (task_id) -> work_tasks(id) ON DELETE CASCADE (a trigger de retenção bloqueia a exclusão em cascata enquanto houver handoffs)
 - Tabela work_task_status_history: 7 coluna(s); PK(id) AUTOINCREMENT.  [BANCO]
