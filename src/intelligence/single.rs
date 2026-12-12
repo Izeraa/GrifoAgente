@@ -1618,6 +1618,23 @@ mod workspace_tool_tests {
     }
 
     #[test]
+    fn chat_request_keeps_global_routing_when_provider_is_omitted() {
+        let request: super::ChatRequest = serde_json::from_value(json!({
+            "messages": [{"role":"user","content":"oi"}]
+        })).unwrap();
+        assert_eq!(request.provider_id, None);
+    }
+
+    #[test]
+    fn chat_request_accepts_an_explicit_cell_provider() {
+        let request: super::ChatRequest = serde_json::from_value(json!({
+            "messages": [{"role":"user","content":"oi"}],
+            "provider_id": 42
+        })).unwrap();
+        assert_eq!(request.provider_id, Some(42));
+    }
+
+    #[test]
     fn chat_uses_orchestrator_without_single_config() {
         let selected = choose_chat_config(None, Some(test_config("llamafile", "orchestrated")));
         assert_eq!(selected.unwrap().model, "orchestrated");
