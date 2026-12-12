@@ -76,6 +76,9 @@ O usuário continua sendo a autoridade sobre o projeto.
 - [§3.3] Modos no Chat: **DIF** — a IA envia patches que apontam unidades numeradas do arquivo (com hash); o Grifo aplica de forma mecânica e recusa em caso de dúvida. Ver `docs/verdades/MODOS-DIF-LEGO.md`.
 - [§3.4] Modos no Chat: **LEGO** — o arquivo vira blocos em SQLite com ID permanente e posição mutável; a IA consulta só o mapa e um exportador remonta o arquivo fielmente. Ver `docs/verdades/MODOS-DIF-LEGO.md`.
 - [§3.5] **Modo Colmeia:** tela visual de células de trabalho (cada uma com função, IAs, redes e conexões tipadas), no sidebar do Grifo. Organiza e registra; não executa IAs. Ver `docs/verdades/COLMEIA.md`.
+  - [parcialmente implementado] Cada célula mantém seu próprio chat; a tela mostra uma prévia compacta da última mensagem humana e da última resposta registrada da IA. A execução continua sob responsabilidade do Orquestrador.
+  - [não implementado] Exportar/importar uma Colmeia completa (células, redes, conexões, funções e configurações), com referências externas tratadas e segredos excluídos por padrão.
+  - [não implementado] API de configuração da Colmeia para que uma IA autorizada possa criar e organizar células, associar IAs e redes e definir conexões; toda operação deverá passar pelas políticas e validações do Grifo.
 
 - **Grifo Agent:** coordena o ambiente, disponibiliza ferramentas e prepara o contexto.
 - **IA executora:** raciocina, escolhe abordagens e realiza o trabalho autorizado.
