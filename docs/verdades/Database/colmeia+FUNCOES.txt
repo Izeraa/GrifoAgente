@@ -99,6 +99,10 @@ B. Funções que acessam tabelas deste banco (leitura e escrita)
 - src/colmeia/store.rs:1395 pub fn solicitar_revisao(&mut self, conexao_id: i64, novo: PedidoRevisao) -> R<Value>
     tabelas: colmeia_conexoes: lê; colmeia_celulas: lê; colmeia_compartilhamentos: grava
     chamada por: src/colmeia/routes.rs: solicitar_revisao()  [POST /api/colmeia/conexoes/{id}/solicitar-revisao]
+- src/colmeia/store.rs:1470 pub fn responder_revisao(&mut self, pedido_id: i64, ia_id: i64, conteudo: &str) -> R<Value>
+    tabelas: colmeia_compartilhamentos: lê/grava; colmeia_celula_ias: lê; colmeia_mensagens: grava; colmeia_celulas: lê
+    chamada por: src/colmeia/routes.rs:339 responder_revisao()  [POST /api/colmeia/compartilhamentos/{id}/responder-revisao]
+    regra: uma resposta por pedido; IA precisa pertencer à célula revisora e ter provider_id; grava chat e retorno compartilhado na mesma transação.
 - src/colmeia/store.rs:1395 fn compartilhamentos_json( &self, ambiente_id: i64, celula_id: Option<i64>, so: Option<i64>, limite: i64, ) -> R<Vec<Value>>
     tabelas: colmeia_celulas: lê; colmeia_compartilhamentos: lê
 - src/colmeia/store.rs:1456 pub fn adicionar_mensagem(&mut self, celula_id: i64, nova: NovaMensagem) -> R<Value>
@@ -155,4 +159,4 @@ E. Separação de responsabilidade por tabela
 - Nenhum outro módulo (Orquestrador, Tree, AntHAT, Sentinela) executa SQL neste banco; devem usar a API pública do Store.
 - colmeia_celula_layout é a única tabela de aparência (x, y, largura, altura, cor); só definir_layout() e criar_celula() a escrevem.
 
-Resumo: 35 função(ões) com acesso a tabelas neste banco.
+Resumo: 36 função(ões) com acesso a tabelas neste banco.
