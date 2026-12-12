@@ -274,6 +274,16 @@ pub struct NovoCompartilhamento {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct PedidoRevisao {
+    /// A célula que solicita a revisão (destino da conexão "revisa").
+    pub de_celula_id: i64,
+    pub instrucao: String,
+    pub contexto: String,
+    #[serde(default)]
+    pub origem_ref: String,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct NovaMensagem {
     pub papel: String,
     pub ia_id: Option<i64>,
@@ -1388,6 +1398,61 @@ impl Store {
             .execute(
                 "INSERT INTO colmeia_compartilhamentos(ambiente_id, conexao_id, de_celula_id, para_celula_id, tipo, conteudo, origem_ref) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![ambiente_id, conexao_id, novo.de_celula_id, para, novo.tipo, conteudo, origem_ref],
+            )
+            .map_err(db)?;
+        let id = self.conn.last_insert_rowid();
+        Ok(self
+            .compartilhamentos_json(ambiente_id, None, Some(id), 1)?
+            .into_iter()
+            .next()
+            .unwrap_or(Value::Null))
+    }
+
+    /// Registra um pedido explícito de revisão. Em "Auditoria revisa Programação",
+    /// Programação solicita (destino) e Auditoria recebe (origem). O pedido é apenas
+    /// registrado como mensagem compartilhada; não dispara inferência automaticamente.
+    pub fn solicitar_revisao(
+        &mut self,
+        conexao_id: i64,
+        novo: PedidoRevisao,
+    ) -> R<Value> {
+        let (ambiente_id, revisor_id, solicitante_id, tipo_conexao, liberado) =
+            self.conexao_basica(conexao_id)?;
+        if tipo_conexao != "revisa" {
+            return Err("Pedidos de revisão exigem uma conexão do tipo 'revisa'.".into());
+        }
+        if liberado != "mensagem" {
+            return Err(
+                "A conexão precisa liberar 'mensagem' para transportar o pedido de revisão."
+                    .into(),
+            );
+        }
+        if novo.de_celula_id != solicitante_id {
+            return Err(format!(
+                "Nesta conexão, a célula {solicitante_id} é quem solicita a revisão."
+            ));
+        }
+        let instrucao = texto(&novo.instrucao, "A instrução", 4_000, true)?;
+        let contexto = conteudo_valido(&novo.contexto, "O contexto")?;
+        let origem_ref = texto(&novo.origem_ref, "A referência de origem", 200, false)?;
+        for celula in [solicitante_id, revisor_id] {
+            if self.celula_basica(celula)?.1 != "ativa" {
+                return Err("Células arquivadas não participam de pedidos de revisão.".into());
+            }
+        }
+        let conteudo = format!(
+            "PEDIDO DE REVISÃO\nInstrução: {instrucao}\n\nContexto compartilhado:\n{contexto}"
+        );
+        let conteudo = conteudo_valido(&conteudo, "O pedido de revisão")?;
+        let origem_ref = if origem_ref.is_empty() {
+            "pedido_revisao".to_string()
+        } else {
+            format!("pedido_revisao: {origem_ref}")
+        };
+        self.conn
+            .execute(
+                "INSERT INTO colmeia_compartilhamentos(ambiente_id, conexao_id, de_celula_id, para_celula_id, tipo, conteudo, origem_ref) VALUES(?1, ?2, ?3, ?4, 'mensagem', ?5, ?6)",
+                params![ambiente_id, conexao_id, solicitante_id, revisor_id, conteudo, origem_ref],
             )
             .map_err(db)?;
         let id = self.conn.last_insert_rowid();
