@@ -570,9 +570,10 @@ async function carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedi
     const cardsPedidos = pedidos.map(pedido => {
       const prefixo = \`resposta_revisao:\${pedido.id}:ia:\`;
       const resposta = itens.find(item => item.origem_ref.startsWith(prefixo));
+      const aceita = itens.some(item => item.origem_ref === `avaliacao_revisao:${pedido.id}:aceita`);
       return h('article', { class: 'share' },
         h('b', {}, \`Pedido de \${pedido.de_titulo}\`),
-        h('small', {}, (resposta ? 'Respondido' : 'Pendente') + ' · ' + pedido.created_at),
+        h('small', {}, (aceita ? 'Aceita pela solicitante' : resposta ? 'Respondido' : 'Pendente') + ' · ' + pedido.created_at),
         h('pre', {}, pedido.conteudo),
         h('button', {
           class: 'pri',
@@ -591,19 +592,56 @@ async function carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedi
     const cardsEnviados = pedidosEnviados.map(pedido => {
       const prefixo = `resposta_revisao:${pedido.id}:ia:`;
       const resposta = itens.find(item => item.origem_ref.startsWith(prefixo));
+      const aceita = itens.some(item => item.origem_ref === `avaliacao_revisao:${pedido.id}:aceita`);
       return h('article', { class: 'share' },
         h('b', {}, `Pedido enviado para ${pedido.para_titulo}`),
-        h('small', {}, (resposta ? 'Respondido' : 'Aguardando revisão') + ' · ' + pedido.created_at),
+        h('small', {}, (aceita ? 'Aceita' : resposta ? 'Respondido' : 'Aguardando revisão') + ' · ' + pedido.created_at),
         h('pre', {}, pedido.conteudo));
     });
     const cardsRespostas = respostas.map(resposta => {
-      const idIa = Number(resposta.origem_ref.match(/:ia:(\d+)$/)?.[1] || 0);
+      const idIa = Number(resposta.origem_ref.match(/:ia:(\\d+)$/)?.[1] || 0);
+      const pedidoId = Number(resposta.origem_ref.match(/^resposta_revisao:(\\d+):ia:/)?.[1] || 0);
       const celulaIa = S.g.celulas.find(item => item.id === resposta.de_celula_id);
       const ia = celulaIa?.ias.find(item => item.id === idIa);
+      const aceita = itens.some(item => item.origem_ref === `avaliacao_revisao:${pedidoId}:aceita`);
+      const esclarecimento = itens.some(item =>
+        item.de_celula_id === c.id && item.origem_ref.includes(`rodada_revisao:${resposta.id}`)
+      );
       return h('article', { class: 'share' },
-        h('b', {}, \`Resposta de \${resposta.de_titulo}\`),
-        h('small', {}, \`IA: \${ia?.rotulo || (idIa ? 'registro #' + idIa : 'não identificada')} · \${resposta.created_at}\`),
-        h('pre', {}, resposta.conteudo));
+        h('b', {}, `Resposta de ${resposta.de_titulo}`),
+        h('small', {}, `IA: ${ia?.rotulo || (idIa ? 'registro #' + idIa : 'não identificada')} · ${resposta.created_at}`),
+        h('pre', {}, resposta.conteudo),
+        h('div', { class: 'row' },
+          h('button', {
+            class: 'pri',
+            disabled: aceita || esclarecimento,
+            onclick: async () => {
+              const r = await act(
+                () => api('POST', `/compartilhamentos/${resposta.id}/aceitar-revisao`, { comentario: '' }),
+                'Resposta aceita e registrada no histórico.'
+              );
+              if (r) await carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedido);
+            }
+          }, aceita ? 'Revisão aceita' : 'Aceitar revisão'),
+          h('button', {
+            disabled: aceita || esclarecimento || !resposta.conexao_id,
+            title: !resposta.conexao_id ? 'A conexão original foi removida; não é possível abrir outra rodada.' : '',
+            onclick: async () => {
+              const esclarecimentoTexto = await ask('O que precisa ser esclarecido nesta revisão?');
+              if (!esclarecimentoTexto) return;
+              const r = await act(
+                () => api('POST', `/conexoes/${resposta.conexao_id}/solicitar-revisao`, {
+                  de_celula_id: c.id,
+                  instrucao: 'Esclareça a resposta anterior e responda à dúvida indicada pela célula solicitante.',
+                  contexto: 'Resposta anterior da revisão:\\n' + resposta.conteudo + '\\n\\nDúvida da solicitante:\\n' + esclarecimentoTexto,
+                  origem_ref: `rodada_revisao:${resposta.id}`
+                }),
+                'Pedido de esclarecimento enviado como nova rodada de revisão.'
+              );
+              if (r) await carregarPedidosRevisao(c, caixa, entrada, seletor, selecionarPedido);
+            }
+          }, esclarecimento ? 'Esclarecimento solicitado' : 'Pedir esclarecimento')
+        ));
     });
     caixa.replaceChildren(
       h('h5', {}, 'Pedidos recebidos'),
