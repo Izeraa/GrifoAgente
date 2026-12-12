@@ -35,7 +35,7 @@ OWNERS = {
     "src/intelligence/providers/store.rs": "providers.sqlite3",
     "src/indices.rs": "logical_indices.sqlite3",
     "src/system/symbols.rs": "symbols.sqlite3",
-    "src/task_intelligence.rs": "work_tasks.sqlite3",
+    "src/ant_hat.rs": "work_tasks.sqlite3",
     "src/sentinel.rs": "sentinel.sqlite3",
     "src/system/workspace/projects.rs": "projects.sqlite3",
     "src/storage/task_repository.rs": "tasks.sqlite3",
@@ -511,11 +511,11 @@ def curated_refs(an):
         refs[db].append({"columns": columns, "target": target, "how": how, "ok": ok, "evidence": [r[0] for r in results if r[0]], "missing": [f"{r[1]} /{r[2]}/" for r in results if not r[0]]})
 
     add("git.sqlite3", "git_repositories.id (repo_id nas demais tabelas)", "SHA-256 do caminho da raiz do workspace (texto)", "calculado por git_history::repository_id; sem FK entre bancos", [("src/system/git_history.rs", r"pub fn repository_id", 0), ("src/system/git_history.rs", r"Sha256::digest\(root_path", 0)])
-    add("git.sqlite3", "git_commit_files.path", "arquivo do workspace e tree_nodes.path (trees/*.sqlite)", "knowledge::impact_map resolve o caminho e procura nós correspondentes nas árvores; referência lógica", [("src/knowledge.rs", r"fn canonical_file", 0), ("src/knowledge.rs", r"git_history::search_changed_files", 0)])
-    add("symbols.sqlite3", "code_symbols.repo_id / code_calls.repo_id", "SHA-256 do caminho canônico do workspace (texto)", "calculado por symbols::repo_id; mesma derivação de git_history::repository_id, mas código duplicado em dois módulos", [("src/system/symbols.rs", r"fn repo_id\(root:&Path\)", 0), ("src/system/symbols.rs", r"Sha256::digest\(root\.to_string_lossy", 0)])
+    add("git.sqlite3", "git_commit_files.path", "arquivo do workspace e tree_nodes.path (trees/*.sqlite)", "octopus_hat::git_impact resolve o caminho e procura nós correspondentes nas árvores; referência lógica", [("src/octopus_hat/git_impact.rs", r"fn canonical_file", 0), ("src/octopus_hat/git_impact.rs", r"crate::system::git_history::search_changed_files", 0)])
+    add("symbols.sqlite3", "code_symbols.repo_id / code_calls.repo_id", "SHA-256 do caminho canônico do workspace (texto)", "calculado por symbols::repo_id; mesma derivação de git_history::repository_id, mas código duplicado em dois módulos", [("src/system/symbols.rs", r"fn repo_id\(root:\s*&Path\)", 0), ("src/system/symbols.rs", r"Sha256::digest\(root\.to_string_lossy", 0)])
     add("logical_indices.sqlite3", "logical_index_nodes.tree_name + tree_node_id; logical_index_files.source_tree + source_node_id", "trees/<tree_name>.sqlite -> tree_nodes.id", "sem FK possível (arquivos distintos); indices::sync_map só exige tree_node_id > 0 e NÃO consulta o banco da árvore", [("src/indices.rs", r"tree_node_id<=0", 0)])
-    add("logical_indices.sqlite3", "logical_indices.project_key", "texto livre do chamador; task_intelligence passa o caminho do workspace", "sem tabela de projetos de destino; consulta por texto", [("src/task_intelligence.rs", r"indices::search\(workspace", 0)])
-    add("sentinel.sqlite3", "sentinel_missions.work_task_id; sentinel_artifacts.task_id", "work_tasks.id em work_tasks.sqlite3", "referência entre bancos; a Sentinela consulta a tarefa por task_intelligence::get e muda estado por set_status_with_source", [("src/sentinel.rs", r"task_intelligence::get\(", 0), ("src/sentinel.rs", r"task_intelligence::set_status_with_source", 0)])
+    add("logical_indices.sqlite3", "logical_indices.project_key", "texto livre do chamador; ant_hat passa o caminho do workspace", "sem tabela de projetos de destino; consulta por texto", [("src/ant_hat.rs", r"crate::indices::search\(workspace", 0)])
+    add("sentinel.sqlite3", "sentinel_missions.work_task_id; sentinel_artifacts.task_id", "work_tasks.id em work_tasks.sqlite3", "referência entre bancos; a Sentinela consulta e atualiza a tarefa pela API crate::ant_hat", [("src/sentinel.rs", r"crate::ant_hat::get\(", 0), ("src/sentinel.rs", r"crate::ant_hat::set_status_with_source", 0)])
     add("providers.sqlite3", "provider_connections.secret_ref", "chave no arquivo grifo-secrets.json (não é banco)", "provider_runtime/provider_catalog leem o arquivo de segredos e usam secret_ref como chave", [("src/intelligence/providers/runtime.rs", r"grifo-secrets\.json", 0), ("src/intelligence/providers/catalog.rs", r"HashMap<String,\s*String>", 0)])
     add("grifo.sqlite3", "orchestration_settings.primary_connection_id; alternative_connection_ids (JSON)", "provider_connections.id em providers.sqlite3", "referência entre bancos sem validação de existência (orchestration::save só remove duplicatas)", [("src/intelligence/orchestrator.rs", r"alternative_connection_ids TEXT", 0), ("src/intelligence/orchestrator.rs", r"unique\.contains", 0)])
     add("grifo.sqlite3", "provider_models.provider_id", "provider_connections.id em providers.sqlite3", "referência entre bancos; provider_catalog::connection consulta provider_connections pela conexão aberta em grifo.sqlite3", [("src/intelligence/providers/catalog.rs", r"provider_id INTEGER NOT NULL", 0)])
@@ -828,7 +828,9 @@ def render_leiame(an, findings):
         "[DOCUMENTO]   regra declarada em docs/, que NÃO é comportamento verificado",
         "",
         "COMO REGENERAR E CONFERIR",
-        "python3 scripts/gerar-verdades-database.py --check     confere sem escrever (falha se algo não bater)",
+        "python3 scripts/gerar-verdades-database.py --check     confere trio documental, DDL, catálogo e evidências sem escrever",
+        "O --check exige +sql, +regras e +FUNCOES para cada banco conhecido; compara o DDL atual com +sql.",
+        "O --check confirma presença e conteúdo não vazio de +regras/+FUNCOES, mas não prova sozinho a atualidade semântica desses textos.",
         "python3 scripts/gerar-verdades-database.py             regenera os TXT",
         "python3 scripts/gerar-verdades-database.py --create-dbs   também cria os bancos em Database/ (nunca sobrescreve)",
         "Arquivos +regras.txt/+FUNCOES.txt editados à mão (primeira linha diferente da do gerador) são PRESERVADOS.",
@@ -857,6 +859,45 @@ def write_file(path, content, marker, force_marker_check=True, dry=False):
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(content)
     return f"escrito: {path}"
+
+
+def documentation_contract_problems(an, out_root):
+    """Confere presença do trio e correspondência do DDL; não infere semântica editorial."""
+    problems = []
+
+    def normalized_sql(value):
+        return re.sub(r",\s+", ",", re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", re.sub(r"\s+", " ", value)))).strip()
+
+    targets = []
+    for db in ORDER:
+        if db.startswith("trees/"):
+            targets.append((db, os.path.join(out_root, "trees"), "_modelo-tree-v1", an.schemas[db]["ddl"]))
+        else:
+            targets.append((db, out_root, db.split(".")[0], an.schemas[db]["ddl"]))
+    legacy_ddl = "\n".join(info["ddl"] for info in an.legacy.values())
+    targets.append(("grifo.sqlite3 (legado em uso)", out_root, "grifo-legado-em-uso", legacy_ddl))
+
+    for label, folder, stem, ddl in targets:
+        paths = {
+            "SQL": os.path.join(folder, f"{stem}+sql.txt"),
+            "regras": os.path.join(folder, f"{stem}+regras.txt"),
+            "FUNCOES": os.path.join(folder, f"{stem}+FUNCOES.txt"),
+        }
+        for kind, doc_path in paths.items():
+            if not os.path.isfile(doc_path):
+                problems.append(f"trio documental incompleto ({label}): falta {doc_path}")
+            elif not read(doc_path).strip():
+                problems.append(f"documentação vazia ({label}): {doc_path}")
+
+        sql_path = paths["SQL"]
+        if os.path.isfile(sql_path):
+            doc = normalized_sql(read(sql_path))
+            statements = [normalized_sql(statement) + ";" for statement in ddl.split(";") if statement.strip()]
+            missing = [statement for statement in statements if statement not in doc]
+            if missing:
+                problems.append(f"{sql_path} não contém {len(missing)} instrução(ões) do DDL atual de {label}")
+
+    return problems
 
 
 def main():
@@ -888,18 +929,9 @@ def main():
         real = {t for t, d in an.tables.items() if d == db}
         if owned != real:
             problems.append(f"{db}: catálogo owns={sorted(owned)} difere das tabelas do DDL={sorted(real)}")
-    # V6: docs SQL existentes contêm o DDL do código
-    norm = lambda s: re.sub(r",\s+", ",", re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", re.sub(r"\s+", " ", s)))).strip()
-    for name, db in {"GIT": "git.sqlite3", "LOGICAL-INDICES": "logical_indices.sqlite3", "MEMORY": "memory.sqlite3", "PROJECTS": "projects.sqlite3", "PROVIDERS": "providers.sqlite3", "SCHEDULER": "tasks.sqlite3", "SENTINEL": "sentinel.sqlite3", "SYMBOLS": "symbols.sqlite3", "TREE": "trees/<nome>.sqlite", "WORK-TASKS": "work_tasks.sqlite3"}.items():
-        path = f"docs/{name}-SQL.txt"
-        if os.path.exists(path):
-            doc = norm(read(path))
-            stmts = [norm(s) + ";" for s in an.schemas[db]["ddl"].split(";") if s.strip()]
-            bad = [s for s in stmts if s not in doc]
-            if bad:
-                problems.append(f"{path} diverge do DDL do código ({len(bad)} instrução(ões))")
-            else:
-                notes.append(f"{path}: DDL idêntico ao do código")
+    # V6: trio documental obrigatório; o SQL precisa refletir o DDL atual.
+    out_root = os.path.join(repo, args.out)
+    problems.extend(documentation_contract_problems(an, out_root))
 
     policies = {rel: connection_policy(an.ev, rel) for rel in list(OWNERS) + list(LEGACY_TABLE_SOURCES)}
     wal_of = {OWNERS[r]: bool(policies[r]["journal_mode=WAL"]) for r in OWNERS}
