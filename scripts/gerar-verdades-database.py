@@ -929,9 +929,10 @@ def main():
         real = {t for t, d in an.tables.items() if d == db}
         if owned != real:
             problems.append(f"{db}: catálogo owns={sorted(owned)} difere das tabelas do DDL={sorted(real)}")
-    # V6: trio documental obrigatório; o SQL precisa refletir o DDL atual.
+    # V6: --check exige o trio documental; a geração normal pode criar arquivos ausentes.
     out_root = os.path.join(repo, args.out)
-    problems.extend(documentation_contract_problems(an, out_root))
+    if args.check:
+        problems.extend(documentation_contract_problems(an, out_root))
 
     policies = {rel: connection_policy(an.ev, rel) for rel in list(OWNERS) + list(LEGACY_TABLE_SOURCES)}
     wal_of = {OWNERS[r]: bool(policies[r]["journal_mode=WAL"]) for r in OWNERS}
