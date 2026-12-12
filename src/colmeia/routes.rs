@@ -18,7 +18,7 @@ use std::path::PathBuf;
 
 use super::store::{
     AtualizaCelula, AtualizaConexao, AtualizaLayout, NovaCelula, NovaConexao, NovaIa, NovaMensagem,
-    NovoCompartilhamento, PedidoRevisao, RespostaRevisao, Store,
+    AvaliacaoRevisao, NovoCompartilhamento, PedidoRevisao, RespostaRevisao, Store,
 };
 use crate::intelligence::config::SharedConfig;
 
@@ -81,6 +81,10 @@ pub fn routes() -> Router<SharedConfig> {
         .route(
             "/api/colmeia/compartilhamentos/{id}/responder-revisao",
             post(responder_revisao),
+        )
+        .route(
+            "/api/colmeia/compartilhamentos/{id}/aceitar-revisao",
+            post(aceitar_revisao),
         )
 }
 
@@ -342,6 +346,14 @@ async fn responder_revisao(
     Json(b): Json<RespostaRevisao>,
 ) -> Response {
     executar(ext, move |s| s.responder_revisao(id, b.ia_id, &b.conteudo)).await
+}
+
+async fn aceitar_revisao(
+    ext: Ext,
+    Path(id): Path<i64>,
+    Json(b): Json<AvaliacaoRevisao>,
+) -> Response {
+    executar(ext, move |s| s.aceitar_revisao(id, &b.comentario)).await
 }
 
 async fn listar_compartilhamentos(
@@ -638,6 +650,30 @@ mod tests {
             .iter()
             .any(|item| item["origem_ref"]
                 == format!("resposta_revisao:{pedido_id}:ia:{ia_revisora_id}")));
+
+        let resposta_id = resposta_revisao["resposta"]["id"].as_i64().unwrap();
+        let (st, avaliacao) = post(
+            &format!("/api/colmeia/compartilhamentos/{resposta_id}/aceitar-revisao"),
+            json!({"comentario": "Revisão conferida e aceita."}),
+        )
+        .await;
+        assert_eq!(st, 200, "{avaliacao}");
+        assert_eq!(avaliacao["de_celula_id"], prog);
+        assert_eq!(avaliacao["para_celula_id"], plan);
+        assert_eq!(
+            avaliacao["origem_ref"],
+            format!("avaliacao_revisao:{pedido_id}:aceita")
+        );
+        assert!(avaliacao["conteudo"]
+            .as_str()
+            .unwrap()
+            .contains("Revisão conferida e aceita."));
+        let (st, repetida) = post(
+            &format!("/api/colmeia/compartilhamentos/{resposta_id}/aceitar-revisao"),
+            json!({}),
+        )
+        .await;
+        assert_eq!(st, 400, "{repetida}");
 
         let (_, f) = get(format!("/api/colmeia/celulas/{prog}/funcoes")).await;
         assert_eq!(f["funcoes"].as_array().unwrap().len(), 2);
