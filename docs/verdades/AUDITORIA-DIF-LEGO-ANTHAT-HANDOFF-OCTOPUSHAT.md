@@ -112,11 +112,11 @@ A autoridade do AntHAT sobre o ciclo de vida é uma responsabilidade de arquitet
 1. **Referência de artefato não é snapshot do conteúdo do artefato.**  
    `ArtifactReference` guarda caminho e metadados/hashes opcionais; não armazena os bytes do arquivo nem cria uma versão imutável do conteúdo do arquivo.
 
-2. **O Handoff não calcula hash do snapshot JSON.**  
-   Há campos de hash associados a artefatos, mas não foi localizada uma assinatura/hash criptográfico próprio do snapshot.
+2. **Integridade SHA-256 do snapshot (schema v2).**  
+   O Handoff calcula SHA-256 sobre os bytes UTF-8 do JSON serializado, persiste o digest em `snapshot_sha256` e confere o valor antes da desserialização na leitura canônica. A listagem também informa `integrity: valid|mismatch`. A migração v1→v2 preenche os hashes dos registros existentes sem reescrever `snapshot_json`. Como os registros v1 não tinham digest anterior, a migração não consegue detectar alterações que já tivessem ocorrido antes dela. SHA-256 sem chave/assinatura compara integridade, mas não autentica a autoria nem resiste a alguém que consiga alterar simultaneamente JSON e hash.
 
-3. **Imutabilidade é uma política da API atual, não uma garantia física do SQLite.**  
-   O caminho público observado insere versões e oferece leitura; não foi localizado trigger ou constraint que impeça UPDATE/DELETE direto na tabela. Portanto, usar “append-only pela API atual” é mais preciso que afirmar imutabilidade inviolável.
+3. **Proteção contra alteração/exclusão acidental.**  
+   O schema v2 instala triggers SQLite que rejeitam UPDATE e DELETE em `work_task_handoffs`. Isso protege contra operações SQL comuns, mas não é inviolabilidade criptográfica: alguém com controle do banco ainda pode remover triggers ou substituir o arquivo. Como a tabela mantém FK com `ON DELETE CASCADE`, a proteção também impede apagar uma tarefa que tenha handoffs; essa retenção é deliberada e deve ser considerada por qualquer futura política de arquivamento/expurgo.
 
 4. **Leitura de legado tem dois níveis.**  
    `list` consegue devolver o JSON armazenado como valor genérico. Já `get_version` desserializa para `HandoffSnapshot` e valida formato/schema; um JSON legado ou incompatível pode não ser recuperável por essa leitura canônica.
