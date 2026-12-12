@@ -6,10 +6,16 @@
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use serde_json::{json, Value};
 
 pub const HANDOFF_SCHEMA_VERSION: u32 = 1;
 pub const HANDOFF_FORMAT: &str = "grifo.handoff";
+
+fn snapshot_sha256(snapshot_json: &str) -> String {
+    let digest = Sha256::digest(snapshot_json.as_bytes());
+    format!("{digest:x}")
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -445,6 +451,7 @@ pub fn create_from_context(task_id: i64, context: Value) -> Result<Value, String
         return Err("O task_id do contexto não corresponde à missão solicitada.".into());
     }
     let snapshot_json = serde_json::to_string(&snapshot).map_err(|error| error.to_string())?;
+    let snapshot_sha256 = snapshot_sha256(&snapshot_json);
     let version: i64 = tx
         .query_row(
             "SELECT COALESCE(MAX(version),0)+1 FROM work_task_handoffs WHERE task_id=?1",
@@ -453,8 +460,8 @@ pub fn create_from_context(task_id: i64, context: Value) -> Result<Value, String
         )
         .map_err(|error| error.to_string())?;
     tx.execute(
-        "INSERT INTO work_task_handoffs(task_id,version,snapshot_json) VALUES(?1,?2,?3)",
-        params![task_id, version, snapshot_json],
+        "INSERT INTO work_task_handoffs(task_id,version,snapshot_json,snapshot_sha256) VALUES(?1,?2,?3,?4)",
+        params![task_id, version, snapshot_json, snapshot_sha256],
     )
     .map_err(|error| error.to_string())?;
     let handoff_id = tx.last_insert_rowid();
@@ -481,15 +488,20 @@ fn get_version_from(
     }
     let raw: Option<String> = conn
         .query_row(
-            "SELECT snapshot_json FROM work_task_handoffs WHERE task_id=?1 AND version=?2",
+            "SELECT snapshot_json,snapshot_sha256 FROM work_task_handoffs WHERE task_id=?1 AND version=?2",
             params![task_id, version],
-            |row| row.get(0),
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         )
         .optional()
         .map_err(|error| error.to_string())?;
-    let Some(raw) = raw else {
+    let Some((raw, stored_hash)) = raw else {
         return Ok(None);
     };
+    if stored_hash != snapshot_sha256(&raw) {
+        return Err(format!(
+            "Integridade do Handoff comprometida: SHA-256 divergente para tarefa {task_id}, versão {version}."
+        ));
+    }
     let snapshot: HandoffSnapshot = serde_json::from_str(&raw).map_err(|error| {
         format!("Snapshot legado ou inválido; leitura canônica indisponível: {error}")
     })?;
@@ -545,15 +557,19 @@ pub fn render_version(task_id: i64, version: i64, format: &str) -> Result<Option
 pub fn list(task_id: i64) -> rusqlite::Result<Vec<Value>> {
     let conn = db()?;
     let mut stmt = conn.prepare(
-        "SELECT id,version,snapshot_json,created_at FROM work_task_handoffs WHERE task_id=?1 ORDER BY version DESC LIMIT 50"
+        "SELECT id,version,snapshot_json,snapshot_sha256,created_at FROM work_task_handoffs WHERE task_id=?1 ORDER BY version DESC LIMIT 50"
     )?;
     let rows = stmt.query_map([task_id], |row| {
         let raw: String = row.get(2)?;
+        let stored_hash: String = row.get(3)?;
+        let integrity = if stored_hash == snapshot_sha256(&raw) { "valid" } else { "mismatch" };
         Ok(json!({
             "id": row.get::<_, i64>(0)?,
             "version": row.get::<_, i64>(1)?,
             "snapshot": serde_json::from_str::<Value>(&raw).unwrap_or(Value::Null),
-            "created_at": row.get::<_, String>(3)?
+            "snapshot_sha256": stored_hash,
+            "integrity": integrity,
+            "created_at": row.get::<_, String>(4)?
         }))
     })?;
     rows.collect()
@@ -601,6 +617,7 @@ mod tests {
                 task_id INTEGER NOT NULL,
                 version INTEGER NOT NULL,
                 snapshot_json TEXT NOT NULL,
+                snapshot_sha256 TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT(datetime('now')),
                 UNIQUE(task_id, version)
             );",
@@ -610,14 +627,12 @@ mod tests {
     }
 
     fn insert_snapshot(conn: &Connection, version: i64, snapshot: &HandoffSnapshot) {
+        let raw = serde_json::to_string(snapshot).expect("serializar snapshot");
+        let hash = snapshot_sha256(&raw);
         conn.execute(
-            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json)
-             VALUES(?1, ?2, ?3)",
-            params![
-                snapshot.task.task_id,
-                version,
-                serde_json::to_string(snapshot).expect("serializar snapshot")
-            ],
+            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json, snapshot_sha256)
+             VALUES(?1, ?2, ?3, ?4)",
+            params![snapshot.task.task_id, version, raw, hash],
         )
         .expect("persistir snapshot de teste");
     }
@@ -688,9 +703,9 @@ mod tests {
         let conn = test_connection();
         let snapshot = sample();
         conn.execute(
-            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json)
-             VALUES(8, 1, ?1)",
-            [serde_json::to_string(&snapshot).unwrap()],
+            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json, snapshot_sha256)
+             VALUES(8, 1, ?1, ?2)",
+            params![serde_json::to_string(&snapshot).unwrap(), snapshot_sha256(&serde_json::to_string(&snapshot).unwrap())],
         )
         .expect("persistir snapshot com chave divergente");
         assert!(get_version_from(&conn, 8, 1).is_err());
@@ -701,9 +716,9 @@ mod tests {
         let conn = test_connection();
         let corrupted = r#"{"format":"grifo.handoff","schema_version":1,"task":"#;
         conn.execute(
-            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json)
-             VALUES(7, 1, ?1)",
-            [corrupted],
+            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json, snapshot_sha256)
+             VALUES(7, 1, ?1, ?2)",
+            params![corrupted, snapshot_sha256(corrupted)],
         )
         .expect("persistir registro corrompido");
 
@@ -718,6 +733,20 @@ mod tests {
             )
             .expect("registro original permanece");
         assert_eq!(stored, corrupted);
+    }
+
+    #[test]
+    fn detects_snapshot_hash_mismatch_before_deserialization() {
+        let conn = test_connection();
+        let snapshot = sample();
+        insert_snapshot(&conn, 1, &snapshot);
+        conn.execute(
+            "UPDATE work_task_handoffs SET snapshot_json=?1 WHERE task_id=7 AND version=1",
+            [r#"{"tampered":true}"#],
+        ).expect("simular alteração externa no teste");
+        let error = get_version_from(&conn, 7, 1)
+            .expect_err("hash divergente deve impedir a leitura");
+        assert!(error.contains("SHA-256 divergente"));
     }
 
     #[test]
