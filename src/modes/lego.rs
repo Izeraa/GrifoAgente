@@ -752,7 +752,10 @@ mod tests {
             .unwrap();
         }
 
-        let error = Store::open_at(&path).unwrap_err();
+        let error = match Store::open_at(&path) {
+            Err(error) => error,
+            Ok(_) => panic!("schema incompleto deveria ser recusado"),
+        };
         assert!(error.contains("estrutura incompleta"));
 
         let c = Connection::open(&path).unwrap();
