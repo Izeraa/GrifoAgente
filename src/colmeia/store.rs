@@ -1411,11 +1411,7 @@ impl Store {
     /// Registra um pedido explícito de revisão. Em "Auditoria revisa Programação",
     /// Programação solicita (destino) e Auditoria recebe (origem). O pedido é apenas
     /// registrado como mensagem compartilhada; não dispara inferência automaticamente.
-    pub fn solicitar_revisao(
-        &mut self,
-        conexao_id: i64,
-        novo: PedidoRevisao,
-    ) -> R<Value> {
+    pub fn solicitar_revisao(&mut self, conexao_id: i64, novo: PedidoRevisao) -> R<Value> {
         let (ambiente_id, revisor_id, solicitante_id, tipo_conexao, liberado) =
             self.conexao_basica(conexao_id)?;
         if tipo_conexao != "revisa" {
@@ -2173,7 +2169,10 @@ mod tests {
         assert_eq!(salvo["para_celula_id"], c.aud);
         assert_eq!(salvo["tipo"], "mensagem");
         assert_eq!(salvo["origem_ref"], "pedido_revisao: mensagem 12");
-        assert!(salvo["conteudo"].as_str().unwrap().contains("Revise a implementação"));
+        assert!(salvo["conteudo"]
+            .as_str()
+            .unwrap()
+            .contains("Revise a implementação"));
         assert!(salvo["conteudo"].as_str().unwrap().contains("Trecho selecionado"));
 
         let recebidos = c
