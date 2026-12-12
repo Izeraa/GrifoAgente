@@ -174,7 +174,9 @@ impl Store {
                 conn.pragma_update(None, "user_version", SCHEMA_VERSION)
                     .map_err(s)?;
             }
-            (SCHEMA_VERSION, _) => {}
+            (SCHEMA_VERSION, _) => {
+                Self::validate_schema(&conn)?;
+            }
             _ => {
                 return Err(
                     "Banco LEGO com versão/esquema desconhecido: recusado sem alterar.".into(),
@@ -182,6 +184,45 @@ impl Store {
             }
         }
         Ok(Self { conn })
+    }
+
+    /// Confere a estrutura mínima da versão conhecida sem executar DDL em bancos existentes.
+    fn validate_schema(conn: &Connection) -> R<()> {
+        fn columns(conn: &Connection, table: &str) -> R<Vec<String>> {
+            let mut stmt = conn
+                .prepare(&format!("PRAGMA table_info({table})"))
+                .map_err(s)?;
+            stmt.query_map([], |row| row.get(1))
+                .map_err(s)?
+                .collect::<Result<Vec<String>, _>>()
+                .map_err(s)
+        }
+
+        let blocks = columns(conn, "lego_blocks")?;
+        let meta = columns(conn, "lego_meta")?;
+        let required_blocks = ["id", "position", "content", "created_at", "updated_at"];
+        let required_meta = ["key", "value"];
+        if !required_blocks.iter().all(|name| blocks.iter().any(|c| c == name))
+            || !required_meta.iter().all(|name| meta.iter().any(|c| c == name))
+        {
+            return Err(
+                "Banco LEGO versão 1 com estrutura incompleta: esperado lego_blocks e lego_meta com as colunas da versão 1. Banco preservado sem alterações.".into(),
+            );
+        }
+
+        let index_exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_lego_blocks_position')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(s)?;
+        if !index_exists {
+            return Err(
+                "Banco LEGO versão 1 sem o índice idx_lego_blocks_position. Banco preservado sem alterações.".into(),
+            );
+        }
+        Ok(())
     }
 
     pub fn count(&self) -> R<i64> {
