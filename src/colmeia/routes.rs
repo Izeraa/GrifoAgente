@@ -486,7 +486,10 @@ mod tests {
             json!({"papel": "ia", "ia_id": ia_estrangeira, "conteudo": "não pode entrar"}),
         )
         .await;
-        assert_eq!(st, 400, "uma IA de outra célula não pode assinar a mensagem: {r}");
+        assert_eq!(
+            st, 400,
+            "uma IA de outra célula não pode assinar a mensagem: {r}"
+        );
         let (st, r) = post(
             &format!("/api/colmeia/celulas/{prog}/mensagens"),
             json!({"papel": "desconhecido", "conteudo": "papel inválido"}),
