@@ -456,6 +456,24 @@ mod tests {
         assert_eq!(st, 200);
         let (st, r) = post(&format!("/api/colmeia/conexoes/{x}/compartilhar"), envio).await;
         assert_eq!(st, 200, "{r}");
+        for origem_ref in [
+            "pedido_revisao",
+            "pedido_revisao: manual",
+            "resposta_revisao:1:ia:1",
+            "avaliacao_revisao:1:aceita",
+        ] {
+            let (st, r) = post(
+                &format!("/api/colmeia/conexoes/{x}/compartilhar"),
+                json!({
+                    "de_celula_id": plan,
+                    "tipo": "resumo",
+                    "conteudo": "tentativa de imitar evento de revisão",
+                    "origem_ref": origem_ref
+                }),
+            )
+            .await;
+            assert_eq!(st, 400, "referência reservada deve ser rejeitada ({origem_ref}): {r}");
+        }
 
         // rotas /celulas/{id} e /ambientes/{id} não se confundem
         let (st, r) = put(
