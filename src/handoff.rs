@@ -12,9 +12,11 @@ use sha2::{Digest, Sha256};
 pub const HANDOFF_SCHEMA_VERSION: u32 = 1;
 pub const HANDOFF_FORMAT: &str = "grifo.handoff";
 
-fn snapshot_sha256(snapshot_json: &str) -> String {
-    let digest = Sha256::digest(snapshot_json.as_bytes());
-    format!("{digest:x}")
+pub(crate) fn snapshot_sha256(snapshot_json: &str) -> String {
+    Sha256::digest(snapshot_json.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -486,7 +488,7 @@ fn get_version_from(
     if task_id <= 0 || version <= 0 {
         return Err("task_id e version devem ser positivos.".into());
     }
-    let raw: Option<String> = conn
+    let raw: Option<(String, String)> = conn
         .query_row(
             "SELECT snapshot_json,snapshot_sha256 FROM work_task_handoffs WHERE task_id=?1 AND version=?2",
             params![task_id, version],
