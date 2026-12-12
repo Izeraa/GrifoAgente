@@ -6,8 +6,8 @@
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 pub const HANDOFF_SCHEMA_VERSION: u32 = 1;
 pub const HANDOFF_FORMAT: &str = "grifo.handoff";
@@ -562,7 +562,11 @@ pub fn list(task_id: i64) -> rusqlite::Result<Vec<Value>> {
     let rows = stmt.query_map([task_id], |row| {
         let raw: String = row.get(2)?;
         let stored_hash: String = row.get(3)?;
-        let integrity = if stored_hash == snapshot_sha256(&raw) { "valid" } else { "mismatch" };
+        let integrity = if stored_hash == snapshot_sha256(&raw) {
+            "valid"
+        } else {
+            "mismatch"
+        };
         Ok(json!({
             "id": row.get::<_, i64>(0)?,
             "version": row.get::<_, i64>(1)?,
@@ -713,7 +717,10 @@ mod tests {
         conn.execute(
             "INSERT INTO work_task_handoffs(task_id, version, snapshot_json, snapshot_sha256)
              VALUES(8, 1, ?1, ?2)",
-            params![serde_json::to_string(&snapshot).unwrap(), snapshot_sha256(&serde_json::to_string(&snapshot).unwrap())],
+            params![
+                serde_json::to_string(&snapshot).unwrap(),
+                snapshot_sha256(&serde_json::to_string(&snapshot).unwrap())
+            ],
         )
         .expect("persistir snapshot com chave divergente");
         assert!(get_version_from(&conn, 8, 1).is_err());
@@ -748,19 +755,25 @@ mod tests {
         let conn = test_connection();
         let snapshot = sample();
         insert_snapshot(&conn, 1, &snapshot);
-        assert!(conn.execute(
-            "UPDATE work_task_handoffs SET snapshot_json='{}' WHERE task_id=7 AND version=1",
-            [],
-        ).is_err());
-        assert!(conn.execute(
-            "DELETE FROM work_task_handoffs WHERE task_id=7 AND version=1",
-            [],
-        ).is_err());
-        let count: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM work_task_handoffs WHERE task_id=7 AND version=1",
-            [],
-            |row| row.get(0),
-        ).unwrap();
+        assert!(conn
+            .execute(
+                "UPDATE work_task_handoffs SET snapshot_json='{}' WHERE task_id=7 AND version=1",
+                [],
+            )
+            .is_err());
+        assert!(conn
+            .execute(
+                "DELETE FROM work_task_handoffs WHERE task_id=7 AND version=1",
+                [],
+            )
+            .is_err());
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM work_task_handoffs WHERE task_id=7 AND version=1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(count, 1);
     }
 
@@ -774,9 +787,10 @@ mod tests {
         conn.execute(
             "UPDATE work_task_handoffs SET snapshot_json=?1 WHERE task_id=7 AND version=1",
             [r#"{"tampered":true}"#],
-        ).expect("simular alteração externa no teste");
-        let error = get_version_from(&conn, 7, 1)
-            .expect_err("hash divergente deve impedir a leitura");
+        )
+        .expect("simular alteração externa no teste");
+        let error =
+            get_version_from(&conn, 7, 1).expect_err("hash divergente deve impedir a leitura");
         assert!(error.contains("SHA-256 divergente"));
     }
 
@@ -957,10 +971,8 @@ mod tests {
                 "verified": true
             }]
         });
-        let snapshot = HandoffSnapshot::from_context(
-            &valid_context,
-            "2026-12-12T00:00:00Z".into()
-        ).expect("decisão válida deve ser preservada");
+        let snapshot = HandoffSnapshot::from_context(&valid_context, "2026-12-12T00:00:00Z".into())
+            .expect("decisão válida deve ser preservada");
         assert_eq!(snapshot.decisions.len(), 1);
         assert_eq!(
             snapshot.decisions[0].decision,
@@ -976,10 +988,8 @@ mod tests {
             },
             "decisions": "formato inválido"
         });
-        let error = HandoffSnapshot::from_context(
-            &invalid_context,
-            "2026-12-12T00:00:00Z".into()
-        ).expect_err("decisões malformadas devem bloquear a criação");
+        let error = HandoffSnapshot::from_context(&invalid_context, "2026-12-12T00:00:00Z".into())
+            .expect_err("decisões malformadas devem bloquear a criação");
         assert!(error.contains("Decisões do contexto inválidas"));
     }
 
