@@ -2,7 +2,6 @@
 //! Gerencia tarefas/missões, ciclo de vida, persistência, contexto e continuidade.
 //! Diferente de tasks.sqlite3, que guarda jobs internos do scheduler.
 use rusqlite::{params, Connection, OptionalExtension};
-use sha2::{Digest, Sha256};
 
 /// AntHAT owns the mission intent, lifecycle rules, persistence and continuity.
 
@@ -247,8 +246,7 @@ fn migrate_v1_to_v2(conn: &Connection) -> rusqlite::Result<()> {
         mapped.collect::<rusqlite::Result<Vec<_>>>()?
     };
     for (id, raw) in rows {
-        let digest = Sha256::digest(raw.as_bytes());
-        let hash = format!("{digest:x}");
+        let hash = crate::handoff::snapshot_sha256(&raw);
         tx.execute(
             "UPDATE work_task_handoffs SET snapshot_sha256=?1 WHERE id=?2",
             params![hash, id],
@@ -906,8 +904,7 @@ mod tests {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .unwrap();
-        let digest = Sha256::digest(raw.as_bytes());
-        assert_eq!(hash, format!("{digest:x}"));
+        assert_eq!(hash, crate::handoff::snapshot_sha256(&raw));
         assert_eq!(raw, "{}");
         assert!(conn
             .execute(
