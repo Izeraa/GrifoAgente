@@ -2303,6 +2303,27 @@ mod tests {
                 },
             )
             .unwrap());
+        let ia_solicitante = id(&c
+            .s
+            .adicionar_ia(
+                c.prog,
+                NovaIa {
+                    provider_id: Some(78),
+                    rotulo: "IA da solicitante".into(),
+                    papel: "programação".into(),
+                },
+            )
+            .unwrap());
+        assert!(c
+            .s
+            .responder_revisao(
+                salvo["id"].as_i64().unwrap(),
+                ia_solicitante,
+                "Esta IA pertence à célula errada.",
+            )
+            .unwrap_err()
+            .contains("associada à célula revisora"));
+
         let resposta = c
             .s
             .responder_revisao(
