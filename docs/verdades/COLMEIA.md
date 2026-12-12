@@ -17,7 +17,7 @@ Este arquivo descreve o que **existe no código**; o que ainda é pergunta abert
 ## Vocabulário implementado
 - **Colmeia** (`colmeia_ambientes`): ambiente que reúne células, redes e conexões. Um arquivo guarda várias.
 - **Célula** (`colmeia_celulas`): unidade de trabalho com título, **função** (o que faz), **índice** opcional e estado `ativa`/`arquivada`. Não é uma IA.
-- **Prévia de conversa**: o grafo inclui as últimas mensagens de usuário e IA (até 180 caracteres cada) para desenhá-las de forma compacta dentro do hexágono. A prévia é somente leitura; clicar nela abre o histórico completo da célula. O histórico integral continua em `colmeia_mensagens`.
+- **Prévia de conversa**: o grafo inclui as últimas mensagens de usuário e IA (até 180 caracteres cada) para desenhá-las de forma compacta dentro do hexágono. Clicar na célula abre seu painel lateral; o histórico integral e o chat ampliado ficam nesse painel.
 - **IA** (`colmeia_celula_ias`): zero, uma ou várias por célula; a mesma IA pode estar em várias células com papéis diferentes.
 - **Rede** (`colmeia_redes` + `colmeia_rede_celulas`): agrupamento lógico N:N. Uma célula participa de várias redes sem cópia; rede não é pasta.
 - **Conexão** (`colmeia_conexoes`): `origem <tipo> destino`, com tipo `recebe`, `envia`, `depende_de`, `revisa` ou `colabora_com`.
@@ -25,7 +25,7 @@ Este arquivo descreve o que **existe no código**; o que ainda é pergunta abert
 ## Princípios que o código garante (todos com teste)
 1. **Posição na tela não é lógica.** `x, y, largura, altura, cor` ficam em `colmeia_celula_layout`. Arrastar só grava aí.
 2. **Nada circula por padrão.** Conexão nasce com `compartilha='nada'`. O usuário libera um tipo (mensagem, resumo, artefato, resultado, referência, seleção) e só então é possível registrar um envio, que fica em `colmeia_compartilhamentos` (de, para, tipo, conteúdo, origem, data).
-3. **A Colmeia não executa IAs.** Não chama provedores, não escreve no Tree, não substitui o Orquestrador. Ela organiza e registra.
+3. **A Colmeia coordena a execução, mas não hospeda inferência.** O painel da célula escolhe uma conexão cadastrada e envia o histórico ao executor compartilhado em /api/chat; o Orquestrador/provedor executa o modelo. A Colmeia persiste a mensagem humana, a resposta ou o erro no histórico da célula. Não existe um segundo motor de IA dentro da Colmeia. Ela organiza e registra.
 4. **Uma Colmeia nunca mistura células de outra** (chaves compostas no banco).
 
 ## Decisões de modelagem (hipóteses, revisáveis)
@@ -34,10 +34,19 @@ Este arquivo descreve o que **existe no código**; o que ainda é pergunta abert
 - "Modo Chat" × "Modo Single IA" não é gravado: é derivado (1 IA distinta = single_ia; 2+ = chat).
 - A função pode mudar; cada mudança entra em `colmeia_celula_funcoes`.
 - Célula que já compartilhou conteúdo não é excluída, só arquivada (preserva a auditoria).
-- `provider_id` da IA é referência lógica a `providers.sqlite3`, ainda não validada.
+- `provider_id` da IA é referência lógica a `providers.sqlite3`. O executor resolve a conexão escolhida no momento da chamada, valida habilitação, elegibilidade, endpoint, credencial e disponibilidade; não faz fallback silencioso para outra IA quando a célula escolheu explicitamente uma conexão.
+
+## Chat ampliado e execução por célula
+
+- [implementado no código, validação de runtime pendente] Clicar em um hexágono seleciona a célula e abre o painel lateral, que contém o chat completo, além dos metadados e redes.
+- [implementado no código, validação de runtime pendente] O painel lista conexões habilitadas em /api/providers; uma conexão é associada à célula por provider_id. O usuário escolhe qual IA associada responde.
+- [implementado no código, validação de runtime pendente] O envio persiste primeiro a mensagem humana e então chama o executor compartilhado POST /api/chat, passando o provider_id explícito. O executor usa as mesmas verificações de segurança e disponibilidade do catálogo de provedores. A resposta em streaming é persistida como mensagem ia; falhas são registradas como mensagem sistema.
+- [implementado no código, validação de runtime pendente] Ações de revisão, continuação e correção enviam novos prompts à IA escolhida, mantendo o histórico da célula.
+- O chat da Colmeia usa ferramentas desligadas por padrão (tools=false, write=false). A habilitação de ferramentas por célula exige uma política própria e não é concedida implicitamente pelo chat.
+- A execução escolhida não faz fallback silencioso: se a conexão selecionada estiver indisponível, a célula mostra o erro e o registra.
 
 ## Questões em aberto (do documento conceitual)
-Convenção de índices · quais conexões disparam execução · autorização de contexto além do tipo liberado por conexão · várias IAs em paralelo na mesma célula e conflito de respostas · integração com AntHAT/Sentinela/Orquestrador e histórico.
+Convenção de índices · quais conexões entre células podem disparar tarefas automaticamente · autorização e seleção explícita de contexto além do tipo liberado por conexão · várias IAs em paralelo na mesma célula e conflito de respostas · integração mais profunda com AntHAT/Sentinela e continuidade entre missões.
 
 ## Como testar
-`cargo test colmeia` (19 testes: regras do banco e fluxo HTTP). A tela foi exercitada com um servidor real e um DOM simulado (jsdom); não foi aberta em navegador de verdade.
+`cargo test colmeia` (19 testes anteriores: regras do banco e fluxo HTTP). A integração nova com o executor e o painel de chat ainda precisa de validação de compilação, testes e navegador real; não declarar o fluxo ponta a ponta validado até essa checagem.
