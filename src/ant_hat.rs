@@ -890,18 +890,23 @@ mod tests {
                INSERT INTO work_task_handoffs(task_id,version,snapshot_json)
                VALUES(41,1,'{"legacy":true}');
                PRAGMA user_version=1;"#
-        ).unwrap();
+        )
+        .unwrap();
         drop(conn);
 
         initialize().expect("schema v1 deve migrar para v2");
         let conn = db().unwrap();
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(version, 2);
-        let (raw, hash): (String, String) = conn.query_row(
-            "SELECT snapshot_json,snapshot_sha256 FROM work_task_handoffs WHERE task_id=41 AND version=1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        ).unwrap();
+        let (raw, hash): (String, String) = conn
+            .query_row(
+                "SELECT snapshot_json,snapshot_sha256 FROM work_task_handoffs WHERE task_id=41 AND version=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
         let digest = Sha256::digest(raw.as_bytes());
         assert_eq!(hash, format!("{digest:x}"));
         assert_eq!(raw, r#"{"legacy":true}"#);
