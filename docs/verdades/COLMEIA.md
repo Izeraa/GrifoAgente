@@ -22,7 +22,7 @@ Este arquivo descreve o que **existe no código**; o que ainda é pergunta abert
 - **Rede** (`colmeia_redes` + `colmeia_rede_celulas`): agrupamento lógico N:N. Uma célula participa de várias redes sem cópia; rede não é pasta.
 - **Conexão** (`colmeia_conexoes`): `origem <tipo> destino`, com tipo `recebe`, `envia`, `depende_de`, `revisa` ou `colabora_com`.
 
-## Princípios que o código garante (todos com teste)
+## Princípios e garantias do código
 1. **Posição na tela não é lógica.** `x, y, largura, altura, cor` ficam em `colmeia_celula_layout`. Arrastar só grava aí.
 2. **Nada circula por padrão.** Conexão nasce com `compartilha='nada'`. O usuário libera um tipo (mensagem, resumo, artefato, resultado, referência, seleção) e só então é possível registrar um envio, que fica em `colmeia_compartilhamentos` (de, para, tipo, conteúdo, origem, data).
 3. **A Colmeia coordena a execução, mas não hospeda inferência.** O painel da célula escolhe uma conexão cadastrada e envia o histórico ao executor compartilhado em /api/chat; o Orquestrador/provedor executa o modelo. A Colmeia persiste a mensagem humana, a resposta ou o erro no histórico da célula. Não existe um segundo motor de IA dentro da Colmeia. Ela organiza e registra.
