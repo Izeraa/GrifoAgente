@@ -620,7 +620,15 @@ mod tests {
                 snapshot_sha256 TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT(datetime('now')),
                 UNIQUE(task_id, version)
-            );",
+            );
+            CREATE TRIGGER trg_work_task_handoffs_no_update
+            BEFORE UPDATE ON work_task_handoffs BEGIN
+                SELECT RAISE(ABORT, 'read only');
+            END;
+            CREATE TRIGGER trg_work_task_handoffs_no_delete
+            BEFORE DELETE ON work_task_handoffs BEGIN
+                SELECT RAISE(ABORT, 'read only');
+            END;",
         )
         .expect("schema de teste");
         conn
@@ -736,10 +744,33 @@ mod tests {
     }
 
     #[test]
+    fn prevents_updates_and_deletes_of_versioned_snapshots() {
+        let conn = test_connection();
+        let snapshot = sample();
+        insert_snapshot(&conn, 1, &snapshot);
+        assert!(conn.execute(
+            "UPDATE work_task_handoffs SET snapshot_json='{}' WHERE task_id=7 AND version=1",
+            [],
+        ).is_err());
+        assert!(conn.execute(
+            "DELETE FROM work_task_handoffs WHERE task_id=7 AND version=1",
+            [],
+        ).is_err());
+        let count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM work_task_handoffs WHERE task_id=7 AND version=1",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
     fn detects_snapshot_hash_mismatch_before_deserialization() {
         let conn = test_connection();
         let snapshot = sample();
         insert_snapshot(&conn, 1, &snapshot);
+        conn.execute_batch("DROP TRIGGER trg_work_task_handoffs_no_update;")
+            .expect("simular remoção externa da proteção no teste");
         conn.execute(
             "UPDATE work_task_handoffs SET snapshot_json=?1 WHERE task_id=7 AND version=1",
             [r#"{"tampered":true}"#],
@@ -783,9 +814,9 @@ mod tests {
         }
         let legacy_json = serde_json::to_string(&legacy).expect("serializar JSON legado");
         conn.execute(
-            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json)
-             VALUES(7, 1, ?1)",
-            [&legacy_json],
+            "INSERT INTO work_task_handoffs(task_id, version, snapshot_json, snapshot_sha256)
+             VALUES(7, 1, ?1, ?2)",
+            params![legacy_json, snapshot_sha256(&legacy_json)],
         )
         .expect("persistir snapshot legado");
 
