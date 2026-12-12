@@ -1605,14 +1605,7 @@ impl Store {
     /// A avaliação é um evento de histórico, não altera nem apaga o pedido ou a resposta.
     pub fn aceitar_revisao(&mut self, resposta_id: i64, comentario: &str) -> R<Value> {
         let comentario = texto(comentario, "O comentário", 4_000, false)?;
-        let (
-            ambiente_id,
-            revisor_id,
-            solicitante_id,
-            conexao_id,
-            tipo_resposta,
-            origem_ref,
-        ) = self
+        let (ambiente_id, revisor_id, solicitante_id, conexao_id, tipo_resposta, origem_ref) = self
             .conn
             .query_row(
                 "SELECT ambiente_id, de_celula_id, para_celula_id, conexao_id, tipo, origem_ref
@@ -1639,7 +1632,9 @@ impl Store {
             || partes[2] != "ia"
             || partes[3].parse::<i64>().is_err()
         {
-            return Err("O compartilhamento informado não é uma resposta de revisão válida.".into());
+            return Err(
+                "O compartilhamento informado não é uma resposta de revisão válida.".into(),
+            );
         }
         let pedido_id = partes[1]
             .parse::<i64>()
@@ -1695,7 +1690,9 @@ impl Store {
                 )
                 .map_err(db)?;
             if conexao_valida == 0 {
-                return Err("A conexão original não corresponde a esta resposta de revisão.".into());
+                return Err(
+                    "A conexão original não corresponde a esta resposta de revisão.".into(),
+                );
             }
         }
         for celula in [solicitante_id, revisor_id] {
