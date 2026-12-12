@@ -125,10 +125,18 @@ Consulte o resultado do GitHub Actions para o commit correspondente.
 - DIF e LEGO são independentes: não existe aplicação de patch DIF diretamente sobre blocos LEGO.
 - O fluxo atual não implementa o contrato mais avançado de patch baseado em IDs estáveis da Tree,
   nem registra automaticamente patches aplicados/rejeitados/pendentes no Handoff.
-- A validação estrutural completa de bancos LEGO já existentes e o alinhamento entre escopo
-  `PerWorkspace` do catálogo e caminho global ainda precisam de decisão e implementação.
-- A política de escrita nas rotas depende do campo recebido do cliente; isso deve ser avaliado junto
-  à auditoria geral de permissões do Sistema.
+- A abertura de bancos LEGO versão 1 agora confere as colunas obrigatórias de
+  `lego_blocks` e `lego_meta`, além do índice `idx_lego_blocks_position`. Se a estrutura estiver
+  incompleta, a abertura é recusada sem executar DDL corretivo. A validação verifica a estrutura
+  mínima conhecida; não substitui uma auditoria de integridade de todos os dados de cada loja.
+- O catálogo agora classifica LEGO como `Active`, coerente com o caminho global efetivamente
+  implementado em `Database/lego/<nome>.sqlite`. Isso corrige a descrição falsa de
+  `PerWorkspace`; não implementa isolamento por projeto nem migra lojas existentes.
+- A ferramenta `lego_edit` agora descreve corretamente o hash como opcional em `update` e
+  `delete`. Quando fornecido, ele ativa a proteção otimista contra edição concorrente; sem hash,
+  essa proteção não é aplicada.
+- A política de escrita das rotas ainda depende do campo recebido do cliente e permanece como
+  pendência da auditoria geral de permissões do Sistema.
 
 ## 7. Regra de preservação
 
