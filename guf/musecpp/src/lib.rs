@@ -186,3 +186,36 @@ impl Default for LlamaFlags {
         }
     }
 }
+
+/// Dequantize one Q8_0 block: f16 scale + 32 int8 values.
+/// value = scale * quantized. The first real math of MuseCpp.
+pub fn dequantize_q8_0(block: &[u8]) -> [f32; 32] {
+    let scale = f16_to_f32(u16::from_le_bytes([block[0], block[1]]));
+    let mut out = [0.0f32; 32];
+    for i in 0..32 {
+        out[i] = scale * (block[2 + i] as i8) as f32;
+    }
+    out
+}
+
+pub fn f16_to_f32(bits: u16) -> f32 {
+    let sign = ((bits >> 15) & 1) as u32;
+    let exp = ((bits >> 10) & 0x1f) as i32;
+    let frac = (bits & 0x3ff) as u32;
+    if exp == 0 {
+        return if frac == 0 { 0.0 } else {
+            let v = (frac as f32) / 1024.0 * (2.0f32).powi(-14);
+            if sign == 1 { -v } else { v }
+        };
+    }
+    if exp == 31 {
+        return if frac == 0 { f32::INFINITY } else { f32::NAN };
+    }
+    let v = (1.0 + (frac as f32) / 1024.0) * (2.0f32).powi(exp - 15);
+    if sign == 1 { -v } else { v }
+}
+
+/// Dot product: the heart of every layer.
+pub fn dot(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
+}
