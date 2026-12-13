@@ -643,3 +643,77 @@ pub fn dequantize_q6_k(block: &[u8]) -> [f32; 256] {
     }
     out
 }
+
+use std::collections::HashMap;
+
+/// Load every tensor by name, dequantized.
+pub fn load_tensors(path: &str) -> io::Result<HashMap<String, (Vec<u64>, Vec<f32>)>> {
+    let infos = list_tensors(path)?;
+    let start = data_start(path)?;
+    let raw = std::fs::read(path)?;
+    let mut map = HashMap::new();
+    for info in infos {
+        let count: usize = info.shape.iter().product::<u64>() as usize;
+        let bytes = tensor_bytes(info.kind, count);
+        let begin = (start + info.offset) as usize;
+        let values = dequantize_tensor(&raw[begin..begin + bytes], info.kind, count);
+        map.insert(info.name.clone(), (info.shape.clone(), values));
+    }
+    Ok(map)
+}
+
+fn rows(values: &[f32], cols: usize) -> Vec<Vec<f32>> {
+    values.chunks_exact(cols).map(|c| c.to_vec()).collect()
+}
+
+/// Assemble the Model from the GGUF tensors by name.
+pub fn load_model(path: &str) -> io::Result<Model> {
+    let tensors = load_tensors(path)?;
+    let cfg = ModelConfig::default();
+    let emb = cfg.embedding_length;
+    let get = |name: &str| -> Vec<f32> {
+        tensors.get(name).map(|(_, v)| v.clone()).unwrap_or_default()
+    };
+    let mut blocks = Vec::new();
+    for i in 0..cfg.block_count {
+        let p = format!("blk.{}", i);
+        blocks.push(BlockWeights {
+            attn_norm: get(&format!("{}.attn_norm.weight", p)),
+            attn_q: rows(&get(&format!("{}.attn_q.weight", p)), emb),
+            attn_k: rows(&get(&format!("{}.attn_k.weight", p)), emb),
+            attn_v: rows(&get(&format!("{}.attn_v.weight", p)), emb),
+            attn_output: rows(&get(&format!("{}.attn_output.weight", p)), emb),
+            ffn_norm: get(&format!("{}.ffn_norm.weight", p)),
+            ffn_gate: rows(&get(&format!("{}.ffn_gate.weight", p)), emb),
+            ffn_up: rows(&get(&format!("{}.ffn_up.weight", p)), emb),
+            ffn_down: rows(&get(&format!("{}.ffn_down.weight", p)), cfg.feed_forward_length),
+        });
+    }
+    Ok(Model {
+        config: cfg.clone(),
+        token_embedding: rows(&get("token_embd.weight"), emb),
+        blocks,
+        output_norm: get("output_norm.weight"),
+    })
+}
+
+/// Generate tokens: forward, sample, repeat.
+pub fn generate(model: &Model, prompt_tokens: &[usize], max_new: usize, flags: &LlamaFlags) -> Vec<usize> {
+    let mut caches: Vec<KvCache> = (0..model.config.block_count).map(|_| KvCache::default()).collect();
+    let mut tokens = prompt_tokens.to_vec();
+    let mut seed = if flags.seed >= 0 { flags.seed as u64 } else { 42 };
+    for position in 0..tokens.len() {
+        let _ = forward(model, tokens[position], position, &mut caches);
+    }
+    for _ in 0..max_new {
+        let position = tokens.len() - 1;
+        let logits = forward(model, *tokens.last().unwrap(), position, &mut caches);
+        let next = if flags.temp <= 0.01 {
+            sample_greedy(&logits)
+        } else {
+            sample_top_p(&logits, flags.temp, flags.top_p, &mut seed)
+        };
+        tokens.push(next);
+    }
+    tokens
+}
