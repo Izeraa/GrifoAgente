@@ -219,3 +219,65 @@ pub fn f16_to_f32(bits: u16) -> f32 {
 pub fn dot(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
 }
+
+/// One tensor of the model, as declared in the GGUF.
+#[derive(Debug, Clone)]
+pub struct TensorInfo {
+    pub name: String,
+    pub shape: Vec<u64>,
+    pub kind: u32,
+    pub offset: u64,
+}
+
+fn read_string(file: &mut File) -> io::Result<String> {
+    let len = read_u64(file)? as usize;
+    let mut buf = vec![0u8; len];
+    file.read_exact(&mut buf)?;
+    Ok(String::from_utf8_lossy(&buf).to_string())
+}
+
+fn skip_value(file: &mut File, kind: u32) -> io::Result<()> {
+    match kind {
+        0 | 1 | 7 => { file.read_exact(&mut [0u8; 1])?; }
+        2 | 3 => { file.read_exact(&mut [0u8; 2])?; }
+        4 | 5 | 6 => { file.read_exact(&mut [0u8; 4])?; }
+        8 => { read_string(file)?; }
+        9 => {
+            let elem = read_u32(file)?;
+            let count = read_u64(file)?;
+            for _ in 0..count { skip_value(file, elem)?; }
+        }
+        10 | 11 | 12 => { file.read_exact(&mut [0u8; 8])?; }
+        _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "unknown metadata type")),
+    }
+    Ok(())
+}
+
+/// Read header, skip metadata, list every tensor by name.
+pub fn list_tensors(path: &str) -> io::Result<Vec<TensorInfo>> {
+    let mut file = File::open(path)?;
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic)?;
+    if &magic != b"GGUF" {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "not a GGUF file"));
+    }
+    let _version = read_u32(&mut file)?;
+    let tensor_count = read_u64(&mut file)?;
+    let metadata_count = read_u64(&mut file)?;
+    for _ in 0..metadata_count {
+        let _key = read_string(&mut file)?;
+        let kind = read_u32(&mut file)?;
+        skip_value(&mut file, kind)?;
+    }
+    let mut tensors = Vec::new();
+    for _ in 0..tensor_count {
+        let name = read_string(&mut file)?;
+        let dims = read_u32(&mut file)?;
+        let mut shape = Vec::new();
+        for _ in 0..dims { shape.push(read_u64(&mut file)?); }
+        let kind = read_u32(&mut file)?;
+        let offset = read_u64(&mut file)?;
+        tensors.push(TensorInfo { name, shape, kind, offset });
+    }
+    Ok(tensors)
+}
