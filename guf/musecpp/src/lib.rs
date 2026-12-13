@@ -452,3 +452,76 @@ pub fn sample_top_p(logits: &[f32], temperature: f32, top_p: f32, seed: &mut u64
     }
     0
 }
+
+/// Weights of one transformer block.
+#[derive(Debug, Default)]
+pub struct BlockWeights {
+    pub attn_norm: Vec<f32>,
+    pub attn_q: Vec<Vec<f32>>,
+    pub attn_k: Vec<Vec<f32>>,
+    pub attn_v: Vec<Vec<f32>>,
+    pub attn_output: Vec<Vec<f32>>,
+    pub ffn_norm: Vec<f32>,
+    pub ffn_gate: Vec<Vec<f32>>,
+    pub ffn_up: Vec<Vec<f32>>,
+    pub ffn_down: Vec<Vec<f32>>,
+}
+
+/// The whole model in memory.
+#[derive(Debug, Default)]
+pub struct Model {
+    pub config: ModelConfig,
+    pub token_embedding: Vec<Vec<f32>>,
+    pub blocks: Vec<BlockWeights>,
+    pub output_norm: Vec<f32>,
+}
+
+/// Forward one token through every block. Returns logits.
+pub fn forward(model: &Model, token: usize, position: usize, caches: &mut [KvCache]) -> Vec<f32> {
+    let cfg = &model.config;
+    let head_dim = cfg.embedding_length / cfg.head_count;
+    let mut x = model.token_embedding[token].clone();
+
+    for (layer, block) in model.blocks.iter().enumerate() {
+        // attention
+        let normed = rms_norm(&x, &block.attn_norm, cfg.rms_eps);
+        let mut q = matvec(&block.attn_q, &normed);
+        let mut k = matvec(&block.attn_k, &normed);
+        let v = matvec(&block.attn_v, &normed);
+        for head in 0..cfg.head_count {
+            rope(&mut q[head * head_dim..(head + 1) * head_dim], position, cfg.rope_freq_base);
+        }
+        for head in 0..cfg.head_count_kv {
+            rope(&mut k[head * head_dim..(head + 1) * head_dim], position, cfg.rope_freq_base);
+        }
+        caches[layer].keys.push(k);
+        caches[layer].values.push(v);
+        let mut attn_out = vec![0.0f32; cfg.embedding_length];
+        let group = cfg.head_count / cfg.head_count_kv;
+        for head in 0..cfg.head_count {
+            let kv_head = head / group;
+            let query = &q[head * head_dim..(head + 1) * head_dim];
+            let head_cache = KvCache {
+                keys: caches[layer].keys.iter()
+                    .map(|k| k[kv_head * head_dim..(kv_head + 1) * head_dim].to_vec())
+                    .collect(),
+                values: caches[layer].values.iter()
+                    .map(|v| v[kv_head * head_dim..(kv_head + 1) * head_dim].to_vec())
+                    .collect(),
+            };
+            let out = attention_head(query, &head_cache);
+            attn_out[head * head_dim..(head + 1) * head_dim].copy_from_slice(&out);
+        }
+        let projected = matvec(&block.attn_output, &attn_out);
+        for i in 0..x.len() { x[i] += projected[i]; }
+
+        // feed-forward
+        let normed = rms_norm(&x, &block.ffn_norm, cfg.rms_eps);
+        let ffn = feed_forward(&normed, &block.ffn_gate, &block.ffn_up, &block.ffn_down);
+        for i in 0..x.len() { x[i] += ffn[i]; }
+    }
+
+    let normed = rms_norm(&x, &model.output_norm, cfg.rms_eps);
+    // tied embeddings: logits = embedding matrix times normed
+    model.token_embedding.iter().map(|row| dot(row, &normed)).collect()
+}
