@@ -72,3 +72,117 @@ pub fn read_header(path: &str) -> io::Result<GgufHeader> {
         metadata_count: read_u64(&mut file)?,
     })
 }
+
+/// Every llama.cpp flag as a named variable. If llama.cpp
+/// delivers how it must run, great; to adapt a GGUF ourselves,
+/// having each one declared is what matters.
+#[derive(Debug, Clone)]
+pub struct LlamaFlags {
+    pub model: String,            // -m / --model
+    pub prompt: String,           // -p / --prompt
+    pub file: String,             // -f / --file
+    pub interactive: bool,        // -i / --interactive
+    pub instruct: bool,           // --instruct
+    pub chat_template: String,    // --chat-template
+    pub system_prompt: String,    // -sys / --system-prompt
+    pub seed: i64,                // -s / --seed
+    pub ctx_size: u32,            // -c / --ctx-size
+    pub n_predict: i32,           // -n / --n-predict
+    pub batch_size: u32,          // -b / --batch-size
+    pub ubatch_size: u32,         // -ub / --ubatch-size
+    pub threads: u32,             // -t / --threads
+    pub threads_batch: u32,       // -tb / --threads-batch
+    pub n_gpu_layers: u32,        // -ngl / --n-gpu-layers
+    pub main_gpu: u32,            // -mg / --main-gpu
+    pub tensor_split: String,     // -ts / --tensor-split
+    pub split_mode: String,       // -sm / --split-mode
+    pub mmap: bool,               // --mmap / --no-mmap
+    pub mlock: bool,              // --mlock
+    pub flash_attn: bool,         // -fa / --flash-attn
+    pub cache_type_k: String,     // -ctk / --cache-type-k
+    pub cache_type_v: String,     // -ctv / --cache-type-v
+    pub rope_freq_base: f32,      // --rope-freq-base
+    pub rope_freq_scale: f32,     // --rope-freq-scale
+    pub yarn_ext_factor: f32,     // --yarn-ext-factor
+    pub temp: f32,                // --temp
+    pub top_k: u32,               // --top-k
+    pub top_p: f32,               // --top-p
+    pub min_p: f32,               // --min-p
+    pub typical_p: f32,           // --typical
+    pub repeat_last_n: u32,       // --repeat-last-n
+    pub repeat_penalty: f32,      // --repeat-penalty
+    pub presence_penalty: f32,    // --presence-penalty
+    pub frequency_penalty: f32,   // --frequency-penalty
+    pub mirostat: u32,            // --mirostat
+    pub mirostat_lr: f32,         // --mirostat-lr
+    pub mirostat_ent: f32,        // --mirostat-ent
+    pub grammar: String,          // --grammar
+    pub json_schema: String,      // -j / --json-schema
+    pub logit_bias: String,       // -l / --logit-bias
+    pub host: String,             // --host
+    pub port: u16,                // --port
+    pub api_key: String,          // --api-key
+    pub parallel: u32,            // -np / --parallel
+    pub cont_batching: bool,      // -cb / --cont-batching
+    pub embedding: bool,          // --embedding
+    pub pooling: String,          // --pooling
+    pub verbose: bool,            // -v / --verbose
+    pub log_disable: bool,        // --log-disable
+}
+
+impl Default for LlamaFlags {
+    fn default() -> Self {
+        Self {
+            model: "../Qwen2.5-0.5B-Instruct-Q4_K_M.gguf".to_string(),
+            prompt: String::new(),
+            file: String::new(),
+            interactive: false,
+            instruct: true,
+            chat_template: String::new(),
+            system_prompt: String::new(),
+            seed: -1,
+            ctx_size: 4096,
+            n_predict: -1,
+            batch_size: 512,
+            ubatch_size: 512,
+            threads: 4,
+            threads_batch: 4,
+            n_gpu_layers: 0,
+            main_gpu: 0,
+            tensor_split: String::new(),
+            split_mode: "layer".to_string(),
+            mmap: true,
+            mlock: false,
+            flash_attn: false,
+            cache_type_k: "f16".to_string(),
+            cache_type_v: "f16".to_string(),
+            rope_freq_base: 0.0,
+            rope_freq_scale: 0.0,
+            yarn_ext_factor: -1.0,
+            temp: 0.7,
+            top_k: 40,
+            top_p: 0.9,
+            min_p: 0.05,
+            typical_p: 1.0,
+            repeat_last_n: 64,
+            repeat_penalty: 1.1,
+            presence_penalty: 0.0,
+            frequency_penalty: 0.0,
+            mirostat: 0,
+            mirostat_lr: 0.1,
+            mirostat_ent: 5.0,
+            grammar: String::new(),
+            json_schema: String::new(),
+            logit_bias: String::new(),
+            host: "127.0.0.1".to_string(),
+            port: 8080,
+            api_key: String::new(),
+            parallel: 1,
+            cont_batching: false,
+            embedding: false,
+            pooling: String::new(),
+            verbose: false,
+            log_disable: false,
+        }
+    }
+}
