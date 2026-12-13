@@ -717,3 +717,51 @@ pub fn generate(model: &Model, prompt_tokens: &[usize], max_new: usize, flags: &
     }
     tokens
 }
+
+/// BPE tokenizer from the GGUF metadata: tokens + merges.
+#[derive(Debug, Default)]
+pub struct Tokenizer {
+    pub tokens: Vec<String>,
+    pub merges: Vec<(String, String)>,
+    pub eos: usize,
+    pub bos: usize,
+}
+
+impl Tokenizer {
+    pub fn decode(&self, ids: &[usize]) -> String {
+        ids.iter()
+            .filter_map(|id| self.tokens.get(*id))
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("")
+            .replace("\u{2581}", " ")
+    }
+
+    pub fn encode(&self, text: &str) -> Vec<usize> {
+        // Greedy longest-match over the vocabulary; BPE merges
+        // refine this in the next step of the ladder.
+        let mut ids = Vec::new();
+        let mut rest = text.to_string();
+        while !rest.is_empty() {
+            let mut best: Option<(usize, usize)> = None;
+            for (id, token) in self.tokens.iter().enumerate() {
+                let clean = token.replace("\u{2581}", " ");
+                if !clean.is_empty() && rest.starts_with(&clean) {
+                    if best.map(|(_, len)| clean.len() > len).unwrap_or(true) {
+                        best = Some((id, clean.len()));
+                    }
+                }
+            }
+            match best {
+                Some((id, len)) => {
+                    ids.push(id);
+                    rest = rest[len..].to_string();
+                }
+                None => {
+                    rest = rest.chars().skip(1).collect();
+                }
+            }
+        }
+        ids
+    }
+}
