@@ -281,3 +281,41 @@ pub fn list_tensors(path: &str) -> io::Result<Vec<TensorInfo>> {
     }
     Ok(tensors)
 }
+
+use std::io::{Seek, SeekFrom};
+
+/// Where the tensor data starts: after header, metadata and
+/// tensor list, aligned to 32 bytes.
+pub fn data_start(path: &str) -> io::Result<u64> {
+    let mut file = File::open(path)?;
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic)?;
+    let _version = read_u32(&mut file)?;
+    let tensor_count = read_u64(&mut file)?;
+    let metadata_count = read_u64(&mut file)?;
+    for _ in 0..metadata_count {
+        let _key = read_string(&mut file)?;
+        let kind = read_u32(&mut file)?;
+        skip_value(&mut file, kind)?;
+    }
+    for _ in 0..tensor_count {
+        let _name = read_string(&mut file)?;
+        let dims = read_u32(&mut file)?;
+        for _ in 0..dims { read_u64(&mut file)?; }
+        read_u32(&mut file)?;
+        read_u64(&mut file)?;
+    }
+    let pos = file.stream_position()?;
+    Ok((pos + 31) / 32 * 32)
+}
+
+/// Read raw bytes of one tensor and dequantize its first
+/// Q8_0 block for real.
+pub fn first_block_values(path: &str, tensor: &TensorInfo) -> io::Result<[f32; 32]> {
+    let start = data_start(path)?;
+    let mut file = File::open(path)?;
+    file.seek(SeekFrom::Start(start + tensor.offset))?;
+    let mut block = [0u8; 34];
+    file.read_exact(&mut block)?;
+    Ok(dequantize_q8_0(&block))
+}
