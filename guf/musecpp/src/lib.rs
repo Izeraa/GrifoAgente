@@ -391,3 +391,64 @@ pub fn attention_head(query: &[f32], cache: &KvCache) -> Vec<f32> {
     }
     out
 }
+
+/// Model shape, read from the GGUF metadata.
+#[derive(Debug, Clone)]
+pub struct ModelConfig {
+    pub block_count: usize,        // qwen2.block_count = 24
+    pub embedding_length: usize,   // 896
+    pub feed_forward_length: usize,// 4864
+    pub head_count: usize,         // 14
+    pub head_count_kv: usize,      // 2
+    pub context_length: usize,     // 32768
+    pub vocab_size: usize,         // 151936
+    pub rope_freq_base: f32,       // 1000000.0
+    pub rms_eps: f32,
+}
+
+impl Default for ModelConfig {
+    fn default() -> Self {
+        Self {
+            block_count: 24,
+            embedding_length: 896,
+            feed_forward_length: 4864,
+            head_count: 14,
+            head_count_kv: 2,
+            context_length: 32768,
+            vocab_size: 151936,
+            rope_freq_base: 1_000_000.0,
+            rms_eps: 1e-6,
+        }
+    }
+}
+
+/// Greedy sampling: the most likely next token.
+pub fn sample_greedy(logits: &[f32]) -> usize {
+    logits.iter().enumerate()
+        .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+        .map(|(i, _)| i)
+        .unwrap_or(0)
+}
+
+/// Temperature + top-p sampling, with a simple seeded RNG.
+pub fn sample_top_p(logits: &[f32], temperature: f32, top_p: f32, seed: &mut u64) -> usize {
+    let mut probs: Vec<f32> = logits.iter().map(|v| v / temperature.max(0.01)).collect();
+    softmax(&mut probs);
+    let mut indexed: Vec<(usize, f32)> = probs.into_iter().enumerate().collect();
+    indexed.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+    let mut cumulative = 0.0;
+    let mut kept = Vec::new();
+    for (i, p) in indexed {
+        cumulative += p;
+        kept.push((i, p));
+        if cumulative >= top_p { break; }
+    }
+    *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+    let r = ((*seed >> 33) as f32) / (u32::MAX as f32) * cumulative;
+    let mut acc = 0.0;
+    for (i, p) in kept {
+        acc += p;
+        if r <= acc { return i; }
+    }
+    0
+}
