@@ -525,3 +525,46 @@ pub fn forward(model: &Model, token: usize, position: usize, caches: &mut [KvCac
     // tied embeddings: logits = embedding matrix times normed
     model.token_embedding.iter().map(|row| dot(row, &normed)).collect()
 }
+
+/// Tensor kinds we meet in Q4_K_M models.
+pub mod kind {
+    pub const F32: u32 = 0;
+    pub const F16: u32 = 1;
+    pub const Q4_0: u32 = 2;
+    pub const Q8_0: u32 = 8;
+    pub const Q4_K: u32 = 12;
+    pub const Q6_K: u32 = 14;
+}
+
+/// Dequantize a whole tensor to f32 values.
+/// Q8_0 and F32/F16 done; Q4_K/Q6_K next steps of the ladder.
+pub fn dequantize_tensor(raw: &[u8], kind: u32, count: usize) -> Vec<f32> {
+    match kind {
+        kind::F32 => raw.chunks_exact(4).take(count)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect(),
+        kind::F16 => raw.chunks_exact(2).take(count)
+            .map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect(),
+        kind::Q8_0 => {
+            let mut out = Vec::with_capacity(count);
+            for block in raw.chunks_exact(34) {
+                out.extend_from_slice(&dequantize_q8_0(block));
+                if out.len() >= count { break; }
+            }
+            out.truncate(count);
+            out
+        }
+        _ => vec![0.0; count],
+    }
+}
+
+/// Bytes one tensor occupies in the file, by kind.
+pub fn tensor_bytes(kind: u32, count: usize) -> usize {
+    match kind {
+        kind::F32 => count * 4,
+        kind::F16 => count * 2,
+        kind::Q8_0 => count / 32 * 34,
+        kind::Q4_K => count / 256 * 144,
+        kind::Q6_K => count / 256 * 210,
+        _ => count,
+    }
+}
