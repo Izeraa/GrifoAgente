@@ -24,3 +24,32 @@ int main(int argc, char **argv) {
         "docker run --rm -v \"%s:/work\" -w /work musealpinista cargo test", project);
     return run(cmd);
 }
+
+// --- cgroup: the container underneath the container ---
+// Docker is cgroup + namespaces in a costume. We define the
+// cgroup directly in C: create the group, limit memory and
+// CPU, put the process inside. The false VM, light.
+#include <sys/stat.h>
+#include <unistd.h>
+
+static int write_file(const char *path, const char *value) {
+    FILE *f = fopen(path, "w");
+    if (!f) return -1;
+    fprintf(f, "%s", value);
+    fclose(f);
+    return 0;
+}
+
+int alpinista_cgroup(const char *name, const char *memory_max) {
+    char path[512];
+    snprintf(path, sizeof(path), "/sys/fs/cgroup/%s", name);
+    mkdir(path, 0755);
+    char limit[512];
+    snprintf(limit, sizeof(limit), "%s/memory.max", path);
+    if (write_file(limit, memory_max) != 0) return -1;
+    char procs[512];
+    snprintf(procs, sizeof(procs), "%s/cgroup.procs", path);
+    char pid[32];
+    snprintf(pid, sizeof(pid), "%d", getpid());
+    return write_file(procs, pid);
+}
