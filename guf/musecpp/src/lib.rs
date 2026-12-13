@@ -319,3 +319,39 @@ pub fn first_block_values(path: &str, tensor: &TensorInfo) -> io::Result<[f32; 3
     file.read_exact(&mut block)?;
     Ok(dequantize_q8_0(&block))
 }
+
+/// RMSNorm: normalize the vector, scale by the learned weight.
+pub fn rms_norm(x: &[f32], weight: &[f32], eps: f32) -> Vec<f32> {
+    let mean_sq = x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32;
+    let inv = 1.0 / (mean_sq + eps).sqrt();
+    x.iter().zip(weight.iter()).map(|(v, w)| v * inv * w).collect()
+}
+
+/// SiLU activation, used in the feed-forward gate.
+pub fn silu(x: f32) -> f32 {
+    x / (1.0 + (-x).exp())
+}
+
+/// Softmax over attention scores.
+pub fn softmax(x: &mut [f32]) {
+    let max = x.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+    let mut sum = 0.0;
+    for v in x.iter_mut() {
+        *v = (*v - max).exp();
+        sum += *v;
+    }
+    for v in x.iter_mut() { *v /= sum; }
+}
+
+/// Matrix times vector: out[i] = dot(row i, x).
+pub fn matvec(matrix: &[Vec<f32>], x: &[f32]) -> Vec<f32> {
+    matrix.iter().map(|row| dot(row, x)).collect()
+}
+
+/// Feed-forward: down(silu(gate(x)) * up(x)).
+pub fn feed_forward(x: &[f32], gate: &[Vec<f32>], up: &[Vec<f32>], down: &[Vec<f32>]) -> Vec<f32> {
+    let g = matvec(gate, x);
+    let u = matvec(up, x);
+    let hidden: Vec<f32> = g.iter().zip(u.iter()).map(|(a, b)| silu(*a) * b).collect();
+    matvec(down, &hidden)
+}
