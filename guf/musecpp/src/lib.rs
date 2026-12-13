@@ -553,6 +553,24 @@ pub fn dequantize_tensor(raw: &[u8], kind: u32, count: usize) -> Vec<f32> {
             out.truncate(count);
             out
         }
+        kind::Q4_K => {
+            let mut out = Vec::with_capacity(count);
+            for block in raw.chunks_exact(144) {
+                out.extend_from_slice(&dequantize_q4_k(block));
+                if out.len() >= count { break; }
+            }
+            out.truncate(count);
+            out
+        }
+        kind::Q6_K => {
+            let mut out = Vec::with_capacity(count);
+            for block in raw.chunks_exact(210) {
+                out.extend_from_slice(&dequantize_q6_k(block));
+                if out.len() >= count { break; }
+            }
+            out.truncate(count);
+            out
+        }
         _ => vec![0.0; count],
     }
 }
@@ -567,4 +585,61 @@ pub fn tensor_bytes(kind: u32, count: usize) -> usize {
         kind::Q6_K => count / 256 * 210,
         _ => count,
     }
+}
+
+/// Dequantize one Q4_K super-block: 256 values in 144 bytes.
+/// d, dmin (f16), 12 bytes of packed scales/mins, 128 bytes
+/// of 4-bit quants.
+pub fn dequantize_q4_k(block: &[u8]) -> [f32; 256] {
+    let d = f16_to_f32(u16::from_le_bytes([block[0], block[1]]));
+    let dmin = f16_to_f32(u16::from_le_bytes([block[2], block[3]]));
+    let scales = &block[4..16];
+    let quants = &block[16..144];
+
+    let get_scale_min = |j: usize| -> (u8, u8) {
+        if j < 4 {
+            (scales[j] & 63, scales[j + 4] & 63)
+        } else {
+            (
+                (scales[j + 4] & 0x0f) | ((scales[j - 4] >> 6) << 4),
+                (scales[j + 4] >> 4) | ((scales[j] >> 6) << 4),
+            )
+        }
+    };
+
+    let mut out = [0.0f32; 256];
+    for j in 0..8 {
+        let (scale, min) = get_scale_min(j);
+        let d1 = d * scale as f32;
+        let m1 = dmin * min as f32;
+        for l in 0..32 {
+            let byte = quants[j * 16 + l / 2];
+            let q = if l % 2 == 0 { byte & 0x0f } else { byte >> 4 };
+            out[j * 32 + l] = d1 * q as f32 - m1;
+        }
+    }
+    out
+}
+
+/// Dequantize one Q6_K super-block: 256 values in 210 bytes.
+pub fn dequantize_q6_k(block: &[u8]) -> [f32; 256] {
+    let ql = &block[0..128];
+    let qh = &block[128..192];
+    let scales = &block[192..208];
+    let d = f16_to_f32(u16::from_le_bytes([block[208], block[209]]));
+    let mut out = [0.0f32; 256];
+    for n in 0..2 {
+        for l in 0..32 {
+            let is = l / 16;
+            let q1 = ((ql[n * 64 + l] & 0x0f) | ((qh[n * 32 + l] & 3) << 4)) as i32 - 32;
+            let q2 = ((ql[n * 64 + l + 32] & 0x0f) | (((qh[n * 32 + l] >> 2) & 3) << 4)) as i32 - 32;
+            let q3 = ((ql[n * 64 + l] >> 4) | (((qh[n * 32 + l] >> 4) & 3) << 4)) as i32 - 32;
+            let q4 = ((ql[n * 64 + l + 32] >> 4) | (((qh[n * 32 + l] >> 6) & 3) << 4)) as i32 - 32;
+            out[n * 128 + l] = d * scales[n * 8 + is] as i8 as f32 * q1 as f32;
+            out[n * 128 + l + 32] = d * scales[n * 8 + is + 2] as i8 as f32 * q2 as f32;
+            out[n * 128 + l + 64] = d * scales[n * 8 + is + 4] as i8 as f32 * q3 as f32;
+            out[n * 128 + l + 96] = d * scales[n * 8 + is + 6] as i8 as f32 * q4 as f32;
+        }
+    }
+    out
 }
