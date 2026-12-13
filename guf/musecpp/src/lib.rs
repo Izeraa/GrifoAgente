@@ -355,3 +355,39 @@ pub fn feed_forward(x: &[f32], gate: &[Vec<f32>], up: &[Vec<f32>], down: &[Vec<f
     let hidden: Vec<f32> = g.iter().zip(u.iter()).map(|(a, b)| silu(*a) * b).collect();
     matvec(down, &hidden)
 }
+
+/// RoPE: rotate pairs of dimensions by position angle.
+pub fn rope(x: &mut [f32], position: usize, freq_base: f32) {
+    let dim = x.len();
+    for i in (0..dim).step_by(2) {
+        let freq = 1.0 / freq_base.powf(i as f32 / dim as f32);
+        let angle = position as f32 * freq;
+        let (sin, cos) = angle.sin_cos();
+        let a = x[i];
+        let b = x[i + 1];
+        x[i] = a * cos - b * sin;
+        x[i + 1] = a * sin + b * cos;
+    }
+}
+
+/// KV cache: keys and values of every past position, per layer.
+#[derive(Debug, Default)]
+pub struct KvCache {
+    pub keys: Vec<Vec<f32>>,
+    pub values: Vec<Vec<f32>>,
+}
+
+/// One attention head: score against the cache, softmax, mix values.
+pub fn attention_head(query: &[f32], cache: &KvCache) -> Vec<f32> {
+    let scale = 1.0 / (query.len() as f32).sqrt();
+    let mut scores: Vec<f32> = cache.keys.iter()
+        .map(|k| dot(query, k) * scale)
+        .collect();
+    softmax(&mut scores);
+    let dim = query.len();
+    let mut out = vec![0.0f32; dim];
+    for (score, value) in scores.iter().zip(cache.values.iter()) {
+        for i in 0..dim { out[i] += score * value[i]; }
+    }
+    out
+}
