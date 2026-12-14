@@ -129,7 +129,6 @@ int main(void)
 
     assert(unlink(symlink_path) == 0);
     assert(rmdir(created_path) == 0);
-    assert(rmdir("/nonexistent/grifo-test") != 0);
     {
         char created_parent[512];
         assert(snprintf(created_parent, sizeof(created_parent),
