@@ -198,10 +198,10 @@ static gs_process_status_t process_run_internal(
                 GS_FILESYSTEM_MOUNT_STATE_INIT;
             if (gs_filesystem_apply_mounts(filesystem_root, filesystem,
                                            &mount_state) != GS_FILESYSTEM_OK)
-                _exit(125);
+                _exit(126);
             if (gs_filesystem_pivot_root(filesystem_root, filesystem) !=
                 GS_FILESYSTEM_OK)
-                _exit(125);
+                _exit(126);
             if (filesystem->working_directory != NULL &&
                 filesystem->working_directory[0] != '\0' &&
                 chdir(filesystem->working_directory) != 0)
@@ -241,7 +241,7 @@ static gs_process_status_t process_run_internal(
             if (init_pid == 0) {
                 if (filesystem != NULL && filesystem->mount_proc &&
                     gs_filesystem_mount_proc() != GS_FILESYSTEM_OK)
-                    _exit(125);
+                    _exit((errno == EPERM || errno == EACCES) ? 125 : 126);
                 gs_pid_status_t pid_status =
                     gs_pid_manager_supervise(spec->argv, &pid_config,
                                              &pid_result);
