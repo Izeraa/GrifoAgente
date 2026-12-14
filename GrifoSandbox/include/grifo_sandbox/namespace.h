@@ -18,8 +18,10 @@ typedef enum gs_namespace_status {
 #define GS_NAMESPACE_NETWORK (1u << 1)
 #define GS_NAMESPACE_IPC     (1u << 2)
 #define GS_NAMESPACE_UTS     (1u << 3)
+#define GS_NAMESPACE_PID     (1u << 4)
 #define GS_NAMESPACE_SUPPORTED_MASK \
-    (GS_NAMESPACE_MOUNT | GS_NAMESPACE_NETWORK | GS_NAMESPACE_IPC | GS_NAMESPACE_UTS)
+    (GS_NAMESPACE_MOUNT | GS_NAMESPACE_NETWORK | GS_NAMESPACE_IPC | \
+     GS_NAMESPACE_UTS | GS_NAMESPACE_PID)
 
 typedef struct gs_namespace_config {
     uint32_t flags;
@@ -33,8 +35,9 @@ gs_namespace_status_t gs_namespace_config_validate(
 
 /*
  * Enter the requested namespaces in the calling process.
- * Intended for the Sandbox child immediately before exec, not the host process.
- * Mount namespace propagation is changed to private when requested.
+ * Intended for the Sandbox launcher child, never the host process. When PID
+ * is requested, this call only prepares a PID namespace; the caller MUST fork
+ * afterward so the new child becomes PID 1. Mount propagation is made private.
  */
 gs_namespace_status_t gs_namespace_enter(
     const gs_namespace_config_t *config);
