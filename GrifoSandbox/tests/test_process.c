@@ -133,7 +133,120 @@ int main(void)
         };
         const char *check_caps[] = {
             "/bin/sh", "-c",
-            "grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/self/status", NULL
+            "grep -q '^CapEff:[[:space:]]*0000000000000000
+        };
+        const char *check_seccomp[] = {
+            "/bin/sh", "-c",
+            "grep -q '^Seccomp:[[:space:]]*2$' /proc/self/status", NULL
+        };
+        spec.argv = check_nnp;
+        assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
+                                            &nnp, &result) == GS_PROCESS_OK);
+        assert(result.exit_code == 0);
+        gs_process_result_free(&result);
+
+        spec.argv = check_caps;
+        assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
+                                            &caps, &result) == GS_PROCESS_OK);
+        assert(result.exit_code == 0);
+        gs_process_result_free(&result);
+
+        spec.argv = check_seccomp;
+        assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
+                                            &seccomp, &result) == GS_PROCESS_OK);
+        assert(result.exit_code == 0);
+        gs_process_result_free(&result);
+    }
+
+    spec.argv = echo;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
+    assert(result.exit_code == 0 && result.term_signal == 0);
+    assert(strcmp(result.stdout_data, "Grifo Sandbox\n") == 0);
+    assert(result.stderr_size == 0 && !result.timed_out && !result.output_truncated);
+    gs_process_result_free(&result);
+
+    spec.argv = both;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
+    assert(result.exit_code == 7);
+    assert(strcmp(result.stdout_data, "out") == 0 && strcmp(result.stderr_data, "err") == 0);
+    gs_process_result_free(&result);
+
+    spec.argv = large; spec.max_output_bytes = 5;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
+    assert(result.stdout_size == 5 && strcmp(result.stdout_data, "12345") == 0);
+    assert(result.output_truncated);
+    gs_process_result_free(&result);
+
+    spec.argv = sleep_cmd; spec.max_output_bytes = 0; spec.timeout_ms = 100;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
+    assert(result.timed_out && result.term_signal != 0);
+    gs_process_result_free(&result);
+
+    spec.argv = closed_pipes_sleep;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK && result.timed_out);
+    gs_process_result_free(&result);
+
+    puts("test_process: all tests passed");
+    return 0;
+}
+ /proc/self/status && "
+            "grep -q '^CapAmb:[[:space:]]*0000000000000000
+        };
+        const char *check_seccomp[] = {
+            "/bin/sh", "-c",
+            "grep -q '^Seccomp:[[:space:]]*2$' /proc/self/status", NULL
+        };
+        spec.argv = check_nnp;
+        assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
+                                            &nnp, &result) == GS_PROCESS_OK);
+        assert(result.exit_code == 0);
+        gs_process_result_free(&result);
+
+        spec.argv = check_caps;
+        assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
+                                            &caps, &result) == GS_PROCESS_OK);
+        assert(result.exit_code == 0);
+        gs_process_result_free(&result);
+
+        spec.argv = check_seccomp;
+        assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
+                                            &seccomp, &result) == GS_PROCESS_OK);
+        assert(result.exit_code == 0);
+        gs_process_result_free(&result);
+    }
+
+    spec.argv = echo;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
+    assert(result.exit_code == 0 && result.term_signal == 0);
+    assert(strcmp(result.stdout_data, "Grifo Sandbox\n") == 0);
+    assert(result.stderr_size == 0 && !result.timed_out && !result.output_truncated);
+    gs_process_result_free(&result);
+
+    spec.argv = both;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
+    assert(result.exit_code == 7);
+    assert(strcmp(result.stdout_data, "out") == 0 && strcmp(result.stderr_data, "err") == 0);
+    gs_process_result_free(&result);
+
+    spec.argv = large; spec.max_output_bytes = 5;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
+    assert(result.stdout_size == 5 && strcmp(result.stdout_data, "12345") == 0);
+    assert(result.output_truncated);
+    gs_process_result_free(&result);
+
+    spec.argv = sleep_cmd; spec.max_output_bytes = 0; spec.timeout_ms = 100;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
+    assert(result.timed_out && result.term_signal != 0);
+    gs_process_result_free(&result);
+
+    spec.argv = closed_pipes_sleep;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK && result.timed_out);
+    gs_process_result_free(&result);
+
+    puts("test_process: all tests passed");
+    return 0;
+}
+ /proc/self/status", NULL
         };
         const char *check_seccomp[] = {
             "/bin/sh", "-c",
