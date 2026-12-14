@@ -2,8 +2,106 @@
 #include "grifo_sandbox/pid_manager.h"
 
 #include <assert.h>
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include <sys/wait.h>
+
+
+static void test_signal_forwarding_and_descendant_cleanup(void)
+{
+    char marker[] = "/tmp/grifo-pid-child-XXXXXX";
+    int marker_fd = mkstemp(marker);
+    int report_pipe[2];
+    pid_t supervisor;
+    pid_t workload_child = -1;
+    int status = 0;
+    unsigned int attempt;
+    struct {
+        int manager_ok;
+        int interrupted;
+        int descendants_reaped;
+    } report = {0, 0, 0};
+
+    assert(marker_fd >= 0);
+    close(marker_fd);
+    assert(unlink(marker) == 0);
+    assert(pipe(report_pipe) == 0);
+
+    supervisor = fork();
+    assert(supervisor >= 0);
+    if (supervisor == 0) {
+        gs_pid_config_t child_config = { 500 };
+        gs_pid_result_t child_result;
+        char command[512];
+        const char *command_argv[4];
+        int length;
+        close(report_pipe[0]);
+        length = snprintf(command, sizeof(command),
+                          "sleep 30 & echo $! > '%s'; wait", marker);
+        if (length <= 0 || (size_t)length >= sizeof(command))
+            _exit(2);
+        command_argv[0] = "/bin/sh";
+        command_argv[1] = "-c";
+        command_argv[2] = command;
+        command_argv[3] = NULL;
+        report.manager_ok =
+            gs_pid_manager_supervise(command_argv, &child_config,
+                                     &child_result) == GS_PID_OK;
+        report.interrupted = child_result.interrupted;
+        report.descendants_reaped = child_result.descendants_reaped;
+        (void)write(report_pipe[1], &report, sizeof(report));
+        close(report_pipe[1]);
+        _exit(report.manager_ok ? 0 : 3);
+    }
+
+    close(report_pipe[1]);
+    for (attempt = 0; attempt < 200; ++attempt) {
+        FILE *file = fopen(marker, "r");
+        if (file != NULL) {
+            long value = -1;
+            if (fscanf(file, "%ld", &value) == 1 && value > 0)
+                workload_child = (pid_t)value;
+            fclose(file);
+            if (workload_child > 0) break;
+        }
+        {
+            struct timespec pause_time = {0, 10000000L};
+            (void)nanosleep(&pause_time, NULL);
+        }
+    }
+    assert(workload_child > 0);
+    assert(kill(supervisor, SIGTERM) == 0);
+
+    {
+        ssize_t amount;
+        do {
+            amount = read(report_pipe[0], &report, sizeof(report));
+        } while (amount < 0 && errno == EINTR);
+        assert(amount == (ssize_t)sizeof(report));
+    }
+    close(report_pipe[0]);
+    while (waitpid(supervisor, &status, 0) < 0 && errno == EINTR) { }
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    assert(report.manager_ok == 1);
+    assert(report.interrupted == SIGTERM);
+    assert(report.descendants_reaped == 1);
+
+    /* The workload's background child shared its process group and must be gone. */
+    for (attempt = 0; attempt < 100; ++attempt) {
+        if (kill(workload_child, 0) != 0 && errno == ESRCH) break;
+        {
+            struct timespec pause_time = {0, 10000000L};
+            (void)nanosleep(&pause_time, NULL);
+        }
+    }
+    assert(kill(workload_child, 0) != 0 && errno == ESRCH);
+    (void)unlink(marker);
+}
 
 int main(void)
 {
@@ -35,6 +133,8 @@ int main(void)
     assert(gs_pid_manager_supervise(missing, &config, &result) == GS_PID_OK);
     assert(result.exit_code == 127);
     assert(result.descendants_reaped == 1);
+
+    test_signal_forwarding_and_descendant_cleanup();
 
     puts("test_pid_manager: all tests passed");
     return 0;
