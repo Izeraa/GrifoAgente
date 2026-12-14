@@ -273,7 +273,7 @@ static gs_resource_status_t resource_group_populated(
     buffer[amount] = '\0';
 
     for (line = strtok_r(buffer, "\n", &save); line != NULL;
-         line = strtok_r(NULL, "\\n", &save)) {
+         line = strtok_r(NULL, "\n", &save)) {
         int value;
         if (sscanf(line, "populated %d", &value) == 1 &&
             (value == 0 || value == 1)) {
