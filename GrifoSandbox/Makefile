@@ -8,8 +8,9 @@ TEST_CORE := $(BUILD_DIR)/test_core
 TEST_PROCESS := $(BUILD_DIR)/test_process
 TEST_RESOURCE := $(BUILD_DIR)/test_resource
 TEST_NAMESPACE := $(BUILD_DIR)/test_namespace
-SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c src/runtime/namespace.c
-OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o $(BUILD_DIR)/namespace.o
+TEST_USER_NAMESPACE := $(BUILD_DIR)/test_user_namespace
+SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c src/runtime/namespace.c src/runtime/user_namespace.c
+OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o $(BUILD_DIR)/namespace.o $(BUILD_DIR)/user_namespace.o
 
 .PHONY: all clean test
 
@@ -30,6 +31,9 @@ $(BUILD_DIR)/resource.o: src/runtime/resource.c include/grifo_sandbox/resource.h
 $(BUILD_DIR)/namespace.o: src/runtime/namespace.c include/grifo_sandbox/namespace.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
+$(BUILD_DIR)/user_namespace.o: src/runtime/user_namespace.c include/grifo_sandbox/user_namespace.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
 $(LIB): $(OBJECTS)
 	$(AR) rcs $@ $^
 
@@ -45,11 +49,15 @@ $(TEST_RESOURCE): tests/test_resource.c $(LIB) | $(BUILD_DIR)
 $(TEST_NAMESPACE): tests/test_namespace.c $(LIB) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
 
-test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_RESOURCE) $(TEST_NAMESPACE)
+$(TEST_USER_NAMESPACE): tests/test_user_namespace.c $(LIB) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
+
+test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USER_NAMESPACE)
 	./$(TEST_CORE)
 	./$(TEST_PROCESS)
 	./$(TEST_RESOURCE)
 	./$(TEST_NAMESPACE)
+	./$(TEST_USER_NAMESPACE)
 
 clean:
 	rm -rf $(BUILD_DIR)
