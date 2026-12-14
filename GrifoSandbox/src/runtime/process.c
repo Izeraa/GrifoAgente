@@ -1,6 +1,6 @@
 #define _GNU_SOURCE
 #include "grifo_sandbox/process.h"
-#include "grifo_sandbox/filesystem.h"
+#include "grifo_sandbox/filesystem.h"\n#include "grifo_sandbox/fd_manager.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -209,6 +209,12 @@ static gs_process_status_t process_run_internal(
         close(err_pipe[1]);
         if (spec->working_directory != NULL &&
             chdir(spec->working_directory) != 0)
+            _exit(126);
+        /*
+         * All handshakes and capture-pipe setup are complete. Keep only
+         * stdin/stdout/stderr so host descriptors cannot cross exec.
+         */
+        if (gs_fd_close_from(STDERR_FILENO + 1) != GS_FD_OK)
             _exit(126);
         execvp(spec->argv[0], (char *const *)spec->argv);
         _exit(errno == ENOENT ? 127 : 126);
