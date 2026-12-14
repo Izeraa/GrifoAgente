@@ -28,7 +28,7 @@
 - [x] Contrato C11 e validação lexical do Filesystem Manager.
 - [x] Abertura do rootfs por descritores sem seguir symlinks no caminho.
 - [ ] Resolver origens e destinos de mounts por descritores.
-- [ ] Bind mounts read-only e tmpfs com limites.
+- [x] Implementação inicial de bind mounts read-only por padrão, read-write explícito e tmpfs limitado, com rollback em falhas.
 - [ ] pivot_root, desmontagem da raiz antiga e rollback.
 - [ ] Integração do filesystem com Process Manager e Resource Manager.
 - [ ] Limites de CPU/memória testados em cgroup v2 delegado.
