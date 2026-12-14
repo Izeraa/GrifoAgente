@@ -57,3 +57,26 @@ Não executar código não confiável com esta API antes de implementar e valida
 ## Testes
 
 `make test` executa os testes do Core, Process Manager, Resource Manager, Namespace Manager e validação de configuração do User Namespace Manager. Os testes do Process Manager cobrem execução normal, captura dos dois fluxos, código de saída, truncamento, timeout, validação de grupo inativo e falha fechada quando a associação ao cgroup falha. Esse teste negativo usa um diretório temporário falso; não substitui um teste positivo em cgroup v2 delegado. A integração positiva exige um cgroup v2 delegado e ainda precisa de teste de integração no ambiente-alvo.
+
+## Higiene de descritores (FD Manager)
+
+Antes de `execvp`, depois que os handshakes de cgroup/user namespace terminaram,
+os pipes de captura foram duplicados para stdout/stderr e o diretório de trabalho
+foi configurado, o filho chama `gs_fd_close_from(3)`. Assim, o programa executado
+mantém apenas stdin, stdout e stderr; descritores herdados do host e descritores
+internos que já não são necessários são fechados.
+
+O FD Manager usa `close_range()` quando o kernel oferece a syscall. Em kernels
+mais antigos ou quando a syscall é bloqueada por uma política, usa um fallback
+limitado por `RLIMIT_NOFILE`. Se a limpeza não puder ser concluída, o filho
+encerra antes de `exec` (fail-closed).
+
+A limpeza ocorre no filho e não altera os descritores do processo pai. Ela também
+não substitui `O_CLOEXEC`: descritores devem continuar sendo criados com essa
+flag sempre que possível, reduzindo exposição durante a preparação anterior ao
+ponto de limpeza. O teste automatizado abre deliberadamente um descritor herdável
+no pai e verifica que ele não existe no processo executado.
+
+**Limite:** esta etapa protege a fronteira de `exec`; ela não é uma política de
+permissões para arquivos nem substitui capabilities, seccomp ou isolamento de
+namespace. Os descritores 0, 1 e 2 são preservados intencionalmente.
