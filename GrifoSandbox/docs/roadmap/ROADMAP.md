@@ -21,10 +21,13 @@
 
 ## Etapa 2 — Isolamento
 - [x] API inicial para mount, network, IPC e UTS namespaces no processo filho.
-- [ ] User namespace e mapeamento UID/GID.
+- [ ] User Namespace Manager e mapeamento UID/GID.
+- [ ] Definir e implementar ordem segura de criação/entrada nos namespaces.
 - [ ] PID namespace com init/reaper interno.
-- [ ] Montagem de root filesystem e filesystem isolado.
-- [x] API inicial para limites de memória e CPU via cgroups v2 em hierarquia delegada.
+- [ ] Filesystem Manager: validação e preparação segura do rootfs.
+- [ ] Filesystem Manager: plano declarativo de mounts controlados.
+- [ ] Filesystem Manager: pivot_root, desmontagem da raiz antiga e rollback.
+- [ ] API inicial para limites de memória e CPU via cgroups v2 em hierarquia delegada.
 - [x] Leitura inicial de métricas de memória, CPU e eventos OOM.
 - [x] Associação do processo ao cgroup antes de exec, por handshake pai/filho.
 - [ ] Testes de integração dos limites em cgroup v2 delegado.
@@ -66,3 +69,5 @@
 ## Critério de conclusão
 
 Uma etapa só poderá ser marcada como concluída quando houver implementação, testes apropriados e evidências documentadas. Planejamento não equivale a implementação. A integração está implementada no código, mas ainda depende de compilação, testes unitários e teste de integração em cgroup delegado.
+
+Consulte [Filesystem Manager](../modules/FILESYSTEM_MANAGER.md) para o contrato arquitetural do rootfs e do plano de montagens. Esse documento é uma especificação; não representa implementação funcional.
