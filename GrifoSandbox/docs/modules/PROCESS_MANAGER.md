@@ -1,6 +1,6 @@
 # Process Manager
 
-**Estado:** implementação inicial POSIX/Linux; associação prévia ao cgroup disponível por API integrada, ainda sem teste real em hierarquia delegada.
+**Estado:** implementação inicial Linux; associação prévia ao cgroup e entrada em namespaces disponíveis por API integrada; testes reais de isolamento pendentes.
 
 ## Responsabilidade
 
@@ -30,9 +30,13 @@ A janela entre `fork` e a associação ainda contém apenas o código mínimo de
 
 O Resource Group pertence ao chamador. Depois que a execução terminar, o chamador deve coletar métricas se desejar e chamar `gs_resource_group_destroy`. O grupo não é destruído automaticamente.
 
+## Execução com namespaces
+
+`gs_process_run_with_namespaces(spec, group, config, result)` solicita que o filho entre nos namespaces configurados antes de `execvp`. O grupo de recursos pode ser NULL. Quando há grupo, a associação ao cgroup ocorre antes da liberação do filho. Consulte `NAMESPACE_MANAGER.md` para flags, permissões e limitações.
+
 ## Limitações de segurança
 
-Esta integração garante a ordem de associação antes de `exec`, mas **não transforma o Sandbox em um contêiner seguro**. Ainda faltam namespaces, filesystem isolado, redução de privilégios/capacidades, seccomp e política de rede. A hierarquia cgroups v2 deve estar previamente delegada e configurada com os controladores necessários.
+A integração garante a ordem de associação antes de `exec` e tenta separar os namespaces selecionados, mas **não transforma o Sandbox em um contêiner seguro**. Ainda faltam user namespace, PID namespace, root filesystem isolado, redução de privilégios/capacidades, seccomp e política de rede. A hierarquia cgroups v2 deve estar previamente delegada e configurada com os controladores necessários.
 
 O grupo de processos ajuda a encerrar processos descendentes pertencentes ao grupo, mas não é uma fronteira de segurança: um descendente pode criar outro grupo/sessão. O timeout também pode ser acionado enquanto descendentes mantêm stdout/stderr abertos.
 
@@ -40,4 +44,4 @@ Não executar código não confiável com esta API antes de implementar e valida
 
 ## Testes
 
-`make test` executa os testes do Core, Process Manager e Resource Manager. Os testes do Process Manager cobrem execução normal, captura dos dois fluxos, código de saída, truncamento, timeout, validação de grupo inativo e falha fechada quando a associação ao cgroup falha. Esse teste negativo usa um diretório temporário falso; não substitui um teste positivo em cgroup v2 delegado. A integração positiva exige um cgroup v2 delegado e ainda precisa de teste de integração no ambiente-alvo.
+`make test` executa os testes do Core, Process Manager, Resource Manager e Namespace Manager. Os testes do Process Manager cobrem execução normal, captura dos dois fluxos, código de saída, truncamento, timeout, validação de grupo inativo e falha fechada quando a associação ao cgroup falha. Esse teste negativo usa um diretório temporário falso; não substitui um teste positivo em cgroup v2 delegado. A integração positiva exige um cgroup v2 delegado e ainda precisa de teste de integração no ambiente-alvo.
