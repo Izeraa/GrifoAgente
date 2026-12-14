@@ -1,6 +1,6 @@
 # Process Hive — PID Namespace e Supervisão de Processos
 
-**Estado:** proposta arquitetural documentada. **Não implementado.** O Grifo Sandbox ainda não cria PID namespaces nem possui um processo init/reaper interno.
+**Estado:** PID Manager inicial implementado como supervisor/reaper reutilizável; integração com criação de PID namespace e Process Manager ainda pendente. Não declarar a Colmeia como isolamento PID funcional até concluir essa integração e os testes de namespace.
 
 ## 1. Ideia
 
@@ -36,7 +36,9 @@ Cada colmeia independente recebe seu próprio PID namespace. Namespaces PID pode
 
 ## 3. Responsabilidades do PID Manager
 
-O futuro módulo **PID Manager** deverá:
+O módulo **PID Manager** está iniciado em `include/grifo_sandbox/pid_manager.h` e `src/runtime/pid_manager.c`. A API `gs_pid_manager_supervise()` implementa a primeira camada de supervisão: inicia o workload como filho, instala handlers para sinais de término, ativa `PR_SET_CHILD_SUBREAPER`, recolhe filhos adotados e encerra o grupo de processos após a saída da missão. Ele ainda não cria o PID namespace e ainda não está conectado ao `gs_process_run*()`.
+
+As responsabilidades completas do módulo são:
 
 1. Criar ou solicitar a criação de um PID namespace.
 2. Garantir que o primeiro processo criado dentro dele seja o init interno (PID 1).
@@ -131,12 +133,13 @@ A montagem depende de mount namespace, permissões e preparação do rootfs. O c
 
 ## 10. Plano de implementação
 
-### Fase A — contrato e testes do init
-- [ ] Definir protocolo launcher ↔ init.
-- [ ] Definir estrutura de resultado e distinção entre PIDs host/interno.
-- [ ] Implementar init/reaper mínimo.
-- [ ] Testar processo principal, múltiplos filhos e filhos órfãos.
-- [ ] Testar zumbis e saída inesperada do init.
+### Fase A — contrato e núcleo do supervisor
+- [x] Definir contrato C11 inicial e estrutura de resultado do supervisor.
+- [x] Implementar supervisor de workload, handlers de sinais e subreaper.
+- [x] Integrar módulo e teste unitário ao Makefile.
+- [ ] Definir protocolo launcher ↔ init e distinguir PIDs host/internos.
+- [ ] Testar múltiplos filhos, órfãos, zumbis e saída inesperada do init.
+- [ ] Integrar o supervisor ao Process Manager.
 
 ### Fase B — PID namespace
 - [ ] Criar PID namespace com o primeiro filho como PID 1.
@@ -167,4 +170,4 @@ O PID Manager só poderá ser marcado como concluído quando:
 - falhas de inicialização impedirem a execução do workload;
 - testes de integração demonstrarem a visão correta de `/proc` quando habilitado.
 
-**Resumo:** a Colmeia de Processos transforma o PID namespace em um ambiente supervisionado, e não apenas em uma opção de isolamento. O PID Manager será o guardião do ciclo de vida da árvore; o Process Manager continuará sendo a porta de entrada para executar missões.
+**Resumo:** a Colmeia de Processos transforma o PID namespace em um ambiente supervisionado, e não apenas em uma opção de isolamento. O primeiro núcleo do PID Manager já existe, mas ainda opera como supervisor/subreaper fora de uma integração PID namespace. O próximo passo é conectá-lo ao launcher e fazer com que ele seja realmente o PID 1 de cada colmeia. O Process Manager continuará sendo a porta de entrada para executar missões.
