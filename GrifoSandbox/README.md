@@ -1,6 +1,6 @@
 # Grifo Sandbox
 
-**Estado:** Core, Process Manager, Resource Manager cgroups v2 e Namespace Manager inicial implementados; associação ao cgroup e entrada nos namespaces ocorrem antes de exec; isolamento completo de contêiner ainda não implementado.
+**Estado:** Core, Process Manager, Resource Manager cgroups v2, Namespace Manager e User Namespace Manager iniciais implementados; associação ao cgroup e entrada nos namespaces ocorrem antes de exec; isolamento completo de contêiner ainda não implementado.
 
 O Grifo Sandbox é um projeto autocontido de execução controlada e, futuramente, isolada de ambientes e comandos para IAs e aplicações. Ele poderá ser utilizado pelo Grifo Agent, MuseCpp e projetos independentes.
 
@@ -95,6 +95,10 @@ gs_resource_limits_t limits = {
 };
 gs_process_spec_t spec = { argv, NULL, 10000, 1024 * 1024 };
 gs_namespace_config_t ns = { .flags = GS_NAMESPACE_MOUNT | GS_NAMESPACE_NETWORK };
+gs_user_namespace_config_t user_ns = {
+    .uid_inside = 0, .uid_outside = (uint32_t)geteuid(), .uid_count = 1,
+    .gid_inside = 0, .gid_outside = (uint32_t)getegid(), .gid_count = 1
+};
 gs_process_result_t result = {0};
 
 /* Criar o grupo e aplicar limites antes da execução. */
@@ -102,13 +106,13 @@ gs_resource_group_create(delegated_root, "job_001", &group);
 gs_resource_group_set_limits(&group, &limits);
 
 /* O comando só executa depois da associação ao cgroup. */
-gs_process_run_with_namespaces(&spec, &group, &ns, &result);
+gs_process_run_with_user_namespace(&spec, &group, &ns, &user_ns, &result);
 
 gs_process_result_free(&result);
 gs_resource_group_destroy(&group);
 ```
 
-O exemplo é ilustrativo: código real deve verificar o retorno de cada chamada e tratar falhas antes de prosseguir.
+O exemplo é ilustrativo e pressupõe os headers `<stdint.h>` e `<unistd.h>`. Código real deve verificar o retorno de cada chamada e tratar falhas antes de prosseguir.
 
 ## Estado e evidências
 
