@@ -142,7 +142,7 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
     close_fd(&out_pipe[1]);
     close_fd(&err_pipe[1]);
 
-    while (out_open || err_open) {
+    while (out_open || err_open || !child_reaped) {
         struct pollfd fds[2];
         nfds_t count = 0;
         int out_index = -1, err_index = -1, poll_result, wait_ms;
@@ -154,7 +154,7 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
                 kill_process_group(pid);
             }
         } else {
-            wait_ms = -1;
+            wait_ms = (!out_open && !err_open) ? 20 : -1;
         }
 
         if (out_open) {
@@ -179,6 +179,17 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
             kill_process_group(pid);
             break;
         }
+
+        if (!child_reaped) {
+            pid_t waited = waitpid(pid, &child_status, WNOHANG);
+            if (waited == pid) child_reaped = 1;
+            else if (waited < 0 && errno != EINTR) {
+                failed = 1;
+                kill_process_group(pid);
+                break;
+            }
+        }
+
         if (poll_result == 0) {
             timed_out = 1;
             kill_process_group(pid);
@@ -222,7 +233,7 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
     close_fd(&err_pipe[0]);
 
     if (failed) kill_process_group(pid);
-    while (waitpid(pid, &child_status, 0) < 0) {
+    while (!child_reaped && waitpid(pid, &child_status, 0) < 0) {
         if (errno != EINTR) {
             free(out.data);
             free(err.data);
@@ -230,7 +241,6 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
         }
     }
     child_reaped = 1;
-    (void)child_reaped;
 
     if (failed) {
         free(out.data);
