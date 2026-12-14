@@ -39,6 +39,16 @@ static int absolute_path_is_safe(const char *path)
     return 0;
 }
 
+static int path_uses_old_root_name(const char *path)
+{
+    size_t reserved_length = sizeof(GS_FILESYSTEM_OLD_ROOT_DIRECTORY) - 1u;
+    return path != NULL &&
+           strncmp(path, GS_FILESYSTEM_OLD_ROOT_DIRECTORY,
+                   reserved_length) == 0 &&
+           (path[reserved_length] == '\\0' ||
+            path[reserved_length] == '/');
+}
+
 static int relative_path_is_safe(const char *path, int allow_empty)
 {
     const char *component;
@@ -166,7 +176,8 @@ gs_filesystem_status_t gs_filesystem_config_validate(
     if (config == NULL || config->rootfs_path == NULL)
         return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
     if (!absolute_path_is_safe(config->rootfs_path) ||
-        !relative_path_is_safe(config->working_directory, 1))
+        !relative_path_is_safe(config->working_directory, 1) ||
+        path_uses_old_root_name(config->working_directory))
         return GS_FILESYSTEM_ERROR_UNSAFE_PATH;
     if (config->mount_count > GS_FILESYSTEM_MAX_MOUNTS)
         return GS_FILESYSTEM_ERROR_LIMIT_EXCEEDED;
@@ -178,7 +189,8 @@ gs_filesystem_status_t gs_filesystem_config_validate(
 
         if (mount->destination == NULL)
             return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
-        if (!relative_path_is_safe(mount->destination, 0))
+        if (!relative_path_is_safe(mount->destination, 0) ||
+            path_uses_old_root_name(mount->destination))
             return GS_FILESYSTEM_ERROR_UNSAFE_PATH;
         if ((mount->flags & ~GS_FILESYSTEM_MOUNT_SUPPORTED_FLAGS) != 0)
             return GS_FILESYSTEM_ERROR_UNSUPPORTED_MOUNT;
