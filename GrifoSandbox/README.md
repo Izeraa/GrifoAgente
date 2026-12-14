@@ -1,6 +1,6 @@
 # Grifo Sandbox
 
-**Estado:** runtime C11 em evolução. Core, Process Manager, Resource Manager, Namespace Manager e User Namespace Manager iniciais implementados. O user namespace, o mapeamento UID/GID e a execução foram validados no CI Ubuntu. O Filesystem Manager valida planos e abre rootfs por descritores, mas ainda não monta nem troca a raiz. Não há isolamento completo de contêiner.
+**Estado:** runtime C11 em evolução. Core, Process Manager, Resource Manager, Namespace Manager e User Namespace Manager iniciais implementados. O user namespace, o mapeamento UID/GID e a execução foram validados no CI Ubuntu. O Filesystem Manager valida planos, abre rootfs, resolve/cria diretórios e abre origens bind por descritores; ainda não monta nem troca a raiz. Não há isolamento completo de contêiner.
 
 O Grifo Sandbox é um projeto autocontido de execução controlada para IAs e aplicações. Poderá ser usado pelo Grifo Agent, MuseCpp e projetos independentes.
 
@@ -21,7 +21,7 @@ O Sandbox usará diretórios reais para rootfs, sessões, temporários e volumes
 - Resource Manager para cgroups v2 em hierarquia previamente delegada.
 - Namespace Manager para mount, network, IPC e UTS.
 - User Namespace Manager com mapeamento UID/GID pelo pai antes de liberar o filho.
-- Filesystem Manager parcial: validação lexical e abertura do rootfs por descritores; mounts e troca de raiz ainda não implementados.
+- Filesystem Manager parcial: validação, rootfs por descritores, resolução/criação de diretórios e abertura de origens bind por descritores; mounts e troca de raiz ainda não implementados.
 - SQLite próprio planejado para estado e pilha LIFO.
 - Compartilhamento de ambiente entre IAs com permissões e auditoria.
 
@@ -80,11 +80,11 @@ Implementado:
 - Namespaces mount, network, IPC e UTS.
 - User namespace com handshake e mapas UID/GID configurados pelo pai.
 - Validação de configuração do Filesystem Manager.
-- Abertura de rootfs existente por descritores com `O_NOFOLLOW` em cada componente.
+- Abertura de rootfs e origens bind por descritores, sem seguir symlinks nos componentes.
+- Resolução e criação de diretórios relativos à raiz por descritores.
 - Testes automatizados e CI Ubuntu.
 
 Ainda não implementado ou validado:
-- Resolução segura de destinos e origens de mounts.
 - Bind mounts, tmpfs, `pivot_root`, desmontagem e rollback.
 - Isolamento efetivo do filesystem.
 - PID namespace, seccomp e redução de capabilities.
@@ -93,6 +93,6 @@ Ainda não implementado ou validado:
 - Teste positivo de cgroup v2 delegado e matriz ampla de kernels/políticas.
 - Validação local no ambiente-alvo do usuário.
 
-A abertura de um diretório por descritor não equivale a isolamento de filesystem. Não executar código não confiável até que as camadas de isolamento restantes sejam implementadas e testadas.
+A abertura e resolução de diretórios por descritores não equivale a isolamento de filesystem. Não executar código não confiável até que as camadas de isolamento restantes sejam implementadas e testadas.
 
 Consulte [Core](docs/modules/CORE.md), [Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [User Namespace Manager](docs/modules/USER_NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md) e [Roadmap](docs/roadmap/ROADMAP.md).
