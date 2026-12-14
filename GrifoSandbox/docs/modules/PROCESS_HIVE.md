@@ -154,7 +154,9 @@ A montagem depende de mount namespace, permissões e preparação do rootfs. O c
 - [ ] Encaminhar SIGTERM e outros sinais documentados.
 - [ ] Implementar prazo de graça e término forçado.
 - [ ] Limpar a árvore e o cgroup após timeout ou falha.
-- [ ] Testar processos que ignoram sinais e criam descendentes.
+- [x] Testar término forçado de descendente que ignora SIGTERM após o prazo de graça.
+- [ ] Testar descendente que escapa do grupo de processos (setsid) dentro de PID namespace.
+- [ ] Testar encerramento concorrente de uma colmeia sem afetar a vizinha.
 
 ### Fase D — integração completa
 - [x] Encadear a preparação existente de Filesystem Manager, Security Manager e FD Manager antes de criar o init PID 1.
@@ -224,3 +226,10 @@ Critérios verificados:
 - o resultado informa `interrupted = SIGTERM` e `descendants_reaped = 1`.
 
 Este teste exercita o caminho de encaminhamento por grupo de processos fora de um PID namespace. Ele não substitui o teste privilegiado de encerramento de toda a árvore dentro de um PID namespace, especialmente para descendentes que escapem do grupo de processos. Essa validação continua pendente.
+
+
+### Teste de término forçado após prazo de graça
+
+O teste adicional cria um descendente que ignora explicitamente `SIGTERM`, registra seu PID e permanece ativo. O processo principal termina, iniciando o encerramento coordenado do grupo. O PID Manager deve aguardar o prazo configurado e aplicar `SIGKILL` aos processos remanescentes; em seguida, deve recolher os descendentes adotados.
+
+O teste confirma que o descendente não existe mais após o retorno do supervisor e que a supervisão terminou dentro de um limite temporal amplo. Ele cobre resistência a `SIGTERM` dentro do grupo de processos, mas não cobre processos que escapem desse grupo com `setsid()`; esse caso exige a contenção pelo PID namespace e permanece pendente.
