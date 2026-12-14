@@ -1,8 +1,8 @@
 # Grifo Sandbox
 
-**Estado:** Core e Process Manager iniciais implementados; isolamento de contêiner ainda não implementado.
+**Estado:** Core e Process Manager iniciais implementados; Execution Control inicial implementado; isolamento de contêiner ainda não implementado.
 
-O Grifo Sandbox é um projeto autocontido de execução isolada de ambientes e comandos para IAs e aplicações. Ele poderá ser utilizado pelo Grifo Agent, MuseCpp e projetos independentes.
+O Grifo Sandbox é um projeto autocontido de execução controlada e, futuramente, isolada de ambientes e comandos para IAs e aplicações. Ele poderá ser utilizado pelo Grifo Agent, MuseCpp e projetos independentes.
 
 ## Independência
 
@@ -18,6 +18,7 @@ Código, módulos, dependências, configurações, bancos de dados, testes e doc
 - Integração planejada com recursos Linux, incluindo namespaces e cgroups.
 - Filesystem temporário e ambientes persistentes durante a sessão.
 - Execução planejada de comandos com captura de stdout, stderr e código de saída.
+- Controle inicial de timeout e limite de saída por fluxo.
 - SQLite próprio para estado e pilha de execução LIFO, a ser implementado após definição do contrato.
 - Compartilhamento controlado de um ambiente entre IAs do mesmo projeto.
 - Segurança, limites de recursos e rastreabilidade desde o início.
@@ -32,19 +33,23 @@ GrifoSandbox/
 ├── .gitignore
 ├── include/
 │   └── grifo_sandbox/
-│       └── core.h
+│       ├── core.h
+│       └── process.h
 ├── src/
-│   └── core/
-│       └── runtime.c
+│   ├── core/
+│   │   └── runtime.c
+│   └── runtime/
+│       └── process.c
 ├── tests/
-│   └── test_core.c
+│   ├── test_core.c
+│   └── test_process.c
 ├── build/                 # gerado localmente; ignorado pelo Git
 └── docs/
     ├── architecture/
     ├── modules/
-    │   └── CORE.md
-    ├── roadmap/
-    └── ...
+    │   ├── CORE.md
+    │   └── PROCESS_MANAGER.md
+    └── roadmap/
 ```
 
 Os diretórios de módulos futuros serão criados quando houver implementação correspondente. Não manter diretórios vazios apenas para antecipar uma árvore extensa.
@@ -59,23 +64,25 @@ make test
 make clean
 ```
 
-O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona e captura stdout, stderr e código de saída.
+O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona, captura stdout/stderr e aplica limites opcionais de tempo e saída.
 
 ## Estado e evidências
 
-Implementado nesta etapa:
-- API pública inicial do Core.
-- Implementação do ciclo de vida mínimo em C11.
-- Testes unitários do contrato do Core.
-- Makefile com alvos `all`, `test` e `clean`.
+Implementado:
+- API pública inicial do Core e ciclo de vida mínimo em C11.
+- Process Manager com execução direta via `execvp`, captura separada de stdout/stderr e resultado de processo.
+- Grupo de processos próprio por execução.
+- Timeout opcional e encerramento do grupo ao expirar.
+- Limite opcional de captura por fluxo, com descarte controlado do excedente.
+- Testes automatizados escritos para Core e Process Manager.
 
 Ainda não implementado:
-- Execução de processos e captura de saída.
-- Namespaces, cgroups, seccomp e filesystem isolado.
+- Isolamento de filesystem, namespaces, cgroups e seccomp.
+- Limites reais de memória e CPU.
 - API IPC/HTTP para clientes.
 - SQLite, pilha LIFO e persistência.
 - Compartilhamento multi-IA e controle de permissões.
 
-A existência dos testes não significa que tenham sido executados neste ambiente. Cada recurso só deve ser marcado como concluído após compilação, execução dos testes e registro das evidências.
+A existência dos testes não significa que tenham sido executados neste ambiente. Cada recurso só deve ser marcado como validado após compilação, execução dos testes e registro das evidências.
 
-Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md) e [o roadmap](docs/roadmap/ROADMAP.md).
+Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
