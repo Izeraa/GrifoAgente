@@ -118,18 +118,42 @@ int main(void)
         close(host_fd);
     }
 
-    /* Security policy is applied before exec and inherited by the command. */
+    /* Security controls are independently observable through procfs. */
     {
-        const char *security_check[] = {
-            "/bin/sh", "-c",
-            "grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status && "
-            "grep -q '^Seccomp:[[:space:]]*2$' /proc/self/status && "
-            "grep -q '^CapEff:[[:space:]]*0+$' /proc/self/status",
-            NULL
+        gs_security_config_t nnp = { GS_SECURITY_NO_NEW_PRIVS };
+        gs_security_config_t caps = {
+            GS_SECURITY_NO_NEW_PRIVS | GS_SECURITY_DROP_CAPABILITIES
         };
-        spec.argv = security_check;
+        gs_security_config_t seccomp = {
+            GS_SECURITY_NO_NEW_PRIVS | GS_SECURITY_RESTRICT_SYSCALLS
+        };
+        const char *check_nnp[] = {
+            "/bin/sh", "-c",
+            "grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status", NULL
+        };
+        const char *check_caps[] = {
+            "/bin/sh", "-c",
+            "grep -q '^CapEff:[[:space:]]*0+$' /proc/self/status", NULL
+        };
+        const char *check_seccomp[] = {
+            "/bin/sh", "-c",
+            "grep -q '^Seccomp:[[:space:]]*2$' /proc/self/status", NULL
+        };
+        spec.argv = check_nnp;
         assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
-                                            &security, &result) == GS_PROCESS_OK);
+                                            &nnp, &result) == GS_PROCESS_OK);
+        assert(result.exit_code == 0);
+        gs_process_result_free(&result);
+
+        spec.argv = check_caps;
+        assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
+                                            &caps, &result) == GS_PROCESS_OK);
+        assert(result.exit_code == 0);
+        gs_process_result_free(&result);
+
+        spec.argv = check_seccomp;
+        assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
+                                            &seccomp, &result) == GS_PROCESS_OK);
         assert(result.exit_code == 0);
         gs_process_result_free(&result);
     }
