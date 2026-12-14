@@ -116,8 +116,12 @@ static void run_parallel_procfs_worker(int index)
         _exit(visible == 1 ? 0 : 1);
     }
 
-    do { status = 0; }
-    while (waitpid(init_pid, &status, 0) < 0 && errno == EINTR);
+    {
+        pid_t waited;
+        do { waited = waitpid(init_pid, &status, 0); }
+        while (waited < 0 && errno == EINTR);
+        if (waited != init_pid) _exit(1);
+    }
     if (WIFEXITED(status)) _exit(WEXITSTATUS(status));
     _exit(1);
 }
