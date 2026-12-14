@@ -191,6 +191,39 @@ gs_resource_status_t gs_resource_group_attach(gs_resource_group_t *group,
                ? GS_RESOURCE_OK : GS_RESOURCE_ERROR_SYSTEM;
 }
 
+gs_resource_status_t gs_resource_group_kill(gs_resource_group_t *group)
+{
+    int fd;
+    size_t offset = 0;
+    static const char value[] = "1";
+
+    if (group == NULL || !group->active || group->group_fd < 0)
+        return GS_RESOURCE_ERROR_INVALID_ARGUMENT;
+
+    fd = openat(group->group_fd, "cgroup.kill",
+                O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) {
+        if (errno == ENOENT || errno == EOPNOTSUPP || errno == ENODEV)
+            return GS_RESOURCE_ERROR_UNSUPPORTED;
+        return GS_RESOURCE_ERROR_SYSTEM;
+    }
+    while (offset < sizeof(value) - 1) {
+        ssize_t amount = write(fd, value + offset, sizeof(value) - 1 - offset);
+        if (amount < 0 && errno == EINTR) continue;
+        if (amount <= 0) {
+            int saved_errno = errno;
+            (void)close(fd);
+            if (saved_errno == EOPNOTSUPP || saved_errno == ENODEV ||
+                saved_errno == EINVAL)
+                return GS_RESOURCE_ERROR_UNSUPPORTED;
+            return GS_RESOURCE_ERROR_SYSTEM;
+        }
+        offset += (size_t)amount;
+    }
+    if (close(fd) != 0) return GS_RESOURCE_ERROR_SYSTEM;
+    return GS_RESOURCE_OK;
+}
+
 gs_resource_status_t gs_resource_group_get_stats(gs_resource_group_t *group,
                                                   gs_resource_stats_t *stats)
 {
@@ -238,6 +271,7 @@ const char *gs_resource_status_string(gs_resource_status_t status)
     case GS_RESOURCE_ERROR_INVALID_ARGUMENT: return "invalid argument";
     case GS_RESOURCE_ERROR_SYSTEM: return "system call failed or cgroup permission denied";
     case GS_RESOURCE_ERROR_NO_MEMORY: return "out of memory";
+    case GS_RESOURCE_ERROR_UNSUPPORTED: return "cgroup.kill is not supported";
     default: return "unknown resource status";
     }
 }
