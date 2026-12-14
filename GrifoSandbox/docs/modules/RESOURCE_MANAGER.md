@@ -15,6 +15,7 @@ Interface pública: `include/grifo_sandbox/resource.h`.
 - `gs_resource_group_attach`: associa manualmente um PID em `cgroup.procs`.
 - `gs_resource_group_kill`: solicita ao kernel o encerramento de todos os processos do grupo por `cgroup.kill` (Linux 5.14+). Retorna `GS_RESOURCE_ERROR_UNSUPPORTED` se o arquivo/controle não estiver disponível; o chamador deve então usar a estratégia de encerramento por PID namespace/grupo de processos.
 - `gs_resource_group_get_stats`: lê `memory.current`, `cpu.stat` e contadores OOM de `memory.events`.
+- `gs_resource_group_wait_empty`: aguarda `cgroup.events` informar `populated 0`; retorna `GS_RESOURCE_ERROR_TIMEOUT` se o prazo acabar com processos ainda presentes.
 - `gs_resource_group_destroy`: tenta remover o grupo. O kernel rejeita a remoção se ainda houver processos ou subgrupos.
 
 ## Integração com Process Manager
@@ -24,8 +25,9 @@ Para iniciar um comando já associado ao cgroup, o cliente deve:
 1. Criar o Resource Group.
 2. Aplicar os limites com `gs_resource_group_set_limits`.
 3. Executar com `gs_process_run_in_group`.
-4. Opcionalmente coletar métricas com `gs_resource_group_get_stats`.
-5. Destruir o grupo com `gs_resource_group_destroy`.
+4. Monitorar o workload com `gs_resource_group_get_stats` enquanto ele estiver ativo.
+5. Após o encerramento, confirmar `populated 0` com `gs_resource_group_wait_empty`.
+6. Só então liberar o grupo com `gs_resource_group_destroy`.
 
 A função integrada cria um filho bloqueado, associa o PID em `cgroup.procs` e só depois libera a chamada a `execvp`. Em caso de falha na associação, o comando não é executado. Durante timeout ou falha de supervisão, o Process Manager tenta `cgroup.kill` para encerrar também descendentes que escaparam do grupo de processos; se o controle não estiver disponível, mantém o encerramento tradicional do grupo. O grupo continua sob responsabilidade do chamador.
 
@@ -58,4 +60,4 @@ Ainda faltam isolamento de filesystem, namespaces, redução de privilégios e s
 
 ## Testes
 
-Os testes unitários cobrem validação de argumentos sem exigir privilégios administrativos. Os testes de integração são ativados quando `GRIFO_TEST_CGROUP_ROOT` aponta para um diretório cgroup v2 delegado e gravável. O teste básico cria um grupo, move um processo bloqueado para ele, solicita a morte em massa e confirma `SIGKILL`. O teste de isolamento cria dois grupos independentes, associa um processo responsivo a cada um, encerra o grupo A com `cgroup.kill` e exige que o processo do grupo B continue respondendo a uma mensagem de verificação. Se `cgroup.kill` não estiver disponível, o teste de isolamento informa SKIP, pois matar A por sinal não provaria o isolamento da operação cgroup. Sem a variável de ambiente, ambos informam SKIP. A validação de limites, métricas, associação prévia ao exec e remoção também exige um cgroup v2 delegado.
+Os testes unitários cobrem validação de argumentos sem exigir privilégios administrativos. Os testes de integração são ativados quando `GRIFO_TEST_CGROUP_ROOT` aponta para um diretório cgroup v2 delegado e gravável. O teste básico cria um grupo, move um processo bloqueado para ele, solicita a morte em massa e confirma `SIGKILL`. O teste de isolamento cria dois grupos independentes, associa um processo responsivo a cada um, encerra o grupo A com `cgroup.kill` e exige que o processo do grupo B continue respondendo a uma mensagem de verificação. Se `cgroup.kill` não estiver disponível, o teste de isolamento informa SKIP, pois matar A por sinal não provaria o isolamento da operação cgroup. Sem a variável de ambiente, ambos informam SKIP. Os testes condicionais também verificam que um grupo ocupado não é declarado vazio, que a morte do workload leva a `populated 0` e que cada grupo pode ser removido depois da confirmação. A validação de limites, métricas, associação prévia ao exec e remoção exige um cgroup v2 delegado.
