@@ -277,7 +277,7 @@ No Linux, a saída do processo que é PID 1 de um PID namespace provoca o encerr
 
 Foi adicionado a `test_pid_manager` um teste condicional de integração. Ele cria um PID namespace, inicia um processo descendente que anuncia prontidão e mantém aberto um pipe, e faz o PID 1 sair sem executar a rotina normal de supervisão. O processo externo aguarda a saída do PID 1 e verifica EOF no pipe: se o descendente sobrevivesse, manteria o descritor aberto e escreveria um byte tardio. Se o host negar `CLONE_NEWPID`, o caso informa SKIP.
 
-Esse teste verifica a limpeza de processos pelo kernel após a saída do PID 1. Ele ainda não comprova a limpeza do cgroup, pipes adicionais, diretórios temporários ou demais recursos do launcher externo; essas responsabilidades precisam de testes próprios. A execução positiva do novo caso depende de um host que permita PID namespaces e ainda aguarda CI.
+Esse teste verifica a limpeza de processos pelo kernel após a saída do PID 1. Ele ainda não comprova a limpeza do cgroup, pipes adicionais, diretórios temporários ou demais recursos do launcher externo; essas responsabilidades precisam de testes próprios. O novo teste foi compilado e executado pelo workflow Grifo Sandbox CI do commit `44401a06f40d009d5af43e31b5291e6d4c8a0f18`. O caso reportou SKIP porque o runner negou a criação do PID namespace. Portanto, a implementação do teste está validada pela compilação e pela execução do restante da suíte, mas a propriedade do kernel ainda não foi exercitada nesse CI.
 
 ## 14. Matriz de validação pendente
 
@@ -286,6 +286,6 @@ Esse teste verifica a limpeza de processos pelo kernel após a saída do PID 1. 
 | Compilação C11 estrita da biblioteca | Passou no CI do commit `3965896` |
 | Suíte completa após correção de `kill()` | Passou no workflow Grifo Sandbox CI do commit `a1a239e` |
 | `cgroup.kill` em cgroup v2 delegado | Teste condicional implementado; execução positiva pendente |
-| Morte inesperada do PID 1 | Teste de integração condicional adicionado; execução positiva pendente |
+| Morte inesperada do PID 1 | Teste compilado e executado; SKIP no CI por bloqueio de PID namespace; execução positiva pendente |
 | Duas colmeias com cgroups distintos | Teste de integração dedicado pendente |
 | Execução privilegiada de namespaces/mounts | Depende de host que permita as operações; SKIP não é prova positiva |
