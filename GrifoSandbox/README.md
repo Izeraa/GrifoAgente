@@ -21,7 +21,7 @@ O Sandbox usará diretórios reais para rootfs, sessões, temporários e volumes
 - Resource Manager para cgroups v2 em hierarquia previamente delegada.
 - Namespace Manager para mount, network, IPC e UTS.
 - User Namespace Manager com mapeamento UID/GID pelo pai antes de liberar o filho.
-- Filesystem Manager parcial: validação, rootfs por descritores, resolução/criação de diretórios e abertura de origens bind por descritores; mounts e troca de raiz ainda não implementados.
+- Filesystem Manager parcial: validação e resolução por descritores; bind mounts read-only por padrão, read-write explícito e tmpfs limitado com rollback inicial. pivot_root e integração ao Process Manager ainda não implementados.
 - SQLite próprio planejado para estado e pilha LIFO.
 - Compartilhamento de ambiente entre IAs com permissões e auditoria.
 
@@ -82,10 +82,11 @@ Implementado:
 - Validação de configuração do Filesystem Manager.
 - Abertura de rootfs e origens bind por descritores, sem seguir symlinks nos componentes.
 - Resolução e criação de diretórios relativos à raiz por descritores.
+- Aplicação inicial de bind mounts e tmpfs em mount namespace privado.
 - Testes automatizados e CI Ubuntu.
 
 Ainda não implementado ou validado:
-- Bind mounts, tmpfs, `pivot_root`, desmontagem e rollback.
+- `pivot_root`, desmontagem da raiz antiga e rollback completo da sessão.
 - Isolamento efetivo do filesystem.
 - PID namespace, seccomp e redução de capabilities.
 - SQLite, pilha LIFO, persistência e API para clientes.
