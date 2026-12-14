@@ -11,6 +11,7 @@ int main(void)
     const char *both[] = {"/bin/sh", "-c",
                           "printf out; printf err >&2; exit 7", NULL};
     const char *sleep_cmd[] = {"/bin/sh", "-c", "sleep 2", NULL};
+    const char *closed_pipes_sleep[] = {"/bin/sh", "-c", "exec 1>&- 2>&-; sleep 2", NULL};
     const char *large[] = {"/bin/sh", "-c", "printf 1234567890", NULL};
     gs_process_spec_t spec = {echo, NULL, 0, 0};
 
@@ -44,6 +45,11 @@ int main(void)
     assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
     assert(result.timed_out);
     assert(result.term_signal != 0);
+    gs_process_result_free(&result);
+
+    spec.argv = closed_pipes_sleep;
+    assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
+    assert(result.timed_out);
     gs_process_result_free(&result);
 
     puts("test_process: all tests passed");
