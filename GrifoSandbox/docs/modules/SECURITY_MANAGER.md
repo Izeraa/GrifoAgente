@@ -23,8 +23,10 @@ executar o comando solicitado.
 
 ## Capabilities
 A implementação tenta remover todas as capabilities da bounding set, zera
-effective/permitted/inheritable via capset e limpa ambient. Se uma capability
-ainda estiver presente e o kernel negar sua remoção, a operação falha.
+effective/permitted/inheritable via capset e limpa ambient. A bounding set é
+reduzida quando o processo possui CAP_SETPCAP; sem essa capability, a remoção
+da bounding set não é permitida pelo kernel, mas a configuração exige
+NO_NEW_PRIVS e zera os conjuntos de capabilities do processo antes do exec.
 
 ## Seccomp
 O filtro valida arquitetura (x86_64/aarch64) e retorna EPERM para syscalls
