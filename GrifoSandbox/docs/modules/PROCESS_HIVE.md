@@ -180,3 +180,8 @@ O PID Manager só poderá ser marcado como concluído quando:
 ### Implementação inicial de procfs
 
 O Filesystem Manager agora expõe `mount_proc`, desativado por padrão. Quando habilitado, o Process Manager cria `/proc` no rootfs durante a preparação, exige `GS_NAMESPACE_PID` e delega a montagem de procfs ao primeiro filho do PID namespace (PID 1), depois do pivot_root. A montagem usa `nosuid,nodev,noexec`. O comportamento está implementado, mas ainda precisa de teste de integração em host que permita criar PID e mount namespaces; não considerar a validação privilegiada concluída.
+
+
+## Concorrência entre colmeias
+
+O teste `test_process` inicia dois supervisores externos em paralelo. Cada um cria sua própria execução com `GS_NAMESPACE_PID`; o workload verifica que não está no PID 1 e permanece ativo por um curto intervalo, permitindo sobreposição real das duas sessões. Isso valida concorrência básica entre PID namespaces, mas ainda não comprova isolamento de visibilidade via procfs. Se o host/runner negar `unshare`, o teste é marcado como SKIP (código 125); o CI não transforma essa limitação do ambiente em aprovação de isolamento.
