@@ -270,7 +270,7 @@ static gs_resource_status_t resource_group_populated(
     while (amount < 0 && errno == EINTR);
     if (close(fd) != 0 && amount >= 0) return GS_RESOURCE_ERROR_SYSTEM;
     if (amount <= 0) return GS_RESOURCE_ERROR_SYSTEM;
-    buffer[amount] = '\\0';
+    buffer[amount] = '\0';
 
     for (line = strtok_r(buffer, "\\n", &save); line != NULL;
          line = strtok_r(NULL, "\\n", &save)) {
