@@ -6,6 +6,8 @@ BUILD_DIR := build
 LIB := $(BUILD_DIR)/libgrifosandbox.a
 TEST_CORE := $(BUILD_DIR)/test_core
 TEST_PROCESS := $(BUILD_DIR)/test_process
+TEST_PROCFS_HELPER := $(BUILD_DIR)/test_procfs_helper
+TEST_PROCFS_HELPER := $(BUILD_DIR)/test_procfs_helper
 TEST_RESOURCE := $(BUILD_DIR)/test_resource
 TEST_NAMESPACE := $(BUILD_DIR)/test_namespace
 TEST_USER_NAMESPACE := $(BUILD_DIR)/test_user_namespace
@@ -58,6 +60,12 @@ $(TEST_CORE): tests/test_core.c $(LIB) | $(BUILD_DIR)
 $(TEST_PROCESS): tests/test_process.c $(LIB) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
 
+$(TEST_PROCFS_HELPER): tests/test_procfs_helper.c | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -static $< -o $@
+
+$(TEST_PROCFS_HELPER): tests/test_procfs_helper.c | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -static $< -o $@
+
 $(TEST_RESOURCE): tests/test_resource.c $(LIB) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
 
@@ -76,9 +84,9 @@ $(TEST_FILESYSTEM): tests/test_filesystem.c $(LIB) | $(BUILD_DIR)
 $(TEST_PID_MANAGER): tests/test_pid_manager.c $(LIB) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
 
-test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USER_NAMESPACE) $(TEST_USER_NAMESPACE_INTEGRATION) $(TEST_FILESYSTEM) $(TEST_PID_MANAGER)
+test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_PROCFS_HELPER) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USER_NAMESPACE) $(TEST_USER_NAMESPACE_INTEGRATION) $(TEST_FILESYSTEM) $(TEST_PID_MANAGER)
 	./$(TEST_CORE)
-	./$(TEST_PROCESS)
+	./$(TEST_PROCESS) ./$(TEST_PROCFS_HELPER)
 	./$(TEST_RESOURCE)
 	./$(TEST_NAMESPACE)
 	./$(TEST_USER_NAMESPACE)
