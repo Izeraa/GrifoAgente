@@ -21,8 +21,9 @@ Código, módulos, dependências, configurações, bancos de dados, testes e doc
 - Controle inicial de timeout e limite de saída por fluxo.
 - Resource Manager para cgroups v2 em hierarquia previamente delegada.
 - Handshake pai/filho para associar o processo ao cgroup antes de executar o comando.
-- Namespace Manager inicial para mount, network, IPC e UTS namespaces.
-- Entrada nos namespaces no processo filho antes de `exec`; mount propagation alterada para private.
+- Namespace Manager para mount, network, IPC e UTS namespaces.
+- User Namespace Manager inicial com criação no filho e mapeamento UID/GID pelo pai antes de liberar a execução.
+- Entrada nos namespaces adicionais no processo filho antes de `exec`; mount propagation alterada para private.
 - Filesystem Manager especificado, mas ainda não implementado; depende de user namespace, mapeamento UID/GID e montagem controlada.
 - SQLite próprio para estado e pilha de execução LIFO, a ser implementado após definição do contrato.
 - Compartilhamento controlado de um ambiente entre IAs do mesmo projeto.
@@ -48,12 +49,14 @@ GrifoSandbox/
 │   └── runtime/
 │       ├── process.c
 │       ├── resource.c
-│       └── namespace.c
+│       ├── namespace.c
+│       └── user_namespace.c
 ├── tests/
 │   ├── test_core.c
 │   ├── test_process.c
 │   ├── test_resource.c
-│   └── test_namespace.c
+│   ├── test_namespace.c
+│   └── test_user_namespace.c
 ├── build/                 # gerado localmente; ignorado pelo Git
 └── docs/
     ├── architecture/
@@ -79,7 +82,7 @@ make test
 make clean
 ```
 
-O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona, captura stdout/stderr e aplica limites opcionais de tempo e saída. O Resource Manager administra grupos cgroups v2 em uma hierarquia previamente delegada. Namespace Manager prepara namespaces Linux selecionados no processo filho. `gs_process_run_with_namespaces` integra a entrada nos namespaces antes de `exec`, opcionalmente depois da associação ao cgroup.
+O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona, captura stdout/stderr e aplica limites opcionais de tempo e saída. O Resource Manager administra grupos cgroups v2 em uma hierarquia previamente delegada. Namespace Manager prepara namespaces Linux selecionados no processo filho. User Namespace Manager cria um user namespace e usa um handshake pai/filho para configurar `uid_map` e `gid_map` antes da execução. `gs_process_run_with_user_namespace` combina esse fluxo com namespaces adicionais e associação opcional ao cgroup.
 
 ## Exemplo conceitual da API integrada
 
@@ -118,11 +121,11 @@ Implementado:
 - Resource Manager inicial para cgroups v2: criação de grupo, configuração de `memory.max` e `cpu.max`, associação manual de PID e leitura inicial de métricas.
 - API integrada que mantém o filho bloqueado, associa seu PID ao cgroup e só então libera a execução.
 - Namespace Manager para mount, network, IPC e UTS namespaces, com entrada no filho antes de `exec`.
-- Testes automatizados escritos para Core, Process Manager, Namespace Manager e validação de argumentos do Resource Manager.
+- Testes automatizados escritos para Core, Process Manager, Namespace Manager, User Namespace Manager (validação de mapas) e validação de argumentos do Resource Manager.
 
 Ainda não implementado ou validado:
 - Filesystem Manager funcional; o documento atual é somente a especificação do contrato.
-- User namespace e mapeamento UID/GID.
+- Testes de integração do user namespace em kernel com suporte e política permissiva.
 - PID namespace e ciclo de vida de init/reaper interno.
 - Montagem de root filesystem e isolamento efetivo de filesystem.
 - Seccomp.
@@ -137,4 +140,4 @@ Ainda não implementado ou validado:
 
 A existência dos testes não significa que tenham sido compilados ou executados neste ambiente. Cada recurso só deve ser marcado como validado após compilação, execução dos testes e registro das evidências.
 
-Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
+Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [User Namespace Manager](docs/modules/USER_NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
