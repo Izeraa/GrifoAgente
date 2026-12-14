@@ -1,6 +1,6 @@
 # Grifo Sandbox
 
-**Estado:** Core, Process Manager, Resource Manager cgroups v2, Namespace Manager e User Namespace Manager iniciais implementados; associação ao cgroup e entrada nos namespaces ocorrem antes de exec; isolamento completo de contêiner ainda não implementado.
+**Estado:** Core, Process Manager, Resource Manager cgroups v2, Namespace Manager e User Namespace Manager iniciais implementados; user namespace, mapeamento UID/GID e execução foram validados em CI Ubuntu. Filesystem Manager possui contrato C11 e validação lexical de planos, mas ainda não monta nem troca rootfs. Isolamento completo de contêiner ainda não implementado.
 
 O Grifo Sandbox é um projeto autocontido de execução controlada e, futuramente, isolada de ambientes e comandos para IAs e aplicações. Ele poderá ser utilizado pelo Grifo Agent, MuseCpp e projetos independentes.
 
@@ -24,7 +24,7 @@ Código, módulos, dependências, configurações, bancos de dados, testes e doc
 - Namespace Manager para mount, network, IPC e UTS namespaces.
 - User Namespace Manager inicial com criação no filho e mapeamento UID/GID pelo pai antes de liberar a execução.
 - Entrada nos namespaces adicionais no processo filho antes de `exec`; mount propagation alterada para private.
-- Filesystem Manager especificado, mas ainda não implementado; depende de user namespace, mapeamento UID/GID e montagem controlada.
+- Filesystem Manager parcial: contrato C11 e validação lexical de rootfs/plano de mounts; resolução segura, mounts e `pivot_root` ainda não implementados.
 - SQLite próprio para estado e pilha de execução LIFO, a ser implementado após definição do contrato.
 - Compartilhamento controlado de um ambiente entre IAs do mesmo projeto.
 - Segurança, limites de recursos e rastreabilidade desde o início.
@@ -126,11 +126,11 @@ Implementado:
 - Resource Manager inicial para cgroups v2: criação de grupo, configuração de `memory.max` e `cpu.max`, associação manual de PID e leitura inicial de métricas.
 - API integrada que mantém o filho bloqueado, associa seu PID ao cgroup e só então libera a execução.
 - Namespace Manager para mount, network, IPC e UTS namespaces, com entrada no filho antes de `exec`.
-- Testes automatizados escritos para Core, Process Manager, Namespace Manager, User Namespace Manager (validação de mapas) e validação de argumentos do Resource Manager.
+- Testes automatizados para Core, Process Manager, Resource Manager (validação de argumentos), Namespace Manager, User Namespace Manager e Filesystem Manager (validação lexical do plano).\n- Teste de integração real do user namespace no CI Ubuntu: criação, mapeamento UID/GID e execução de `id -u` com resultado `0`.\n- CI permanente em `.github/workflows/grifo-sandbox.yml`, com compilação C11 estrita e execução de `make test`.
 
 Ainda não implementado ou validado:
-- Filesystem Manager funcional; o documento atual é somente a especificação do contrato.
-- Testes de integração do user namespace em kernel com suporte e política permissiva.
+- Filesystem Manager operacional: ainda não há resolução segura de caminhos, criação/preparação de rootfs, bind mounts, tmpfs, `pivot_root` ou rollback.
+- Matriz de integração do user namespace em diferentes distribuições, kernels e políticas; o caminho de sucesso foi validado em runner Ubuntu do GitHub Actions.
 - PID namespace e ciclo de vida de init/reaper interno.
 - Montagem de root filesystem e isolamento efetivo de filesystem.
 - Seccomp.
@@ -138,11 +138,11 @@ Ainda não implementado ou validado:
 - API IPC/HTTP para clientes.
 - SQLite, pilha LIFO e persistência.
 - Compartilhamento multi-IA e controle de permissões.
-- Compilação e execução da suíte no ambiente-alvo.
+- Compilação e execução da suíte no ambiente local/alvo do usuário; a suíte já passou no CI Ubuntu.
 - Teste positivo da integração em hierarquia cgroups v2 delegada.
 - Verificação real de limites de memória/CPU e métricas.
 - Testes reais de criação de namespaces com permissões controladas.
 
-A existência dos testes não significa que tenham sido compilados ou executados neste ambiente. Cada recurso só deve ser marcado como validado após compilação, execução dos testes e registro das evidências.
+A suíte foi compilada e executada no CI Ubuntu com C11 estrito (`-Wall -Wextra -Wpedantic -Werror`). O teste de integração confirmou a criação e o mapeamento do user namespace nesse runner. Isso não substitui testes no ambiente local/alvo nem comprova isolamento de filesystem. Cada recurso só deve ser marcado como validado após implementação, testes apropriados e registro das evidências.
 
 Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [User Namespace Manager](docs/modules/USER_NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
