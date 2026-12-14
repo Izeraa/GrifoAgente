@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -247,6 +248,71 @@ gs_resource_status_t gs_resource_group_get_stats(gs_resource_group_t *group,
     return GS_RESOURCE_OK;
 }
 
+static long long resource_monotonic_ms(void)
+{
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return -1;
+    return (long long)now.tv_sec * 1000LL + now.tv_nsec / 1000000LL;
+}
+
+static gs_resource_status_t resource_group_populated(
+    gs_resource_group_t *group, int *populated)
+{
+    int fd;
+    char buffer[256];
+    ssize_t amount;
+    char *line, *save = NULL;
+
+    fd = openat(group->group_fd, "cgroup.events",
+                O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return GS_RESOURCE_ERROR_SYSTEM;
+    do { amount = read(fd, buffer, sizeof(buffer) - 1); }
+    while (amount < 0 && errno == EINTR);
+    if (close(fd) != 0 && amount >= 0) return GS_RESOURCE_ERROR_SYSTEM;
+    if (amount <= 0) return GS_RESOURCE_ERROR_SYSTEM;
+    buffer[amount] = '\\0';
+
+    for (line = strtok_r(buffer, "\\n", &save); line != NULL;
+         line = strtok_r(NULL, "\\n", &save)) {
+        int value;
+        if (sscanf(line, "populated %d", &value) == 1 &&
+            (value == 0 || value == 1)) {
+            *populated = value;
+            return GS_RESOURCE_OK;
+        }
+    }
+    return GS_RESOURCE_ERROR_SYSTEM;
+}
+
+gs_resource_status_t gs_resource_group_wait_empty(gs_resource_group_t *group,
+                                                    unsigned int timeout_ms)
+{
+    long long deadline;
+    if (group == NULL || !group->active || group->group_fd < 0)
+        return GS_RESOURCE_ERROR_INVALID_ARGUMENT;
+
+    deadline = resource_monotonic_ms();
+    if (deadline < 0) return GS_RESOURCE_ERROR_SYSTEM;
+    deadline += (long long)timeout_ms;
+
+    for (;;) {
+        int populated = 1;
+        gs_resource_status_t status =
+            resource_group_populated(group, &populated);
+        long long now;
+        struct timespec pause_time = { 0, 10000000L };
+
+        if (status != GS_RESOURCE_OK) return status;
+        if (!populated) return GS_RESOURCE_OK;
+
+        now = resource_monotonic_ms();
+        if (now < 0) return GS_RESOURCE_ERROR_SYSTEM;
+        if (now >= deadline) return GS_RESOURCE_ERROR_TIMEOUT;
+
+        while (nanosleep(&pause_time, &pause_time) != 0 && errno == EINTR) { }
+    }
+}
+
 gs_resource_status_t gs_resource_group_destroy(gs_resource_group_t *group)
 {
     if (group == NULL || !group->active || group->root_fd < 0 ||
@@ -272,6 +338,7 @@ const char *gs_resource_status_string(gs_resource_status_t status)
     case GS_RESOURCE_ERROR_SYSTEM: return "system call failed or cgroup permission denied";
     case GS_RESOURCE_ERROR_NO_MEMORY: return "out of memory";
     case GS_RESOURCE_ERROR_UNSUPPORTED: return "cgroup.kill is not supported";
+    case GS_RESOURCE_ERROR_TIMEOUT: return "resource group is still populated";
     default: return "unknown resource status";
     }
 }
