@@ -69,13 +69,31 @@ gs_filesystem_status_t gs_filesystem_config_validate(
     const gs_filesystem_config_t *config);
 
 /*
- * Open an existing rootfs directory by walking every path component relative
- * to directory descriptors with O_NOFOLLOW. The caller must initialize root
- * with GS_FILESYSTEM_ROOT_INIT and close it with gs_filesystem_root_close().
- * This pins the selected directory; it does not mount, chroot, or isolate it.
+ * Open an existing directory by walking every absolute path component from
+ * "/" with openat() and O_NOFOLLOW. The caller must initialize root with
+ * GS_FILESYSTEM_ROOT_INIT and close it with gs_filesystem_root_close().
  */
 gs_filesystem_status_t gs_filesystem_root_open(
     const char *rootfs_path, gs_filesystem_root_t *root);
+
+/*
+ * Open a directory beneath root using descriptor-relative traversal.
+ * relative_path must be non-empty and contain no ".", "..", or empty
+ * components. When create_missing is nonzero, missing components are
+ * created with mode (subject to umask); existing components are never
+ * followed if they are symlinks. The returned descriptor is owned by caller.
+ */
+gs_filesystem_status_t gs_filesystem_root_open_directory(
+    const gs_filesystem_root_t *root, const char *relative_path,
+    int create_missing, unsigned int mode, int *directory_fd);
+
+/*
+ * Open an existing absolute directory intended as a bind-mount source.
+ * Symlinks in every path component are rejected. The returned descriptor is
+ * owned by caller. This API currently accepts directories only.
+ */
+gs_filesystem_status_t gs_filesystem_open_bind_source(
+    const char *source_path, int *source_fd);
 
 /* Close a root handle and reset it to GS_FILESYSTEM_ROOT_INIT. */
 void gs_filesystem_root_close(gs_filesystem_root_t *root);
