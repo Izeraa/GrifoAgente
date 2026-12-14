@@ -127,7 +127,7 @@ static void test_sigkill_after_grace_for_ignoring_descendant(void)
     assert(unlink(marker) == 0);
 
     assert(snprintf(command, sizeof(command),
-        "sh -c 'trap "" TERM; echo $ > "%s"; while :; do sleep 1; done' & exit 0",
+        "sh -c 'trap : TERM; echo $$ > \"%s\"; while :; do sleep 1; done' & exit 0",
         marker) > 0);
     command_argv[0] = "/bin/sh";
     command_argv[1] = "-c";
