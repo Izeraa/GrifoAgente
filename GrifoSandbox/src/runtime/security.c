@@ -231,6 +231,12 @@ static int install_minimal_allowlist(void)
 #ifdef __NR_munmap
         ALLOW_SYSCALL(__NR_munmap),
 #endif
+#ifdef __NR_madvise
+        ALLOW_SYSCALL(__NR_madvise),
+#endif
+#ifdef __NR_mremap
+        ALLOW_SYSCALL(__NR_mremap),
+#endif
 #ifdef __NR_brk
         ALLOW_SYSCALL(__NR_brk),
 #endif
