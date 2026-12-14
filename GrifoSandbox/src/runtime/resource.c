@@ -74,6 +74,7 @@ static int parse_u64(const char *text, uint64_t *value)
     char *end;
     unsigned long long parsed;
     errno = 0;
+    if (text == NULL || text[0] < '0' || text[0] > '9') return 0;
     parsed = strtoull(text, &end, 10);
     if (errno != 0 || end == text) return 0;
     while (*end == ' ' || *end == '\n' || *end == '\t') ++end;
@@ -219,14 +220,11 @@ gs_resource_status_t gs_resource_group_destroy(gs_resource_group_t *group)
         group->group_fd < 0)
         return GS_RESOURCE_ERROR_INVALID_ARGUMENT;
 
-    if (close(group->group_fd) != 0) return GS_RESOURCE_ERROR_SYSTEM;
-    group->group_fd = -1;
-    if (unlinkat(group->root_fd, group->name, AT_REMOVEDIR) != 0) {
-        group->group_fd = openat(group->root_fd, group->name,
-                                 O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (unlinkat(group->root_fd, group->name, AT_REMOVEDIR) != 0)
         return GS_RESOURCE_ERROR_SYSTEM;
-    }
-    if (close(group->root_fd) != 0) return GS_RESOURCE_ERROR_SYSTEM;
+    (void)close(group->group_fd);
+    group->group_fd = -1;
+    (void)close(group->root_fd);
     group->root_fd = -1;
     group->name[0] = '\0';
     group->active = 0;
