@@ -15,7 +15,7 @@ int main(void)
         { GS_FILESYSTEM_MOUNT_TMPFS, NULL, "tmp", 16u * 1024u * 1024u, 0 }
     };
     gs_filesystem_config_t config = {
-        "/var/lib/grifo/sessions/job-1", "workspace", mounts, 2
+        "/var/lib/grifo/sessions/job-1", "workspace", mounts, 2, 0
     };
     gs_filesystem_root_t root = GS_FILESYSTEM_ROOT_INIT;
     char directory[] = "/tmp/grifo-filesystem-test-XXXXXX";
@@ -26,6 +26,10 @@ int main(void)
     gs_filesystem_mount_state_t mount_state = GS_FILESYSTEM_MOUNT_STATE_INIT;
 
     assert(gs_filesystem_config_validate(&config) == GS_FILESYSTEM_OK);
+    config.mount_proc = 2;
+    assert(gs_filesystem_config_validate(&config) ==
+           GS_FILESYSTEM_ERROR_INVALID_ARGUMENT);
+    config.mount_proc = 0;
     /* Empty mount plans need no mount privilege and still exercise state. */
     {
         gs_filesystem_config_t empty_config = config;
