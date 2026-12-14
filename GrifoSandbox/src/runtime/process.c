@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
 #include "grifo_sandbox/process.h"
 
 #include <errno.h>
@@ -22,7 +22,6 @@ static int buffer_append_limited(gs_buffer_t *buffer, const char *data,
 {
     size_t accepted = size;
     char *next;
-
     if (limit != 0) {
         size_t remaining = buffer->size < limit ? limit - buffer->size : 0;
         if (accepted > remaining) {
@@ -93,22 +92,24 @@ void gs_process_result_free(gs_process_result_t *result)
     memset(result, 0, sizeof(*result));
 }
 
-static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
-                                                gs_resource_group_t *group,
-                                                gs_process_result_t *result)
+static gs_process_status_t process_run_internal(
+    const gs_process_spec_t *spec, gs_resource_group_t *group,
+    const gs_namespace_config_t *namespaces, gs_process_result_t *result)
 {
     int out_pipe[2] = {-1, -1}, err_pipe[2] = {-1, -1};
     int gate_pipe[2] = {-1, -1};
+    int needs_gate = group != NULL;
     pid_t pid;
     int child_status = 0, out_open = 1, err_open = 1;
-    int failed = 0, timed_out = 0, truncated = 0;
-    int child_reaped = 0;
+    int failed = 0, timed_out = 0, truncated = 0, child_reaped = 0;
     long long deadline = 0;
     gs_buffer_t out = {NULL, 0}, err = {NULL, 0};
     char chunk[4096];
 
     if (!valid_spec(spec) || result == NULL ||
-        (group != NULL && (!group->active || group->group_fd < 0)))
+        (group != NULL && (!group->active || group->group_fd < 0)) ||
+        (namespaces != NULL &&
+         gs_namespace_config_validate(namespaces) != GS_NAMESPACE_OK))
         return GS_PROCESS_ERROR_INVALID_ARGUMENT;
     memset(result, 0, sizeof(*result));
     result->exit_code = -1;
@@ -120,7 +121,7 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
     }
 
     if (pipe(out_pipe) != 0 || pipe(err_pipe) != 0 ||
-        (group != NULL && pipe(gate_pipe) != 0)) {
+        (needs_gate && socketpair(AF_UNIX, SOCK_STREAM, 0, gate_pipe) != 0)) {
         close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
         close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
         close_fd(&gate_pipe[0]); close_fd(&gate_pipe[1]);
@@ -138,19 +139,20 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
     if (pid == 0) {
         close(out_pipe[0]);
         close(err_pipe[0]);
-        if (group != NULL) {
+        (void)setpgid(0, 0);
+        if (needs_gate) {
             char release;
             ssize_t amount;
             close(gate_pipe[1]);
-            (void)setpgid(0, 0);
             do {
                 amount = read(gate_pipe[0], &release, 1);
             } while (amount < 0 && errno == EINTR);
             close(gate_pipe[0]);
             if (amount != 1 || release != 'G') _exit(125);
-        } else {
-            (void)setpgid(0, 0);
         }
+        if (namespaces != NULL &&
+            gs_namespace_enter(namespaces) != GS_NAMESPACE_OK)
+            _exit(125);
         if (dup2(out_pipe[1], STDOUT_FILENO) < 0 ||
             dup2(err_pipe[1], STDERR_FILENO) < 0)
             _exit(126);
@@ -163,25 +165,25 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
         _exit(errno == ENOENT ? 127 : 126);
     }
 
-    if (group != NULL) close_fd(&gate_pipe[0]);
     (void)setpgid(pid, pid);
-
-    if (group != NULL) {
+    if (needs_gate) {
         char release = 'G';
         ssize_t amount;
-        gs_resource_status_t attach_status =
-            gs_resource_group_attach(group, pid);
+        gs_resource_status_t attach_status;
+        close_fd(&gate_pipe[1]);
+        close_fd(&gate_pipe[1]);
+        attach_status = gs_resource_group_attach(group, pid);
         if (attach_status != GS_RESOURCE_OK) {
-            close_fd(&gate_pipe[1]);
+            close_fd(&gate_pipe[0]);
             close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
             close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
             reap_child(pid);
             return GS_PROCESS_ERROR_SYSTEM;
         }
         do {
-            amount = send(gate_pipe[1], &release, 1, MSG_NOSIGNAL);
+            amount = send(gate_pipe[0], &release, 1, MSG_NOSIGNAL);
         } while (amount < 0 && errno == EINTR);
-        close_fd(&gate_pipe[1]);
+        close_fd(&gate_pipe[0]);
         if (amount != 1) {
             kill_process_group(pid);
             close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
@@ -208,7 +210,6 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
         } else {
             wait_ms = (!out_open && !err_open) ? 20 : -1;
         }
-
         if (out_open) {
             out_index = (int)count;
             fds[count].fd = out_pipe[0];
@@ -221,17 +222,14 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
             fds[count].events = POLLIN | POLLHUP;
             fds[count++].revents = 0;
         }
-
         do {
             poll_result = poll(fds, count, wait_ms);
         } while (poll_result < 0 && errno == EINTR);
-
         if (poll_result < 0) {
             failed = 1;
             kill_process_group(pid);
             break;
         }
-
         if (!child_reaped) {
             pid_t waited = waitpid(pid, &child_status, WNOHANG);
             if (waited == pid) child_reaped = 1;
@@ -241,7 +239,6 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
                 break;
             }
         }
-
         if (poll_result == 0) {
             if (!timed_out && spec->timeout_ms != 0 &&
                 remaining_timeout(spec, deadline) == 0) {
@@ -250,7 +247,6 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
             }
             continue;
         }
-
         if (out_index >= 0 &&
             (fds[out_index].revents & (POLLIN | POLLHUP | POLLERR))) {
             ssize_t amount = read(out_pipe[0], chunk, sizeof(chunk));
@@ -266,7 +262,6 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
                 out_open = 0;
             }
         }
-
         if (err_index >= 0 &&
             (fds[err_index].revents & (POLLIN | POLLHUP | POLLERR))) {
             ssize_t amount = read(err_pipe[0], chunk, sizeof(chunk));
@@ -286,7 +281,6 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
 
     close_fd(&out_pipe[0]);
     close_fd(&err_pipe[0]);
-
     if (failed) kill_process_group(pid);
     while (!child_reaped && waitpid(pid, &child_status, 0) < 0) {
         if (errno != EINTR) {
@@ -295,13 +289,11 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
             return GS_PROCESS_ERROR_SYSTEM;
         }
     }
-
     if (failed) {
         free(out.data);
         free(err.data);
         return failed == 2 ? GS_PROCESS_ERROR_NO_MEMORY : GS_PROCESS_ERROR_SYSTEM;
     }
-
     if (out.data == NULL) out.data = calloc(1, 1);
     if (err.data == NULL) err.data = calloc(1, 1);
     if (out.data == NULL || err.data == NULL) {
@@ -309,14 +301,12 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
         free(err.data);
         return GS_PROCESS_ERROR_NO_MEMORY;
     }
-
     result->stdout_data = out.data;
     result->stdout_size = out.size;
     result->stderr_data = err.data;
     result->stderr_size = err.size;
     result->timed_out = timed_out;
     result->output_truncated = truncated;
-
     if (WIFEXITED(child_status))
         result->exit_code = WEXITSTATUS(child_status);
     else if (WIFSIGNALED(child_status)) {
@@ -329,7 +319,7 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
 gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
                                    gs_process_result_t *result)
 {
-    return process_run_internal(spec, NULL, result);
+    return process_run_internal(spec, NULL, NULL, result);
 }
 
 gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
@@ -337,7 +327,15 @@ gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
                                             gs_process_result_t *result)
 {
     if (group == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
-    return process_run_internal(spec, group, result);
+    return process_run_internal(spec, group, NULL, result);
+}
+
+gs_process_status_t gs_process_run_with_namespaces(
+    const gs_process_spec_t *spec, gs_resource_group_t *group,
+    const gs_namespace_config_t *namespaces, gs_process_result_t *result)
+{
+    if (namespaces == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
+    return process_run_internal(spec, group, namespaces, result);
 }
 
 const char *gs_process_status_string(gs_process_status_t status)
