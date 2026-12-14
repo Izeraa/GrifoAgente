@@ -15,6 +15,7 @@ int main(void)
     gs_resource_group_t inactive_group = GS_RESOURCE_GROUP_INIT;
     gs_namespace_config_t empty_ns = GS_NAMESPACE_CONFIG_INIT;
     gs_namespace_config_t invalid_ns = { 1u << 31 };
+    gs_user_namespace_config_t invalid_user_ns = { 0, 0, 0, 0, 0, 1 };
     const char *echo[] = {"/bin/echo", "Grifo Sandbox", NULL};
     const char *both[] = {"/bin/sh", "-c", "printf out; printf err >&2; exit 7", NULL};
     const char *sleep_cmd[] = {"/bin/sh", "-c", "sleep 2", NULL};
@@ -25,6 +26,12 @@ int main(void)
     assert(gs_namespace_config_validate(&empty_ns) == GS_NAMESPACE_OK);
     assert(gs_namespace_config_validate(&invalid_ns) == GS_NAMESPACE_ERROR_INVALID_ARGUMENT);
     assert(gs_process_run_with_namespaces(&spec, NULL, &invalid_ns, &result) ==
+           GS_PROCESS_ERROR_INVALID_ARGUMENT);
+    assert(gs_process_run_with_user_namespace(&spec, NULL, &empty_ns,
+                                               &invalid_user_ns, &result) ==
+           GS_PROCESS_ERROR_INVALID_ARGUMENT);
+    assert(gs_process_run_with_user_namespace(&spec, NULL, &empty_ns,
+                                               NULL, &result) ==
            GS_PROCESS_ERROR_INVALID_ARGUMENT);
     assert(gs_process_run(NULL, &result) == GS_PROCESS_ERROR_INVALID_ARGUMENT);
     assert(gs_process_run(&spec, NULL) == GS_PROCESS_ERROR_INVALID_ARGUMENT);
