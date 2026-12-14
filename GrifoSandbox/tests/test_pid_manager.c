@@ -254,7 +254,7 @@ int main(int argc, char **argv)
     if (argc == 3 && strcmp(argv[1], "--escaped-descendant-helper") == 0) {
         char *end = NULL;
         long fd = strtol(argv[2], &end, 10);
-        if (end == argv[2] || *end != '\\0' || fd < 0 || fd > 1048576)
+        if (end == argv[2] || *end != '\0' || fd < 0 || fd > 1048576)
             return 12;
         return run_escaped_descendant_helper((int)fd);
     }
