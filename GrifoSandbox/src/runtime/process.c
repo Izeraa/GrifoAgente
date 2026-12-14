@@ -2,6 +2,7 @@
 #include "grifo_sandbox/process.h"
 #include "grifo_sandbox/filesystem.h"
 #include "grifo_sandbox/fd_manager.h"
+#include "grifo_sandbox/security.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -100,6 +101,7 @@ static gs_process_status_t process_run_internal(
     const gs_user_namespace_config_t *user_namespace,
     const gs_filesystem_config_t *filesystem,
     const gs_filesystem_root_t *filesystem_root,
+    const gs_security_config_t *security,
     gs_process_result_t *result)
 {
     int out_pipe[2] = {-1, -1}, err_pipe[2] = {-1, -1};
@@ -120,6 +122,7 @@ static gs_process_status_t process_run_internal(
          gs_namespace_config_validate(namespaces) != GS_NAMESPACE_OK) ||
         (user_namespace != NULL &&
          gs_user_namespace_config_validate(user_namespace) != GS_USER_NAMESPACE_OK) ||
+        (security != NULL && gs_security_config_validate(security) != GS_SECURITY_OK) ||
         (filesystem != NULL &&
          (filesystem_root == NULL || !filesystem_root->active ||
           filesystem_root->root_fd < 0 ||
@@ -210,6 +213,8 @@ static gs_process_status_t process_run_internal(
         close(err_pipe[1]);
         if (spec->working_directory != NULL &&
             chdir(spec->working_directory) != 0)
+            _exit(126);
+        if (security != NULL && gs_security_apply(security) != GS_SECURITY_OK)
             _exit(126);
         /*
          * All handshakes and capture-pipe setup are complete. Keep only
@@ -407,7 +412,7 @@ static gs_process_status_t process_run_internal(
 gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
                                    gs_process_result_t *result)
 {
-    return process_run_internal(spec, NULL, NULL, NULL, NULL, NULL, result);
+    return process_run_internal(spec, NULL, NULL, NULL, NULL, NULL, NULL, result);
 }
 
 gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
@@ -415,7 +420,7 @@ gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
                                             gs_process_result_t *result)
 {
     if (group == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
-    return process_run_internal(spec, group, NULL, NULL, NULL, NULL, result);
+    return process_run_internal(spec, group, NULL, NULL, NULL, NULL, NULL, result);
 }
 
 gs_process_status_t gs_process_run_with_namespaces(
@@ -423,7 +428,7 @@ gs_process_status_t gs_process_run_with_namespaces(
     const gs_namespace_config_t *namespaces, gs_process_result_t *result)
 {
     if (namespaces == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
-    return process_run_internal(spec, group, namespaces, NULL, NULL, NULL, result);
+    return process_run_internal(spec, group, namespaces, NULL, NULL, NULL, NULL, result);
 }
 
 gs_process_status_t gs_process_run_with_user_namespace(
@@ -433,7 +438,7 @@ gs_process_status_t gs_process_run_with_user_namespace(
     gs_process_result_t *result)
 {
     if (user_namespace == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
-    return process_run_internal(spec, group, namespaces, user_namespace, NULL, NULL, result);
+    return process_run_internal(spec, group, namespaces, user_namespace, NULL, NULL, NULL, result);
 }
 
 
@@ -505,4 +510,46 @@ const char *gs_process_status_string(gs_process_status_t status)
     case GS_PROCESS_ERROR_NO_MEMORY: return "out of memory";
     default: return "unknown process status";
     }
+}
+
+gs_process_status_t gs_process_run_with_security(
+    const gs_process_spec_t *spec, gs_resource_group_t *group,
+    const gs_namespace_config_t *namespaces,
+    const gs_user_namespace_config_t *user_namespace,
+    const gs_security_config_t *security, gs_process_result_t *result)
+{
+    if (security == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
+    return process_run_internal(spec, group, namespaces, user_namespace,
+                                NULL, NULL, security, result);
+}
+
+gs_process_status_t gs_process_run_with_filesystem_security(
+    const gs_process_spec_t *spec, gs_resource_group_t *group,
+    const gs_namespace_config_t *namespaces,
+    const gs_user_namespace_config_t *user_namespace,
+    const gs_filesystem_config_t *filesystem,
+    const gs_security_config_t *security, gs_process_result_t *result)
+{
+    gs_filesystem_root_t root = GS_FILESYSTEM_ROOT_INIT;
+    gs_process_status_t status;
+
+    if (!valid_spec(spec) || filesystem == NULL || security == NULL ||
+        result == NULL || namespaces == NULL ||
+        (namespaces->flags & GS_NAMESPACE_MOUNT) == 0 ||
+        spec->working_directory != NULL ||
+        gs_filesystem_config_validate(filesystem) != GS_FILESYSTEM_OK ||
+        gs_security_config_validate(security) != GS_SECURITY_OK ||
+        (user_namespace != NULL &&
+         gs_user_namespace_config_validate(user_namespace) != GS_USER_NAMESPACE_OK) ||
+        (group != NULL && (!group->active || group->group_fd < 0)))
+        return GS_PROCESS_ERROR_INVALID_ARGUMENT;
+
+    if (gs_filesystem_root_open(filesystem->rootfs_path, &root) != GS_FILESYSTEM_OK)
+        return GS_PROCESS_ERROR_SYSTEM;
+
+    status = process_run_internal(spec, group, namespaces, user_namespace,
+                                  filesystem, &root, security, result);
+    (void)gs_filesystem_cleanup_pivot_root(&root);
+    gs_filesystem_root_close(&root);
+    return status;
 }
