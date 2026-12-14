@@ -48,7 +48,8 @@ GrifoSandbox/
     ├── architecture/
     ├── modules/
     │   ├── CORE.md
-    │   └── PROCESS_MANAGER.md
+    │   ├── PROCESS_MANAGER.md
+    │   └── EXECUTION_CONTROL.md
     └── roadmap/
 ```
 
@@ -85,4 +86,4 @@ Ainda não implementado:
 
 A existência dos testes não significa que tenham sido executados neste ambiente. Cada recurso só deve ser marcado como validado após compilação, execução dos testes e registro das evidências.
 
-Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
+Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md) e [o roadmap](docs/roadmap/ROADMAP.md).
