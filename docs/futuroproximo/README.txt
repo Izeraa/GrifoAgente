@@ -3,6 +3,10 @@ GRIFO AGENT — FUTURO PRÓXIMO
 
 Esta pasta reúne funcionalidades, melhorias e tarefas planejadas para desenvolvimento em horizonte próximo.
 
+DOCUMENTOS DE PROPOSTAS
+
+- [MUSECPP-PLANO.md](MUSECPP-PLANO.md): arquitetura planejada do runtime MuseCpp baseado no llama.cpp, estado observado do protótipo atual, estratégia de testes em camadas, benchmarks e critérios para uma eventual integração autorizada com a Sentinela.
+
 CRITÉRIOS
 - A proposta deve ter objetivo compreendido e escopo inicial identificável.
 - Deve haver uma justificativa de prioridade ou dependência que explique por que pode ser trabalhada em breve.
