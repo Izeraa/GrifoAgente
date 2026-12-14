@@ -439,7 +439,6 @@ static void test_unexpected_pid1_exit_kills_namespace(void)
     if (init_pid == 0) {
         pid_t child;
         close(report_pipe[0]);
-        close(ready_pipe[1]);
         child = fork();
         if (child < 0) _exit(40);
         if (child == 0) {
@@ -455,6 +454,7 @@ static void test_unexpected_pid1_exit_kills_namespace(void)
         }
 
         close(report_pipe[1]);
+        close(ready_pipe[1]);
         do { amount = read(ready_pipe[0], &ready, 1); }
         while (amount < 0 && errno == EINTR);
         close(ready_pipe[0]);
