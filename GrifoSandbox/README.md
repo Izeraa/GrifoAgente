@@ -20,7 +20,7 @@ Código, módulos, dependências, configurações, bancos de dados, testes e doc
 - Execução de comandos com captura de stdout, stderr e código de saída.
 - Controle inicial de timeout e limite de saída por fluxo.
 - Resource Manager para cgroups v2 em hierarquia previamente delegada.
-- Handshake pai/filho para associar o processo ao cgroup antes de executar o comando.
+- Handshake pai/filho para associar o processo ao cgroup antes de executar o comando.\n- Namespace Manager inicial para mount, network, IPC e UTS namespaces.\n- Entrada nos namespaces no processo filho antes de `exec`; mount propagation alterada para private.
 - SQLite próprio para estado e pilha de execução LIFO, a ser implementado após definição do contrato.
 - Compartilhamento controlado de um ambiente entre IAs do mesmo projeto.
 - Segurança, limites de recursos e rastreabilidade desde o início.
@@ -71,7 +71,7 @@ make test
 make clean
 ```
 
-O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona, captura stdout/stderr e aplica limites opcionais de tempo e saída. O Resource Manager administra grupos cgroups v2 em uma hierarquia previamente delegada. A função `gs_process_run_in_group` coordena a associação ao cgroup antes de liberar o filho para executar o comando.
+O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona, captura stdout/stderr e aplica limites opcionais de tempo e saída. O Resource Manager administra grupos cgroups v2 em uma hierarquia previamente delegada. Namespace Manager prepara namespaces Linux selecionados no processo filho. `gs_process_run_with_namespaces` integra a entrada nos namespaces antes de `exec`, opcionalmente depois da associação ao cgroup.
 
 ## Exemplo conceitual da API integrada
 
@@ -114,7 +114,7 @@ Ainda não implementado ou validado:
 - Compilação e execução da suíte no ambiente-alvo.
 - Teste positivo da integração em hierarquia cgroups v2 delegada.
 - Verificação real de limites de memória/CPU e métricas.
-- Isolamento de filesystem, namespaces e seccomp.
+- User namespace e mapeamento UID/GID.\n- PID namespace e ciclo de vida de init/reaper interno.\n- Montagem de root filesystem e isolamento efetivo de filesystem.\n- Seccomp.
 - Redução de privilégios e política de capacidades.
 - API IPC/HTTP para clientes.
 - SQLite, pilha LIFO e persistência.
