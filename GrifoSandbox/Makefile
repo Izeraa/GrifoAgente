@@ -25,7 +25,7 @@ $(BUILD_DIR):
 $(BUILD_DIR)/runtime.o: src/core/runtime.c include/grifo_sandbox/core.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/process.o: src/runtime/process.c src/runtime/fd_manager.c include/grifo_sandbox/fd_manager.h include/grifo_sandbox/process.h include/grifo_sandbox/resource.h include/grifo_sandbox/namespace.h include/grifo_sandbox/user_namespace.h include/grifo_sandbox/security.h | $(BUILD_DIR)
+$(BUILD_DIR)/process.o: src/runtime/process.c src/runtime/fd_manager.c include/grifo_sandbox/fd_manager.h include/grifo_sandbox/process.h include/grifo_sandbox/resource.h include/grifo_sandbox/namespace.h include/grifo_sandbox/user_namespace.h include/grifo_sandbox/security.h include/grifo_sandbox/pid_manager.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/fd_manager.o: src/runtime/fd_manager.c include/grifo_sandbox/fd_manager.h | $(BUILD_DIR)
