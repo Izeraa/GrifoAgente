@@ -143,11 +143,11 @@ static gs_process_status_t process_run_internal(
         if (needs_gate) {
             char release;
             ssize_t amount;
-            close(gate_pipe[1]);
-            do {
-                amount = read(gate_pipe[0], &release, 1);
-            } while (amount < 0 && errno == EINTR);
             close(gate_pipe[0]);
+            do {
+                amount = read(gate_pipe[1], &release, 1);
+            } while (amount < 0 && errno == EINTR);
+            close(gate_pipe[1]);
             if (amount != 1 || release != 'G') _exit(125);
         }
         if (namespaces != NULL &&
@@ -170,7 +170,6 @@ static gs_process_status_t process_run_internal(
         char release = 'G';
         ssize_t amount;
         gs_resource_status_t attach_status;
-        close_fd(&gate_pipe[1]);
         close_fd(&gate_pipe[1]);
         attach_status = gs_resource_group_attach(group, pid);
         if (attach_status != GS_RESOURCE_OK) {
