@@ -181,12 +181,188 @@ static int install_syscall_denylist(void)
     struct sock_fprog program={(unsigned short)(sizeof(filter)/sizeof(filter[0])),filter};
     return prctl(PR_SET_SECCOMP,SECCOMP_MODE_FILTER,&program)==0 ? 0 : -1;
 }
+#define ALLOW_SYSCALL(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (nr), 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+
+static int install_minimal_allowlist(void)
+{
+#if defined(__x86_64__)
+    const uint32_t audit_arch = AUDIT_ARCH_X86_64;
+#elif defined(__aarch64__)
+    const uint32_t audit_arch = AUDIT_ARCH_AARCH64;
+#else
+#error "Grifo Sandbox seccomp currently supports x86_64 and aarch64"
+#endif
+    struct sock_filter filter[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+                 (uint32_t)offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, audit_arch, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+                 (uint32_t)offsetof(struct seccomp_data, nr)),
+#if defined(__x86_64__)
+        BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 0x40000000u, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+#endif
+        /* Minimal dynamic ELF startup + ordinary read/write process work. */
+#ifdef __NR_read
+        ALLOW_SYSCALL(__NR_read),
+#endif
+#ifdef __NR_write
+        ALLOW_SYSCALL(__NR_write),
+#endif
+#ifdef __NR_close
+        ALLOW_SYSCALL(__NR_close),
+#endif
+#ifdef __NR_fstat
+        ALLOW_SYSCALL(__NR_fstat),
+#endif
+#ifdef __NR_newfstatat
+        ALLOW_SYSCALL(__NR_newfstatat),
+#endif
+#ifdef __NR_lseek
+        ALLOW_SYSCALL(__NR_lseek),
+#endif
+#ifdef __NR_mmap
+        ALLOW_SYSCALL(__NR_mmap),
+#endif
+#ifdef __NR_mprotect
+        ALLOW_SYSCALL(__NR_mprotect),
+#endif
+#ifdef __NR_munmap
+        ALLOW_SYSCALL(__NR_munmap),
+#endif
+#ifdef __NR_brk
+        ALLOW_SYSCALL(__NR_brk),
+#endif
+#ifdef __NR_rt_sigaction
+        ALLOW_SYSCALL(__NR_rt_sigaction),
+#endif
+#ifdef __NR_rt_sigprocmask
+        ALLOW_SYSCALL(__NR_rt_sigprocmask),
+#endif
+#ifdef __NR_rt_sigreturn
+        ALLOW_SYSCALL(__NR_rt_sigreturn),
+#endif
+#ifdef __NR_pread64
+        ALLOW_SYSCALL(__NR_pread64),
+#endif
+#ifdef __NR_access
+        ALLOW_SYSCALL(__NR_access),
+#endif
+#ifdef __NR_openat
+        ALLOW_SYSCALL(__NR_openat),
+#endif
+#ifdef __NR_arch_prctl
+        ALLOW_SYSCALL(__NR_arch_prctl),
+#endif
+#ifdef __NR_set_tid_address
+        ALLOW_SYSCALL(__NR_set_tid_address),
+#endif
+#ifdef __NR_set_robust_list
+        ALLOW_SYSCALL(__NR_set_robust_list),
+#endif
+#ifdef __NR_rseq
+        ALLOW_SYSCALL(__NR_rseq),
+#endif
+#ifdef __NR_prlimit64
+        ALLOW_SYSCALL(__NR_prlimit64),
+#endif
+#ifdef __NR_getrandom
+        ALLOW_SYSCALL(__NR_getrandom),
+#endif
+#ifdef __NR_execve
+        ALLOW_SYSCALL(__NR_execve),
+#endif
+#ifdef __NR_exit
+        ALLOW_SYSCALL(__NR_exit),
+#endif
+#ifdef __NR_exit_group
+        ALLOW_SYSCALL(__NR_exit_group),
+#endif
+#ifdef __NR_futex
+        ALLOW_SYSCALL(__NR_futex),
+#endif
+#ifdef __NR_clock_gettime
+        ALLOW_SYSCALL(__NR_clock_gettime),
+#endif
+#ifdef __NR_getpid
+        ALLOW_SYSCALL(__NR_getpid),
+#endif
+#ifdef __NR_getuid
+        ALLOW_SYSCALL(__NR_getuid),
+#endif
+#ifdef __NR_geteuid
+        ALLOW_SYSCALL(__NR_geteuid),
+#endif
+#ifdef __NR_getgid
+        ALLOW_SYSCALL(__NR_getgid),
+#endif
+#ifdef __NR_getegid
+        ALLOW_SYSCALL(__NR_getegid),
+#endif
+#ifdef __NR_uname
+        ALLOW_SYSCALL(__NR_uname),
+#endif
+#ifdef __NR_ioctl
+        ALLOW_SYSCALL(__NR_ioctl),
+#endif
+#ifdef __NR_fcntl
+        ALLOW_SYSCALL(__NR_fcntl),
+#endif
+#ifdef __NR_getcwd
+        ALLOW_SYSCALL(__NR_getcwd),
+#endif
+#ifdef __NR_readlink
+        ALLOW_SYSCALL(__NR_readlink),
+#endif
+#ifdef __NR_readlinkat
+        ALLOW_SYSCALL(__NR_readlinkat),
+#endif
+#ifdef __NR_statx
+        ALLOW_SYSCALL(__NR_statx),
+#endif
+#ifdef __NR_getdents64
+        ALLOW_SYSCALL(__NR_getdents64),
+#endif
+#ifdef __NR_dup
+        ALLOW_SYSCALL(__NR_dup),
+#endif
+#ifdef __NR_dup2
+        ALLOW_SYSCALL(__NR_dup2),
+#endif
+#ifdef __NR_dup3
+        ALLOW_SYSCALL(__NR_dup3),
+#endif
+#ifdef __NR_writev
+        ALLOW_SYSCALL(__NR_writev),
+#endif
+#ifdef __NR_readv
+        ALLOW_SYSCALL(__NR_readv),
+#endif
+#ifdef __NR_restart_syscall
+        ALLOW_SYSCALL(__NR_restart_syscall),
+#endif
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA))
+    };
+    struct sock_fprog program = {
+        (unsigned short)(sizeof(filter) / sizeof(filter[0])), filter
+    };
+    return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0 ? 0 : -1;
+}
+
 gs_security_status_t gs_security_config_validate(const gs_security_config_t *config)
 {
     if (config==NULL || (config->flags & ~GS_SECURITY_SUPPORTED_MASK)!=0)
         return GS_SECURITY_ERROR_INVALID_ARGUMENT;
-    if ((config->flags & (GS_SECURITY_RESTRICT_SYSCALLS | GS_SECURITY_DROP_CAPABILITIES))!=0 &&
-        (config->flags & GS_SECURITY_NO_NEW_PRIVS)==0)
+    if ((config->flags & (GS_SECURITY_RESTRICT_SYSCALLS |
+                          GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL |
+                          GS_SECURITY_DROP_CAPABILITIES)) != 0 &&
+        (config->flags & GS_SECURITY_NO_NEW_PRIVS) == 0)
+        return GS_SECURITY_ERROR_INVALID_ARGUMENT;
+    if ((config->flags & (GS_SECURITY_RESTRICT_SYSCALLS |
+                          GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL)) ==
+        (GS_SECURITY_RESTRICT_SYSCALLS |
+         GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL))
         return GS_SECURITY_ERROR_INVALID_ARGUMENT;
     return GS_SECURITY_OK;
 }
@@ -199,7 +375,11 @@ gs_security_status_t gs_security_apply(const gs_security_config_t *config)
     if ((config->flags & GS_SECURITY_NO_NEW_PRIVS)!=0 &&
         prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0)!=0)
         return GS_SECURITY_ERROR_SYSTEM;
-    if ((config->flags & GS_SECURITY_RESTRICT_SYSCALLS)!=0 && install_syscall_denylist()!=0)
+    if ((config->flags & GS_SECURITY_RESTRICT_SYSCALLS) != 0 &&
+        install_syscall_denylist() != 0)
+        return GS_SECURITY_ERROR_SYSTEM;
+    if ((config->flags & GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL) != 0 &&
+        install_minimal_allowlist() != 0)
         return GS_SECURITY_ERROR_SYSTEM;
     return GS_SECURITY_OK;
 }
