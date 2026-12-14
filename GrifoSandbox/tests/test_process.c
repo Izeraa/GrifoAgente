@@ -9,6 +9,22 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <unistd.h>
+#include <sys/wait.h>
+
+static void run_parallel_pid_namespace_worker(void)
+{
+    const char *argv[] = {
+        "/bin/sh", "-c", "test \"$\" -gt 1 && sleep 1", NULL
+    };
+    gs_namespace_config_t namespaces = { GS_NAMESPACE_PID };
+    gs_process_spec_t spec = { argv, NULL, 5000, 0 };
+    gs_process_result_t result = {0};
+    gs_process_status_t status = gs_process_run_with_namespaces(
+        &spec, NULL, &namespaces, &result);
+    int ok = status == GS_PROCESS_OK && result.exit_code == 0;
+    gs_process_result_free(&result);
+    _exit(ok ? 0 : (status == GS_PROCESS_OK && result.exit_code == 125 ? 125 : 1));
+}
 
 int main(void)
 {
@@ -279,6 +295,33 @@ int main(void)
         puts("test_process: PID namespace init/reaper integration passed");
     }
     gs_process_result_free(&result);
+
+    /* Run two PID namespaces concurrently. Each workload must be inside its
+       own namespace while both outer supervisors remain alive at once. */
+    {
+        pid_t workers[2];
+        int statuses[2] = {0, 0};
+        size_t i;
+        for (i = 0; i < 2; ++i) {
+            workers[i] = fork();
+            assert(workers[i] >= 0);
+            if (workers[i] == 0) run_parallel_pid_namespace_worker();
+        }
+        for (i = 0; i < 2; ++i) {
+            pid_t waited;
+            do { waited = waitpid(workers[i], &statuses[i], 0); }
+            while (waited < 0 && errno == EINTR);
+            assert(waited == workers[i]);
+        }
+        if ((WIFEXITED(statuses[0]) && WEXITSTATUS(statuses[0]) == 125) ||
+            (WIFEXITED(statuses[1]) && WEXITSTATUS(statuses[1]) == 125)) {
+            puts("test_process: SKIP parallel PID namespaces (kernel/host denied unshare)");
+        } else {
+            assert(WIFEXITED(statuses[0]) && WEXITSTATUS(statuses[0]) == 0);
+            assert(WIFEXITED(statuses[1]) && WEXITSTATUS(statuses[1]) == 0);
+            puts("test_process: parallel PID namespaces passed");
+        }
+    }
 
     puts("test_process: all tests passed");
     return 0;
