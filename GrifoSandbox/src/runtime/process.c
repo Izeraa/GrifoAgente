@@ -308,7 +308,7 @@ static gs_process_status_t process_run_internal(
         if (amount != 1 || ready != 'U' ||
             gs_user_namespace_map_process(pid, user_namespace) !=
                 GS_USER_NAMESPACE_OK) {
-            kill_process_group(pid);
+            kill_process_group(pid, group);
             close_fd(&user_pipe[0]);
             close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
             close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
@@ -320,7 +320,7 @@ static gs_process_status_t process_run_internal(
         } while (amount < 0 && errno == EINTR);
         close_fd(&user_pipe[0]);
         if (amount != 1) {
-            kill_process_group(pid);
+            kill_process_group(pid, group);
             close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
             close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
             reap_child(pid);
@@ -340,7 +340,7 @@ static gs_process_status_t process_run_internal(
             wait_ms = remaining_timeout(spec, deadline);
             if (wait_ms == 0) {
                 timed_out = 1;
-                kill_process_group(pid);
+                kill_process_group(pid, group);
             }
         } else {
             wait_ms = (!out_open && !err_open) ? 20 : -1;
@@ -362,7 +362,7 @@ static gs_process_status_t process_run_internal(
         } while (poll_result < 0 && errno == EINTR);
         if (poll_result < 0) {
             failed = 1;
-            kill_process_group(pid);
+            kill_process_group(pid, group);
             break;
         }
         if (!child_reaped) {
@@ -370,7 +370,7 @@ static gs_process_status_t process_run_internal(
             if (waited == pid) child_reaped = 1;
             else if (waited < 0 && errno != EINTR) {
                 failed = 1;
-                kill_process_group(pid);
+                kill_process_group(pid, group);
                 break;
             }
         }
@@ -378,7 +378,7 @@ static gs_process_status_t process_run_internal(
             if (!timed_out && spec->timeout_ms != 0 &&
                 remaining_timeout(spec, deadline) == 0) {
                 timed_out = 1;
-                kill_process_group(pid);
+                kill_process_group(pid, group);
             }
             continue;
         }
@@ -389,7 +389,7 @@ static gs_process_status_t process_run_internal(
                 if (!buffer_append_limited(&out, chunk, (size_t)amount,
                                            spec->max_output_bytes, &truncated)) {
                     failed = 2;
-                    kill_process_group(pid);
+                    kill_process_group(pid, group);
                     break;
                 }
             } else if (amount == 0 || (amount < 0 && errno != EINTR)) {
@@ -404,7 +404,7 @@ static gs_process_status_t process_run_internal(
                 if (!buffer_append_limited(&err, chunk, (size_t)amount,
                                            spec->max_output_bytes, &truncated)) {
                     failed = 2;
-                    kill_process_group(pid);
+                    kill_process_group(pid, group);
                     break;
                 }
             } else if (amount == 0 || (amount < 0 && errno != EINTR)) {
@@ -416,7 +416,7 @@ static gs_process_status_t process_run_internal(
 
     close_fd(&out_pipe[0]);
     close_fd(&err_pipe[0]);
-    if (failed) kill_process_group(pid);
+    if (failed) kill_process_group(pid, group);
     while (!child_reaped && waitpid(pid, &child_status, 0) < 0) {
         if (errno != EINTR) {
             free(out.data);
