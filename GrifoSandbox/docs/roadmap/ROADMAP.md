@@ -35,6 +35,8 @@
 - [x] Integração inicial do filesystem com Process Manager; associação ao cgroup e mapeamento de user namespace ocorrem antes da preparação do filesystem e do exec.
 - [ ] Limites de CPU/memória testados em cgroup v2 delegado.
 - [x] Primeira redução de capabilities, no_new_privs e seccomp denylist opt-in.
+- [x] Ampliar denylist seccomp para APIs modernas de montagem, io_uring, userfaultfd, perf e acesso a processos.
+- [x] Verificar CapAmb=0 no teste de remoção de capabilities.
 - [ ] Perfil seccomp allowlist por workload e testes de compatibilidade.
 - [ ] Endurecer a fase pré-exec e auditar descritores temporários herdados durante a preparação.
 - [ ] Testes negativos de isolamento e acesso ao host.
