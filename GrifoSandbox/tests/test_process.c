@@ -171,14 +171,14 @@ int main(void)
 
     /* The minimal allowlist is default-deny and remains opt-in. */
     {
-        gs_security_config_t allowlist = {
-            GS_SECURITY_NO_NEW_PRIVS | GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL
-        };
+        gs_security_config_t allowlist = { 0 };
         gs_security_config_t conflicting = {
             GS_SECURITY_NO_NEW_PRIVS | GS_SECURITY_RESTRICT_SYSCALLS |
             GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL
         };
         const char *true_cmd[] = { "/bin/true", NULL };
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_MINIMAL,
+                                           NULL, &allowlist) == GS_SECURITY_OK);
         assert(gs_security_config_validate(&allowlist) == GS_SECURITY_OK);
         assert(gs_security_config_validate(&conflicting) ==
                GS_SECURITY_ERROR_INVALID_ARGUMENT);
