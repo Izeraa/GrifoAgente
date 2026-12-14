@@ -158,8 +158,8 @@ A montagem depende de mount namespace, permissões e preparação do rootfs. O c
 
 ### Fase D — integração completa
 - [x] Encadear a preparação existente de Filesystem Manager, Security Manager e FD Manager antes de criar o init PID 1.
-- [ ] Integrar montagem opcional de `/proc` ao Filesystem Manager.
-- [ ] Adicionar testes de integração privilegiados com SKIP explícito quando o host não permitir namespaces.
+- [x] Integrar montagem opcional de `/proc` ao Filesystem Manager.
+- [x] Adicionar teste de integração de visibilidade do procfs, com SKIP explícito quando o host não permitir namespaces/mounts.
 - [ ] Validar em mais de uma distribuição/kernel.
 - [ ] Atualizar documentação e roadmap com evidências reais.
 
@@ -186,12 +186,15 @@ O Filesystem Manager agora expõe `mount_proc`, desativado por padrão. Quando h
 
 O teste `test_process` inicia dois supervisores externos em paralelo. Cada um cria sua própria execução com `GS_NAMESPACE_PID`; o workload verifica que não está no PID 1 e permanece ativo por um curto intervalo, permitindo sobreposição real das duas sessões. Isso valida concorrência básica entre PID namespaces, mas ainda não comprova isolamento de visibilidade via procfs. Se o host/runner negar `unshare`, o teste é marcado como SKIP (código 125); o CI não transforma essa limitação do ambiente em aprovação de isolamento.
 
-### Teste de visibilidade do procfs
+### Teste de identidade e visibilidade do procfs
 
-O teste de integração adicional cria dois supervisores em paralelo. Cada supervisor solicita um PID namespace e um mount namespace próprios; o primeiro processo do PID namespace chama `gs_filesystem_mount_proc()` e verifica:
+O teste `test_process` inicia dois supervisores externos simultaneamente. Cada um cria um PID namespace e um mount namespace próprios. O PID 1 de cada colmeia recebe uma identidade de processo distinta via `PR_SET_NAME` e monta seu próprio procfs por `gs_filesystem_mount_proc()`.
 
-- `/proc/1` e `/proc/self` existem na visão local;
-- o próprio PID do supervisor ancestral não aparece nessa visão;
-- o PID do supervisor da outra colmeia também não aparece.
+Cada PID 1 percorre sua visão de `/proc` e confirma que:
+- sua própria identidade aparece;
+- a identidade exclusiva do PID 1 da outra colmeia não aparece;
+- `/proc/1` e `/proc/self` estão disponíveis.
 
-Esse teste exercita a montagem do procfs pelo PID 1 e a fronteira de visibilidade entre namespaces, mas **não substitui** o teste completo do caminho `gs_process_run_with_filesystem()` com rootfs, `pivot_root` e mounts declarados. Essa integração completa continua pendente. O teste retorna SKIP (125) quando o host/kernel não permite criar namespaces ou montar procfs; um SKIP não é evidência de isolamento validado.
+Isso testa diretamente a visibilidade de processos entre dois PID namespaces independentes, sem depender de comparar números de PID que podem coincidir em namespaces diferentes. O teste retorna SKIP (125) quando o host/kernel não permite criar namespaces ou montar procfs; um SKIP não é evidência de isolamento validado.
+
+**Limite conhecido:** o teste exercita a API de montagem do procfs dentro de um PID 1 real, mas ainda não percorre o caminho completo `gs_process_run_with_filesystem()` com rootfs, `pivot_root` e mounts declarados. Essa integração continua pendente.
