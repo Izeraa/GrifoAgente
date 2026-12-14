@@ -3,6 +3,9 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <inttypes.h>
+#include <stdio.h>
+#include <sys/mount.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -288,4 +291,133 @@ const char *gs_filesystem_status_string(gs_filesystem_status_t status)
         return "filesystem system call failed";
     default: return "unknown filesystem status";
     }
+}
+
+static int descriptor_path(int fd, char *buffer, size_t capacity)
+{
+    int length = snprintf(buffer, capacity, "/proc/self/fd/%d", fd);
+    return length > 0 && (size_t)length < capacity;
+}
+
+static gs_filesystem_status_t unmount_state_internal(
+    gs_filesystem_mount_state_t *state)
+{
+    gs_filesystem_status_t status = GS_FILESYSTEM_OK;
+
+    while (state->mounted_count > 0) {
+        size_t index = state->mounted_count - 1;
+        int fd = state->target_fds[index];
+        char target[64];
+
+        if (fd >= 0 && descriptor_path(fd, target, sizeof(target)) &&
+            umount2(target, MNT_DETACH) != 0)
+            status = GS_FILESYSTEM_ERROR_SYSTEM;
+        if (fd >= 0) (void)close(fd);
+        state->target_fds[index] = -1;
+        state->mounted_count--;
+    }
+
+    state->active = 0;
+    return status;
+}
+
+gs_filesystem_status_t gs_filesystem_unmount_all(
+    gs_filesystem_mount_state_t *state)
+{
+    if (state == NULL || !state->active ||
+        state->mounted_count > GS_FILESYSTEM_MAX_MOUNTS)
+        return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
+    return unmount_state_internal(state);
+}
+
+gs_filesystem_status_t gs_filesystem_apply_mounts(
+    const gs_filesystem_root_t *root,
+    const gs_filesystem_config_t *config,
+    gs_filesystem_mount_state_t *state)
+{
+    size_t i;
+
+    if (root == NULL || !root->active || root->root_fd < 0 ||
+        state == NULL || config == NULL)
+        return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
+    if (state->active || state->mounted_count != 0)
+        return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
+    if (gs_filesystem_config_validate(config) != GS_FILESYSTEM_OK)
+        return gs_filesystem_config_validate(config);
+    if (config->mount_count == 0) {
+        state->active = 1;
+        return GS_FILESYSTEM_OK;
+    }
+
+    state->active = 1;
+    for (i = 0; i < config->mount_count; ++i) {
+        const gs_filesystem_mount_t *mount_plan = &config->mounts[i];
+        int target_fd = -1;
+        int source_fd = -1;
+        char target_path[64];
+        char source_path[64];
+        int mount_result = -1;
+
+        if (gs_filesystem_root_open_directory(
+                root, mount_plan->destination, 1, 0700, &target_fd) !=
+            GS_FILESYSTEM_OK)
+            goto rollback;
+
+        if (!descriptor_path(target_fd, target_path, sizeof(target_path))) {
+            (void)close(target_fd);
+            goto rollback;
+        }
+
+        if (mount_plan->type == GS_FILESYSTEM_MOUNT_BIND) {
+            if (gs_filesystem_open_bind_source(mount_plan->source,
+                                               &source_fd) !=
+                GS_FILESYSTEM_OK) {
+                (void)close(target_fd);
+                goto rollback;
+            }
+            if (!descriptor_path(source_fd, source_path,
+                                 sizeof(source_path))) {
+                (void)close(source_fd);
+                (void)close(target_fd);
+                goto rollback;
+            }
+
+            mount_result = mount(source_path, target_path, NULL, MS_BIND, NULL);
+            (void)close(source_fd);
+            if (mount_result == 0) {
+                unsigned long remount_flags =
+                    MS_BIND | MS_REMOUNT | MS_NOSUID | MS_NODEV | MS_NOEXEC;
+                if ((mount_plan->flags & GS_FILESYSTEM_MOUNT_READ_WRITE) == 0)
+                    remount_flags |= MS_RDONLY;
+                mount_result = mount(NULL, target_path, NULL,
+                                     remount_flags, NULL);
+            }
+        } else if (mount_plan->type == GS_FILESYSTEM_MOUNT_TMPFS) {
+            char options[96];
+            int length = snprintf(options, sizeof(options),
+                                  "size=%" PRIu64 ",mode=0700",
+                                  mount_plan->size_limit_bytes);
+            if (length > 0 && (size_t)length < sizeof(options))
+                mount_result = mount("tmpfs", target_path, "tmpfs",
+                                     MS_NOSUID | MS_NODEV | MS_NOEXEC,
+                                     options);
+        }
+
+        if (mount_result != 0) {
+            /* If bind succeeded but its security remount failed, undo it. */
+            if (mount_plan->type == GS_FILESYSTEM_MOUNT_BIND) {
+                (void)umount2(target_path, MNT_DETACH);
+            }
+            (void)close(target_fd);
+            goto rollback;
+        }
+
+        state->target_fds[state->mounted_count++] = target_fd;
+    }
+
+    return GS_FILESYSTEM_OK;
+
+rollback:
+    (void)unmount_state_internal(state);
+    return GS_FILESYSTEM_ERROR_SYSTEM;
 }
