@@ -35,23 +35,24 @@ static int write_proc_file(pid_t process_id, const char *name,
                            const char *value, int optional)
 {
     char path[96];
-    int fd, saved_errno;
-    size_t length = strlen(value), offset = 0;
+    int fd;
+    size_t length = strlen(value);
+    ssize_t amount;
     int written = snprintf(path, sizeof(path), "/proc/%ld/%s",
                            (long)process_id, name);
     if (written < 0 || (size_t)written >= sizeof(path)) return 0;
     fd = open(path, O_WRONLY | O_CLOEXEC);
     if (fd < 0) return optional && errno == ENOENT;
-    while (offset < length) {
-        ssize_t amount = write(fd, value + offset, length - offset);
-        if (amount < 0 && errno == EINTR) continue;
-        if (amount <= 0) {
-            saved_errno = errno;
-            (void)close(fd);
-            errno = saved_errno;
-            return 0;
-        }
-        offset += (size_t)amount;
+    /*
+     * procfs mapping files consume one complete mapping record per write.
+     * Do not split a record across multiple write(2) calls.
+     */
+    do {
+        amount = write(fd, value, length);
+    } while (amount < 0 && errno == EINTR);
+    if (amount != (ssize_t)length) {
+        (void)close(fd);
+        return 0;
     }
     return close(fd) == 0;
 }
