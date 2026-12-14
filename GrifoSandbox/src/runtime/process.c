@@ -191,8 +191,11 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
         }
 
         if (poll_result == 0) {
-            timed_out = 1;
-            kill_process_group(pid);
+            if (!timed_out && spec->timeout_ms != 0 &&
+                remaining_timeout(spec, deadline) == 0) {
+                timed_out = 1;
+                kill_process_group(pid);
+            }
             continue;
         }
 
