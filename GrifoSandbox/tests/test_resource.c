@@ -1,6 +1,7 @@
 #include "grifo_sandbox/resource.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 
 int main(void)
