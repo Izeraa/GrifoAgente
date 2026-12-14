@@ -10,6 +10,7 @@ extern "C" {
 
 #define GS_FILESYSTEM_MAX_PATH_LENGTH 4095u
 #define GS_FILESYSTEM_MAX_MOUNTS 64u
+#define GS_FILESYSTEM_OLD_ROOT_DIRECTORY ".grifo-oldroot"
 
 typedef enum gs_filesystem_status {
     GS_FILESYSTEM_OK = 0,
@@ -121,6 +122,25 @@ gs_filesystem_status_t gs_filesystem_apply_mounts(
 /* Unmount in reverse order and close retained destination descriptors. */
 gs_filesystem_status_t gs_filesystem_unmount_all(
     gs_filesystem_mount_state_t *state);
+
+/*
+ * Reserve the private put_old directory before fork. Fails if the reserved
+ * name already exists. The parent must call cleanup after the child exits.
+ */
+gs_filesystem_status_t gs_filesystem_prepare_pivot_root(
+    const gs_filesystem_root_t *root);
+
+/*
+ * In the child, bind rootfs recursively onto itself and pivot_root into it.
+ * Requires a private mount namespace and a successful prepare call.
+ */
+gs_filesystem_status_t gs_filesystem_pivot_root(
+    const gs_filesystem_root_t *root,
+    const gs_filesystem_config_t *config);
+
+/* Remove the reserved directory if it remains after child termination. */
+gs_filesystem_status_t gs_filesystem_cleanup_pivot_root(
+    const gs_filesystem_root_t *root);
 
 /* Close a root handle and reset it to GS_FILESYSTEM_ROOT_INIT. */
 void gs_filesystem_root_close(gs_filesystem_root_t *root);
