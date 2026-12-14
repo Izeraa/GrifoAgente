@@ -1,6 +1,6 @@
 # Grifo Sandbox
 
-**Estado:** fundação inicial implementada; isolamento e execução de processos ainda não implementados.
+**Estado:** Core e Process Manager iniciais implementados; isolamento de contêiner ainda não implementado.
 
 O Grifo Sandbox é um projeto autocontido de execução isolada de ambientes e comandos para IAs e aplicações. Ele poderá ser utilizado pelo Grifo Agent, MuseCpp e projetos independentes.
 
@@ -59,7 +59,7 @@ make test
 make clean
 ```
 
-O primeiro núcleo fornece somente o ciclo de vida básico do runtime: inicialização, consulta de estado, encerramento e informações de versão/erro.
+O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona e captura stdout, stderr e código de saída.
 
 ## Estado e evidências
 
