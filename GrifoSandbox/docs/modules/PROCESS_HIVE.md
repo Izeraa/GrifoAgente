@@ -1,6 +1,6 @@
 # Process Hive — PID Namespace e Supervisão de Processos
 
-**Estado:** integração inicial do PID namespace com Process Manager implementada. O launcher prepara `CLONE_NEWPID`, cria o primeiro filho como PID 1 e esse init executa o PID Manager como supervisor/reaper. Teste de integração adicionado; resultado depende do CI/host permitir criação de namespaces. Ainda faltam `/proc` próprio, handshakes e testes avançados de isolamento/encerramento.
+**Estado:** integração do PID namespace com Process Manager implementada. O launcher prepara `CLONE_NEWPID`, cria o primeiro filho como PID 1 e esse init executa o PID Manager como supervisor/reaper. A montagem opcional de `/proc` ocorre no PID 1 após `pivot_root`. Há testes de visibilidade direta e um teste do caminho completo com rootfs; a validação efetiva depende de o host permitir namespaces e mounts.
 
 ## 1. Ideia
 
@@ -147,7 +147,7 @@ A montagem depende de mount namespace, permissões e preparação do rootfs. O c
 - [x] Integrar o init/reaper ao caminho do Process Manager.
 - [x] Preservar o fluxo existente de associação ao cgroup e handshake de user namespace antes da criação do PID namespace.
 - [x] Adicionar opção explícita para montar `/proc` depois da criação do PID 1, quando solicitada com filesystem rootfs.
-- [ ] Testar visibilidade de PIDs e isolamento entre duas colmeias.
+- [x] Adicionar teste do caminho completo com dois rootfs, `pivot_root`, PID 1 e procfs concorrentes; execução privilegiada depende do host/CI.
 - [x] Montar `/proc` no PID/mount namespace correto quando solicitado; validação privilegiada ainda pendente.
 
 ### Fase C — sinais e encerramento
@@ -160,6 +160,7 @@ A montagem depende de mount namespace, permissões e preparação do rootfs. O c
 - [x] Encadear a preparação existente de Filesystem Manager, Security Manager e FD Manager antes de criar o init PID 1.
 - [x] Integrar montagem opcional de `/proc` ao Filesystem Manager.
 - [x] Adicionar teste de integração de visibilidade do procfs, com SKIP explícito quando o host não permitir namespaces/mounts.
+- [x] Adicionar teste do caminho completo `gs_process_run_with_filesystem()` com rootfs temporários, `pivot_root`, PID namespace e procfs montado pelo PID 1.
 - [ ] Validar em mais de uma distribuição/kernel.
 - [ ] Atualizar documentação e roadmap com evidências reais.
 
@@ -198,3 +199,14 @@ Cada PID 1 percorre sua visão de `/proc` e confirma que:
 Isso testa diretamente a visibilidade de processos entre dois PID namespaces independentes, sem depender de comparar números de PID que podem coincidir em namespaces diferentes. O teste retorna SKIP (125) quando o host/kernel não permite criar namespaces ou montar procfs; um SKIP não é evidência de isolamento validado.
 
 **Limite conhecido:** o teste exercita a API de montagem do procfs dentro de um PID 1 real, mas ainda não percorre o caminho completo `gs_process_run_with_filesystem()` com rootfs, `pivot_root` e mounts declarados. Essa integração continua pendente.
+
+
+### Teste completo com rootfs e duas colmeias
+
+O teste de integração completo cria dois rootfs temporários independentes e copia para cada um um pequeno helper estático. O helper estático é intencional: os bind mounts do Filesystem Manager permanecem `noexec` por padrão, portanto o teste não precisa enfraquecer essa política para executar um shell ou binário vindo de um mount.
+
+Cada sessão chama `gs_process_run_with_filesystem()` com `GS_NAMESPACE_MOUNT | GS_NAMESPACE_PID` e `mount_proc = 1`. O caminho exercitado inclui a preparação do rootfs, `pivot_root`, criação do PID 1 interno, montagem de procfs pelo PID 1 e execução do helper como PID 2. O helper atribui uma identidade exclusiva ao próprio processo e percorre `/proc`, confirmando que sua identidade aparece e a identidade da outra sessão não aparece.
+
+As duas sessões são iniciadas em paralelo, cada uma com seu próprio rootfs. O Makefile compila o helper com ligação estática e o fornece ao teste `test_process`.
+
+**Interpretação:** o teste distingue sucesso de falhas de configuração e só usa o código 125 como SKIP para restrições de namespace/mount reportadas pelo caminho de execução. O resultado do CI precisa ser lido junto com as mensagens de SKIP: compilação e execução do teste não equivalem a prova de isolamento quando o host bloqueia as operações privilegiadas.
