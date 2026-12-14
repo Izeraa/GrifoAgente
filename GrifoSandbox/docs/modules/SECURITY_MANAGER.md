@@ -8,9 +8,11 @@ Header: `include/grifo_sandbox/security.h`.
 - `gs_security_apply()`
 - `gs_security_status_string()`
 
-Flags: `GS_SECURITY_NO_NEW_PRIVS`, `GS_SECURITY_DROP_CAPABILITIES` e
-`GS_SECURITY_RESTRICT_SYSCALLS`. Seccomp exige NO_NEW_PRIVS. Configuração
-vazia é válida e não altera o processo.
+Flags: `GS_SECURITY_NO_NEW_PRIVS`, `GS_SECURITY_DROP_CAPABILITIES`,
+`GS_SECURITY_RESTRICT_SYSCALLS` (denylist) e
+`GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL` (allowlist). Qualquer perfil seccomp
+e a remoção de capabilities exigem NO_NEW_PRIVS. Os dois perfis seccomp são
+mutuamente exclusivos. Configuração vazia é válida e não altera o processo.
 
 ## Integração
 Use `gs_process_run_with_security()` ou
@@ -35,10 +37,24 @@ Também bloqueia interfaces modernas de montagem (open_tree, move_mount, fsopen,
 fsconfig, fsmount, fspick e mount_setattr), perf_event_open, userfaultfd,
 io_uring, process_vm_readv/writev e pidfd_getfd. Demais syscalls são permitidas.
 
-**Limitação crítica:** este é um perfil denylist com política padrão ALLOW, não
-uma allowlist. Reduz superfície de ataque, mas não é uma barreira completa para
-código hostil. Faltam perfis allowlist por workload, PID namespace, política de
-rede, testes privilegiados e revisão por arquitetura/kernel.
+### Perfil allowlist mínimo
+
+`GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL` instala um filtro separado com
+política padrão DENY (retorna EPERM) e permite apenas um conjunto pequeno de
+syscalls necessárias para inicialização de ELF dinâmico e operações básicas
+de leitura/escrita. O filtro valida a arquitetura e encerra o processo em caso
+de arquitetura incompatível ou ABI x32.
+
+Este perfil é deliberadamente restritivo: não é um perfil para shell, compilador,
+rede ou aplicações gerais. Workloads que precisem de syscalls adicionais
+falharão e exigirão um perfil próprio, revisado e testado. Não amplie a lista
+automaticamente com base em tentativas do programa.
+
+**Limitação crítica:** o perfil denylist continua com política padrão ALLOW;
+o allowlist mínimo é uma opção separada e experimental, não uma barreira
+completa contra código hostil. Ainda faltam perfis allowlist por workload,
+PID namespace, política de rede, testes privilegiados e revisão por
+arquitetura/kernel.
 
 ## Testes
 Os testes verificam em /proc/self/status NoNewPrivs=1, Seccomp=2, CapEff=0
