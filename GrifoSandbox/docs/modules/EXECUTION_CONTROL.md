@@ -39,4 +39,4 @@ Não executar código não confiável com base apenas nesses controles.
 
 ## Testes previstos
 
-A suíte inclui cenários para execução normal, captura dos dois fluxos, código de saída não zero, truncamento e timeout. A implementação dos testes não prova que eles foram compilados ou executados. A validação permanece pendente até registrar a saída real de `make test` em Linux.
+A suíte inclui cenários para execução normal, captura dos dois fluxos, código de saída não zero, truncamento e timeout, inclusive com o processo fechando stdout/stderr antes de terminar. A implementação dos testes não prova que eles foram compilados ou executados. A validação permanece pendente até registrar a saída real de `make test` em Linux.
