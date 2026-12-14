@@ -155,7 +155,7 @@ A montagem depende de mount namespace, permissões e preparação do rootfs. O c
 - [ ] Implementar prazo de graça e término forçado.
 - [ ] Limpar a árvore e o cgroup após timeout ou falha.
 - [x] Testar término forçado de descendente que ignora SIGTERM após o prazo de graça.
-- [ ] Testar descendente que escapa do grupo de processos (setsid) dentro de PID namespace.
+- [x] Adicionar teste de integração para descendente que escapa do grupo com `setsid()` e ignora `SIGTERM`; execução depende de host que permita PID namespace.
 - [ ] Testar encerramento concorrente de uma colmeia sem afetar a vizinha.
 
 ### Fase D — integração completa
@@ -233,3 +233,12 @@ Este teste exercita o caminho de encaminhamento por grupo de processos fora de u
 O teste adicional cria um descendente que ignora explicitamente `SIGTERM`, registra seu PID e permanece ativo. O processo principal termina, iniciando o encerramento coordenado do grupo. O PID Manager deve aguardar o prazo configurado e aplicar `SIGKILL` aos processos remanescentes; em seguida, deve recolher os descendentes adotados.
 
 O teste confirma que o descendente não existe mais após o retorno do supervisor e que a supervisão terminou dentro de um limite temporal amplo. Ele cobre resistência a `SIGTERM` dentro do grupo de processos, mas não cobre processos que escapem desse grupo com `setsid()`; esse caso exige a contenção pelo PID namespace e permanece pendente.
+
+
+### Teste de descendente que escapa com setsid()
+
+Foi adicionado um teste de integração que solicita um PID namespace real com `unshare(CLONE_NEWPID)`. Dentro dele, o processo PID 1 executa o PID Manager e inicia um helper. O helper cria um descendente que chama `setsid()`, instala um handler que ignora `SIGTERM` e sinaliza por um pipe que já escapou do grupo de processos.
+
+O processo principal do helper termina. O PID 1 deve então iniciar o encerramento da colmeia usando a visão completa do PID namespace, aguardar o prazo de graça e aplicar `SIGKILL` ao descendente resistente. O pipe externo funciona como testemunha: se o descendente sobreviver tempo suficiente para escrever sua mensagem tardia, o teste falha.
+
+Quando o host não permite `CLONE_NEWPID`, o caso é reportado como SKIP. Esse teste cobre a contenção de um descendente que escapou do grupo de processos, mas continua dentro do PID namespace. Não prova contenção de processos que escapem também do PID namespace (o que não é permitido por esse mecanismo).
