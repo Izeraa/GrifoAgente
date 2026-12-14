@@ -27,7 +27,10 @@ $(BUILD_DIR)/runtime.o: src/core/runtime.c include/grifo_sandbox/core.h | $(BUIL
 $(BUILD_DIR)/process.o: src/runtime/process.c src/runtime/fd_manager.c include/grifo_sandbox/fd_manager.h include/grifo_sandbox/process.h include/grifo_sandbox/resource.h include/grifo_sandbox/namespace.h include/grifo_sandbox/user_namespace.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/fd_manager.o: src/runtime/fd_manager.c include/grifo_sandbox/fd_manager.h | $(BUILD_DIR)\n\t$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@\n\n$(BUILD_DIR)/resource.o: src/runtime/resource.c include/grifo_sandbox/resource.h | $(BUILD_DIR)
+$(BUILD_DIR)/fd_manager.o: src/runtime/fd_manager.c include/grifo_sandbox/fd_manager.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/resource.o: src/runtime/resource.c include/grifo_sandbox/resource.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/namespace.o: src/runtime/namespace.c include/grifo_sandbox/namespace.h | $(BUILD_DIR)
