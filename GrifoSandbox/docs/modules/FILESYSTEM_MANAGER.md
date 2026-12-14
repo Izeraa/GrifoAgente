@@ -1,6 +1,6 @@
 # Filesystem Manager
 
-**Estado:** [ PARCIAL ] — contrato C11, validação lexical, abertura do rootfs por descritores e resolução/criação segura de diretórios por descritores implementados. Nenhuma montagem, troca de raiz ou isolamento efetivo é executado.
+**Estado:** [ PARCIAL ] — bind mounts e tmpfs agora possuem implementação transacional inicial dentro de um mount namespace privado. Ainda não há pivot_root, desmontagem da raiz antiga nem integração automática ao Process Manager.
 
 ## Modelo de armazenamento
 
@@ -22,6 +22,9 @@ Implementação: `src/runtime/filesystem.c`
 - `gs_filesystem_root_open_directory()` resolve caminho relativo à raiz por descritores. Pode criar componentes ausentes com `mkdirat()`; cada componente é reaberto com `O_NOFOLLOW | O_DIRECTORY`.
 - `gs_filesystem_open_bind_source()` abre uma origem absoluta de bind mount como diretório por descritores, rejeitando symlinks em qualquer componente.
 - Os descritores retornados por `root_open_directory` e `open_bind_source` pertencem ao chamador e devem ser fechados com `close()`.
+- `gs_filesystem_apply_mounts()` aplica bind mounts e tmpfs a partir de descritores expostos por `/proc/self/fd/N`; exige mount namespace já criado e tornado privado, além de `/proc/self/fd` utilizável.
+- Bind mounts são read-only por padrão; a opção explícita READ_WRITE habilita escrita. Ambos recebem `nosuid,nodev,noexec`. O tmpfs usa `size=` e modo `0700`, também com `nosuid,nodev,noexec`.
+- `gs_filesystem_mount_state_t` mantém descritores dos destinos montados. `gs_filesystem_unmount_all()` desmonta em ordem inversa. Se uma etapa falha durante a aplicação, a função tenta rollback e retorna erro; o chamador deve descartar o processo/namespace mesmo se o rollback falhar.
 
 Os caminhos relativos aceitos não podem conter componentes vazios, `.` ou `..`. A implementação atual trata destinos e origens de bind como diretórios; bind de arquivos ainda não é suportado.
 
@@ -29,14 +32,14 @@ Os caminhos relativos aceitos não podem conter componentes vazios, `.` ou `..`.
 
 A resolução por descritores evita seguir symlinks nos componentes percorridos e mantém referência aos diretórios abertos. Isso reduz traversal e substituição de caminho por symlink, mas ainda não implementa uma operação de mount. Também não oferece uma transação completa contra renomeações concorrentes feitas por processos com permissão para modificar a árvore. O diretório de sessão deve ser privado ao Sandbox durante a preparação.
 
-Abrir uma origem ou destino por descritor não monta nada, não muda a raiz do processo, não esconde arquivos do host e não fornece isolamento. Não executar código não confiável com base apenas nessas APIs.
+A aplicação dos mounts depende de um mount namespace privado. A API usa `/proc/self/fd` para endereçar os diretórios já abertos; se procfs não estiver disponível ou as permissões do kernel não permitirem montar, a operação falha. A implementação ainda não troca a raiz do processo nem esconde automaticamente o restante do host. Não executar código não confiável com base apenas nessas APIs.
 
 ## Próxima sequência
 
 1. [x] Contrato C11 e validação lexical.
 2. [x] Abertura do rootfs por descritores, sem seguir symlinks no caminho.
 3. [x] Resolver/criar diretórios relativos à raiz e abrir origens bind por descritores.
-4. [ ] Bind mounts read-only e tmpfs com limites.
+4. [x] Bind mounts read-only por padrão (read-write explícito) e tmpfs com limite, nosuid, nodev e noexec; rollback em falhas de aplicação.
 5. [ ] `pivot_root`, desmontagem da raiz antiga e rollback.
 6. [ ] Integração com Process Manager e Resource Manager; manter o filho bloqueado durante toda a preparação.
 7. [ ] Redução de capabilities e seccomp antes do comando do cliente.
