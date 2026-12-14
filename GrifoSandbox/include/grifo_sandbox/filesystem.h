@@ -132,7 +132,8 @@ gs_filesystem_status_t gs_filesystem_prepare_pivot_root(
 
 /*
  * In the child, bind rootfs recursively onto itself and pivot_root into it.
- * Requires a private mount namespace and a successful prepare call.
+ * Requires a private mount namespace and a successful prepare call. The
+ * configured rootfs path and its ancestors must not be renamed concurrently.
  */
 gs_filesystem_status_t gs_filesystem_pivot_root(
     const gs_filesystem_root_t *root,
