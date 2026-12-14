@@ -1,0 +1,68 @@
+#ifndef GRIFO_SANDBOX_FILESYSTEM_H
+#define GRIFO_SANDBOX_FILESYSTEM_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define GS_FILESYSTEM_MAX_PATH_LENGTH 4095u
+#define GS_FILESYSTEM_MAX_MOUNTS 64u
+
+typedef enum gs_filesystem_status {
+    GS_FILESYSTEM_OK = 0,
+    GS_FILESYSTEM_ERROR_INVALID_ARGUMENT,
+    GS_FILESYSTEM_ERROR_UNSAFE_PATH,
+    GS_FILESYSTEM_ERROR_DUPLICATE_DESTINATION,
+    GS_FILESYSTEM_ERROR_UNSUPPORTED_MOUNT,
+    GS_FILESYSTEM_ERROR_LIMIT_EXCEEDED
+} gs_filesystem_status_t;
+
+typedef enum gs_filesystem_mount_type {
+    GS_FILESYSTEM_MOUNT_BIND = 1,
+    GS_FILESYSTEM_MOUNT_TMPFS = 2
+} gs_filesystem_mount_type_t;
+
+/* Bind mounts are read-only unless READ_WRITE is explicitly requested. */
+#define GS_FILESYSTEM_MOUNT_READ_WRITE (1u << 0)
+#define GS_FILESYSTEM_MOUNT_SUPPORTED_FLAGS GS_FILESYSTEM_MOUNT_READ_WRITE
+
+typedef struct gs_filesystem_mount {
+    gs_filesystem_mount_type_t type;
+    /* Required absolute host path for BIND; must be NULL for TMPFS. */
+    const char *source;
+    /* Required relative path inside the session rootfs. */
+    const char *destination;
+    /* Required nonzero byte limit for TMPFS; must be zero for BIND. */
+    uint64_t size_limit_bytes;
+    /* Only GS_FILESYSTEM_MOUNT_READ_WRITE is currently supported. */
+    uint32_t flags;
+} gs_filesystem_mount_t;
+
+typedef struct gs_filesystem_config {
+    /* Absolute, pre-created, session-specific rootfs directory. */
+    const char *rootfs_path;
+    /* Relative path inside rootfs; NULL or empty selects the root. */
+    const char *working_directory;
+    const gs_filesystem_mount_t *mounts;
+    size_t mount_count;
+} gs_filesystem_config_t;
+
+#define GS_FILESYSTEM_CONFIG_INIT { NULL, NULL, NULL, 0 }
+
+/*
+ * Validate the declarative filesystem plan without touching the filesystem.
+ * This does not resolve symlinks, create directories, mount filesystems,
+ * pivot_root, or provide filesystem isolation.
+ */
+gs_filesystem_status_t gs_filesystem_config_validate(
+    const gs_filesystem_config_t *config);
+
+const char *gs_filesystem_status_string(gs_filesystem_status_t status);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
