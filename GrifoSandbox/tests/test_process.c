@@ -7,6 +7,7 @@
 int main(void)
 {
     gs_process_result_t result = {0};
+    gs_resource_group_t inactive_group = GS_RESOURCE_GROUP_INIT;
     const char *echo[] = {"/bin/echo", "Grifo Sandbox", NULL};
     const char *both[] = {"/bin/sh", "-c",
                           "printf out; printf err >&2; exit 7", NULL};
@@ -17,6 +18,11 @@ int main(void)
 
     assert(gs_process_run(NULL, &result) == GS_PROCESS_ERROR_INVALID_ARGUMENT);
     assert(gs_process_run(&spec, NULL) == GS_PROCESS_ERROR_INVALID_ARGUMENT);
+    assert(gs_process_run_in_group(&spec, NULL, &result) ==
+           GS_PROCESS_ERROR_INVALID_ARGUMENT);
+    assert(gs_process_run_in_group(&spec, &inactive_group, &result) ==
+           GS_PROCESS_ERROR_INVALID_ARGUMENT);
+
     assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
     assert(result.exit_code == 0 && result.term_signal == 0);
     assert(strcmp(result.stdout_data, "Grifo Sandbox\n") == 0);
