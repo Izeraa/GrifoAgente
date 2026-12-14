@@ -23,7 +23,7 @@
 - [x] API inicial para mount, network, IPC e UTS namespaces no processo filho.
 - [x] User Namespace Manager inicial e mapeamento UID/GID por handshake pai/filho.
 - [x] Ordem inicial: cgroup attach, criação do user namespace, mapeamento UID/GID pelo pai e entrada nos namespaces adicionais.
-- [x] Adicionar teste de integração do user namespace com preflight e `SKIP` explícito quando o host negar a criação.\n- [ ] Confirmar o caminho de sucesso em host que permita user namespaces e ampliar a matriz de kernels/políticas.
+- [x] Adicionar teste de integração do user namespace com preflight e `SKIP` explícito quando o host negar a criação.\n- [x] Confirmar o caminho de sucesso em runner Ubuntu do GitHub Actions: criação, mapeamento UID/GID e `exec` dentro do user namespace.\n- [ ] Ampliar a matriz de distribuições, kernels e políticas de user namespaces.
 - [ ] PID namespace com init/reaper interno.
 - [ ] Filesystem Manager: validação e preparação segura do rootfs.
 - [ ] Filesystem Manager: plano declarativo de mounts controlados.
