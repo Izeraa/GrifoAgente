@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include "grifo_sandbox/resource.h"
+#include "grifo_sandbox/namespace.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,13 +42,21 @@ typedef struct gs_process_result {
 gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
                                    gs_process_result_t *result);
 
-/* Like gs_process_run, but the child is held before exec until its PID has
- * been attached to the supplied cgroups-v2 resource group. The caller owns
- * the group and remains responsible for destroying it after the run.
- */
+/* Child is attached to the cgroup before it is released to exec. */
 gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
                                             gs_resource_group_t *group,
                                             gs_process_result_t *result);
+
+/*
+ * Enter requested namespaces in the child before exec. group may be NULL;
+ * when non-NULL, cgroup attachment happens before namespace entry and exec.
+ * The caller owns the namespace config and resource group.
+ */
+gs_process_status_t gs_process_run_with_namespaces(
+    const gs_process_spec_t *spec,
+    gs_resource_group_t *group,
+    const gs_namespace_config_t *namespaces,
+    gs_process_result_t *result);
 
 void gs_process_result_free(gs_process_result_t *result);
 const char *gs_process_status_string(gs_process_status_t status);
