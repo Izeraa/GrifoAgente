@@ -37,6 +37,7 @@ static void test_cgroup_kill_if_delegated(void)
     assert(read(ready[0], &byte, 1) == 1 && byte == 'R');
     close(ready[0]);
     assert(gs_resource_group_attach(&group, child) == GS_RESOURCE_OK);
+    assert(gs_resource_group_wait_empty(&group, 0) == GS_RESOURCE_ERROR_TIMEOUT);
 
     kill_status = gs_resource_group_kill(&group);
     if (kill_status == GS_RESOURCE_ERROR_UNSUPPORTED) {
@@ -52,6 +53,7 @@ static void test_cgroup_kill_if_delegated(void)
         assert(waited == child);
     }
     assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+    assert(gs_resource_group_wait_empty(&group, 1000) == GS_RESOURCE_OK);
     assert(gs_resource_group_destroy(&group) == GS_RESOURCE_OK);
 }
 
@@ -140,6 +142,8 @@ static void test_cgroup_kill_isolation_if_delegated(void)
     worker_ping(&worker_b);
     assert(gs_resource_group_attach(&group_a, worker_a.pid) == GS_RESOURCE_OK);
     assert(gs_resource_group_attach(&group_b, worker_b.pid) == GS_RESOURCE_OK);
+    assert(gs_resource_group_wait_empty(&group_a, 0) == GS_RESOURCE_ERROR_TIMEOUT);
+    assert(gs_resource_group_wait_empty(&group_b, 0) == GS_RESOURCE_ERROR_TIMEOUT);
 
     result = gs_resource_group_kill(&group_a);
     if (result == GS_RESOURCE_ERROR_UNSUPPORTED) {
@@ -152,12 +156,15 @@ static void test_cgroup_kill_isolation_if_delegated(void)
         while (waited < 0 && errno == EINTR);
         assert(waited == worker_a.pid);
         assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+        assert(gs_resource_group_wait_empty(&group_a, 1000) == GS_RESOURCE_OK);
 
         /* Group B must remain responsive after group A was killed. */
         worker_ping(&worker_b);
         worker_stop(&worker_b);
     }
 
+    assert(gs_resource_group_wait_empty(&group_a, 1000) == GS_RESOURCE_OK);
+    assert(gs_resource_group_wait_empty(&group_b, 1000) == GS_RESOURCE_OK);
     assert(gs_resource_group_destroy(&group_a) == GS_RESOURCE_OK);
     assert(gs_resource_group_destroy(&group_b) == GS_RESOURCE_OK);
 }
@@ -181,6 +188,8 @@ int main(void)
     assert(gs_resource_group_kill(NULL) == GS_RESOURCE_ERROR_INVALID_ARGUMENT);
     assert(gs_resource_group_kill(&group) == GS_RESOURCE_ERROR_INVALID_ARGUMENT);
     assert(gs_resource_group_get_stats(&group, &stats) ==
+           GS_RESOURCE_ERROR_INVALID_ARGUMENT);
+    assert(gs_resource_group_wait_empty(&group, 0) ==
            GS_RESOURCE_ERROR_INVALID_ARGUMENT);
     assert(gs_resource_group_destroy(&group) ==
            GS_RESOURCE_ERROR_INVALID_ARGUMENT);
