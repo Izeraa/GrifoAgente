@@ -1,6 +1,6 @@
 # Filesystem Manager
 
-**Estado:** [ PARCIAL ] — bind mounts e tmpfs possuem implementação transacional inicial; o Process Manager agora prepara o plano no filho, após user/mount namespace e antes de exec. Ainda não há pivot_root nem desmontagem da raiz antiga.
+**Estado:** [ PARCIAL ] — bind mounts e tmpfs possuem implementação transacional inicial; o Process Manager agora prepara o plano no filho, após user/mount namespace e antes de exec. Agora há uma primeira implementação de `pivot_root` e desmontagem da raiz antiga; testes privilegiados de isolamento ainda estão pendentes.
 
 ## Modelo de armazenamento
 
@@ -23,8 +23,10 @@ Implementação: `src/runtime/filesystem.c`
 - `gs_filesystem_open_bind_source()` abre uma origem absoluta de bind mount como diretório por descritores, rejeitando symlinks em qualquer componente.
 - Os descritores retornados por `root_open_directory` e `open_bind_source` pertencem ao chamador e devem ser fechados com `close()`.
 - `gs_filesystem_apply_mounts()` aplica bind mounts e tmpfs a partir de descritores expostos por `/proc/self/fd/N`; exige mount namespace já criado e tornado privado, além de `/proc/self/fd` utilizável.
-- `gs_process_run_with_filesystem()` integra a preparação ao ciclo do filho: o pai abre/pina rootfs e cria os pontos de montagem e diretório de trabalho; o filho aguarda os handshakes de cgroup/user namespace, entra no mount namespace privado, aplica os mounts e só então faz `fchdir()` para o rootfs e chama `execvp()`.
-- O parâmetro `spec->working_directory` deve ser NULL nessa API; use `filesystem->working_directory`, relativo ao rootfs. O grupo cgroup e o user namespace são opcionais; o mount namespace é obrigatório.
+- `gs_filesystem_prepare_pivot_root()` reserva `.grifo-oldroot` no rootfs antes do fork; falha se o nome já existir. O pai tenta remover o diretório reservado após a saída do filho.
+- `gs_filesystem_pivot_root()` faz bind recursivo do rootfs sobre si mesmo, entra novamente pelo caminho configurado, executa `pivot_root`, muda para `/`, desmonta a raiz antiga com `MNT_DETACH` e remove o diretório reservado.
+- `gs_process_run_with_filesystem()` integra a preparação ao ciclo do filho: o pai abre/pina rootfs e cria os pontos de montagem e diretório de trabalho; o filho aguarda os handshakes de cgroup/user namespace, entra no mount namespace privado, aplica os mounts, troca a raiz com `pivot_root`, muda para o diretório de trabalho relativo e só então chama `execvp()`.
+- O parâmetro `spec->working_directory` deve ser NULL nessa API; use `filesystem->working_directory`, relativo ao rootfs. A raiz efetiva do processo passa a ser o rootfs após o pivot. O grupo cgroup e o user namespace são opcionais; o mount namespace é obrigatório.
 - Bind mounts são read-only por padrão; a opção explícita READ_WRITE habilita escrita. Ambos recebem `nosuid,nodev,noexec`. O tmpfs usa `size=` e modo `0700`, também com `nosuid,nodev,noexec`.
 - `gs_filesystem_mount_state_t` mantém descritores dos destinos montados. `gs_filesystem_unmount_all()` desmonta em ordem inversa. Se uma etapa falha durante a aplicação, a função tenta rollback e retorna erro; o chamador deve descartar o processo/namespace mesmo se o rollback falhar.
 
@@ -34,7 +36,7 @@ Os caminhos relativos aceitos não podem conter componentes vazios, `.` ou `..`.
 
 A resolução por descritores evita seguir symlinks nos componentes percorridos e mantém referência aos diretórios abertos. Isso reduz traversal e substituição de caminho por symlink, mas ainda não implementa uma operação de mount. Também não oferece uma transação completa contra renomeações concorrentes feitas por processos com permissão para modificar a árvore. O diretório de sessão deve ser privado ao Sandbox durante a preparação.
 
-A aplicação dos mounts depende de um mount namespace privado. A API usa `/proc/self/fd` para endereçar os diretórios já abertos; se procfs não estiver disponível ou as permissões do kernel não permitirem montar, a operação falha. A implementação ainda não troca a raiz do processo nem esconde automaticamente o restante do host. Não executar código não confiável com base apenas nessas APIs.
+A aplicação dos mounts e a troca de raiz dependem de um mount namespace privado. A troca usa novamente o caminho `rootfs_path` depois do bind recursivo; o diretório de sessão e seus ancestrais precisam permanecer protegidos contra renomeações concorrentes durante a preparação. A API usa `/proc/self/fd` para endereçar os diretórios já abertos; se procfs não estiver disponível ou as permissões do kernel não permitirem montar, a operação falha. A implementação ainda não troca a raiz do processo nem esconde automaticamente o restante do host. Não executar código não confiável com base apenas nessas APIs.
 
 ## Próxima sequência
 
@@ -42,9 +44,9 @@ A aplicação dos mounts depende de um mount namespace privado. A API usa `/proc
 2. [x] Abertura do rootfs por descritores, sem seguir symlinks no caminho.
 3. [x] Resolver/criar diretórios relativos à raiz e abrir origens bind por descritores.
 4. [x] Bind mounts read-only por padrão (read-write explícito) e tmpfs com limite, nosuid, nodev e noexec; rollback em falhas de aplicação.
-5. [ ] `pivot_root`, desmontagem da raiz antiga e rollback.
+5. [x] Implementação inicial de `pivot_root`, desmontagem da raiz antiga e remoção de `.grifo-oldroot`.
 6. [x] Integração inicial com Process Manager: manter o filho bloqueado até cgroup e mapeamento UID/GID; preparar mounts e cwd no filho antes de exec.
-7. [ ] `pivot_root`, desmontagem da raiz antiga e rollback completo da sessão.
+7. [ ] Testes privilegiados de pivot, falha parcial, mount escape e acesso ao host; validar limpeza após encerramento abrupto.
 8. [ ] Redução de capabilities e seccomp antes do comando do cliente.
 9. [ ] Testes privilegiados de bind/tmpfs, symlink, mount escape, falha parcial e acesso ao host.
 
