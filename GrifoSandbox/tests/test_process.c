@@ -118,6 +118,26 @@ int main(void)
         close(host_fd);
     }
 
+    /* The minimal allowlist is default-deny and remains opt-in. */
+    {
+        gs_security_config_t allowlist = {
+            GS_SECURITY_NO_NEW_PRIVS | GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL
+        };
+        gs_security_config_t conflicting = {
+            GS_SECURITY_NO_NEW_PRIVS | GS_SECURITY_RESTRICT_SYSCALLS |
+            GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL
+        };
+        const char *true_cmd[] = { "/bin/true", NULL };
+        assert(gs_security_config_validate(&allowlist) == GS_SECURITY_OK);
+        assert(gs_security_config_validate(&conflicting) ==
+               GS_SECURITY_ERROR_INVALID_ARGUMENT);
+        spec.argv = true_cmd;
+        assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
+                                            &allowlist, &result) == GS_PROCESS_OK);
+        assert(result.exit_code == 0);
+        gs_process_result_free(&result);
+    }
+
     /* Security controls are independently observable through procfs. */
     {
         gs_security_config_t nnp = { GS_SECURITY_NO_NEW_PRIVS };
@@ -133,7 +153,8 @@ int main(void)
         };
         const char *check_caps[] = {
             "/bin/sh", "-c",
-            "grep -q '^CapEff:[[:space:]]*0000000000000000
+            "grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/self/status && "
+            "grep -q '^CapAmb:[[:space:]]*0000000000000000$' /proc/self/status", NULL
         };
         const char *check_seccomp[] = {
             "/bin/sh", "-c",
