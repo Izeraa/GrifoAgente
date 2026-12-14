@@ -21,7 +21,7 @@ O Sandbox usará diretórios reais para rootfs, sessões, temporários e volumes
 - Resource Manager para cgroups v2 em hierarquia previamente delegada.
 - Namespace Manager para mount, network, IPC e UTS.
 - User Namespace Manager com mapeamento UID/GID pelo pai antes de liberar o filho.
-- Filesystem Manager parcial: validação e resolução por descritores; bind mounts read-only por padrão, read-write explícito e tmpfs limitado com rollback inicial. `gs_process_run_with_filesystem()` integra a preparação dos mounts e cwd no filho antes de exec; `pivot_root` e desmontagem da raiz antiga possuem implementação inicial, ainda sem validação privilegiada abrangente.
+- FD Manager inicial: fecha descritores herdados acima de stderr antes de exec, usando close_range com fallback por RLIMIT_NOFILE.\n- Filesystem Manager parcial: validação e resolução por descritores; bind mounts read-only por padrão, read-write explícito e tmpfs limitado com rollback inicial. `gs_process_run_with_filesystem()` integra a preparação dos mounts e cwd no filho antes de exec; `pivot_root` e desmontagem da raiz antiga possuem implementação inicial, ainda sem validação privilegiada abrangente.
 - SQLite próprio planejado para estado e pilha LIFO.
 - Compartilhamento de ambiente entre IAs com permissões e auditoria.
 
@@ -75,7 +75,7 @@ O CI usa `-std=c11 -Wall -Wextra -Wpedantic -Werror`. O teste de integração do
 
 Implementado:
 - Core e ciclo de vida mínimo.
-- Process Manager com execução direta via `execvp`, captura de saída, timeout e truncamento.
+- Process Manager com execução direta via `execvp`, captura de saída, timeout, truncamento e limpeza dos descritores herdados antes de exec.
 - Resource Manager inicial para cgroups v2 e associação do processo antes de exec.
 - Namespaces mount, network, IPC e UTS.
 - User namespace com handshake e mapas UID/GID configurados pelo pai.
@@ -84,7 +84,7 @@ Implementado:
 - Resolução e criação de diretórios relativos à raiz por descritores.
 - Aplicação inicial de bind mounts e tmpfs em mount namespace privado.
 - Integração inicial do Filesystem Manager ao Process Manager, com gate antes de exec e cwd relativo ao rootfs.
-- Testes automatizados e CI Ubuntu.
+- FD Manager com teste de não-herança de descritor aberto no host.\n- Testes automatizados e CI Ubuntu.
 
 Ainda não implementado ou validado:
 - Testes privilegiados abrangentes de `pivot_root`, desmontagem, rollback e acesso ao host.
@@ -97,4 +97,4 @@ Ainda não implementado ou validado:
 
 A abertura e resolução de diretórios por descritores não equivale a isolamento de filesystem. Não executar código não confiável até que as camadas de isolamento restantes sejam implementadas e testadas.
 
-Consulte [Core](docs/modules/CORE.md), [Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [User Namespace Manager](docs/modules/USER_NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md) e [Roadmap](docs/roadmap/ROADMAP.md).
+Consulte [FD Manager](docs/modules/FD_MANAGER.md), [Core](docs/modules/CORE.md), [Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [User Namespace Manager](docs/modules/USER_NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md) e [Roadmap](docs/roadmap/ROADMAP.md).
