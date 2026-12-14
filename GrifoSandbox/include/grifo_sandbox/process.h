@@ -76,8 +76,9 @@ gs_process_status_t gs_process_run_with_user_namespace(
  * Prepare a child with a private mount namespace and filesystem plan before
  * exec. A mount namespace is mandatory. user_namespace and group are optional.
  * spec->working_directory must be NULL; filesystem->working_directory is
- * interpreted relative to rootfs. This does not pivot_root: absolute paths
- * remain rooted at the host namespace's /.
+ * interpreted relative to rootfs. The child pivots into rootfs and detaches
+ * the old root before exec; the rootfs must contain the requested executable
+ * and its runtime dependencies.
  */
 gs_process_status_t gs_process_run_with_filesystem(
     const gs_process_spec_t *spec,
