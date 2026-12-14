@@ -28,8 +28,10 @@ static long long gs_pid_now_ms(void)
 
 static void gs_pid_signal_group(pid_t leader, int signo)
 {
-    if (leader > 0 && kill(-leader, signo) != 0 && errno != ESRCH)
-        (void)kill(leader, signo);
+    /* The workload owns a dedicated process group. Never fall back to a bare
+       PID after the leader may have exited: that PID could already be reused. */
+    if (leader > 0)
+        (void)kill(-leader, signo);
 }
 
 static int gs_pid_valid_argv(const char *const argv[])
