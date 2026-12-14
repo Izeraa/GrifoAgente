@@ -357,6 +357,7 @@ gs_filesystem_status_t gs_filesystem_apply_mounts(
         char target_path[64];
         char source_path[64];
         int mount_result = -1;
+        int bind_mounted = 0;
 
         if (gs_filesystem_root_open_directory(
                 root, mount_plan->destination, 1, 0700, &target_fd) !=
@@ -385,6 +386,7 @@ gs_filesystem_status_t gs_filesystem_apply_mounts(
             mount_result = mount(source_path, target_path, NULL, MS_BIND, NULL);
             (void)close(source_fd);
             if (mount_result == 0) {
+                bind_mounted = 1;
                 unsigned long remount_flags =
                     MS_BIND | MS_REMOUNT | MS_NOSUID | MS_NODEV | MS_NOEXEC;
                 if ((mount_plan->flags & GS_FILESYSTEM_MOUNT_READ_WRITE) == 0)
@@ -405,9 +407,8 @@ gs_filesystem_status_t gs_filesystem_apply_mounts(
 
         if (mount_result != 0) {
             /* If bind succeeded but its security remount failed, undo it. */
-            if (mount_plan->type == GS_FILESYSTEM_MOUNT_BIND) {
+            if (bind_mounted)
                 (void)umount2(target_path, MNT_DETACH);
-            }
             (void)close(target_fd);
             goto rollback;
         }
