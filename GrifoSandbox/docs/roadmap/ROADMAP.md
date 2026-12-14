@@ -16,14 +16,14 @@
 - [x] Timeout opcional por execução.
 - [x] Limite opcional de captura por fluxo.
 - [x] Grupo de processos próprio e tentativa de encerramento do grupo no timeout.
-- [ ] Compilar e executar a suíte de testes em ambiente Linux; registrar evidências.
+- [x] Compilar com C11 estrito e executar a suíte em Ubuntu via GitHub Actions; registrar o resultado do workflow.
 - [ ] Revisar comportamento de descendentes que escapem do grupo de processos.
 
 ## Etapa 2 — Isolamento
 - [x] API inicial para mount, network, IPC e UTS namespaces no processo filho.
 - [x] User Namespace Manager inicial e mapeamento UID/GID por handshake pai/filho.
 - [x] Ordem inicial: cgroup attach, criação do user namespace, mapeamento UID/GID pelo pai e entrada nos namespaces adicionais.
-- [ ] Testes de integração do user namespace em kernels e políticas diferentes.
+- [x] Adicionar teste de integração do user namespace com preflight e `SKIP` explícito quando o host negar a criação.\n- [ ] Confirmar o caminho de sucesso em host que permita user namespaces e ampliar a matriz de kernels/políticas.
 - [ ] PID namespace com init/reaper interno.
 - [ ] Filesystem Manager: validação e preparação segura do rootfs.
 - [ ] Filesystem Manager: plano declarativo de mounts controlados.
