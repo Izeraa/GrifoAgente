@@ -22,8 +22,26 @@ int main(void)
     char real_path[512], symlink_path[512], nested_path[512];
     char intermediate_path[512], created_path[512], source_path[512];
     int directory_fd = -1, source_fd = -1;
+    gs_filesystem_mount_state_t mount_state = GS_FILESYSTEM_MOUNT_STATE_INIT;
 
     assert(gs_filesystem_config_validate(&config) == GS_FILESYSTEM_OK);
+    /* Empty mount plans need no mount privilege and still exercise state. */
+    {
+        gs_filesystem_config_t empty_config = config;
+        empty_config.mount_count = 0;
+        assert(mkdtemp(directory) != NULL);
+        assert(snprintf(real_path, sizeof(real_path), "%s/root", directory) > 0);
+        assert(mkdir(real_path, 0700) == 0);
+        assert(gs_filesystem_root_open(real_path, &root) == GS_FILESYSTEM_OK);
+        assert(gs_filesystem_apply_mounts(&root, &empty_config,
+                                          &mount_state) == GS_FILESYSTEM_OK);
+        assert(mount_state.active && mount_state.mounted_count == 0);
+        assert(gs_filesystem_unmount_all(&mount_state) == GS_FILESYSTEM_OK);
+        gs_filesystem_root_close(&root);
+        assert(rmdir(real_path) == 0);
+        assert(rmdir(directory) == 0);
+        strcpy(directory, "/tmp/grifo-filesystem-test-XXXXXX");
+    }
     assert(gs_filesystem_config_validate(NULL) ==
            GS_FILESYSTEM_ERROR_INVALID_ARGUMENT);
 
