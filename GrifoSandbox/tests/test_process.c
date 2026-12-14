@@ -81,10 +81,15 @@ int main(void)
             0, (unsigned int)geteuid(), 1,
             0, (unsigned int)getegid(), 1
         };
-        gs_filesystem_config_t fs = { rootfs, NULL, NULL, 0 };
+        gs_filesystem_config_t fs = { rootfs, NULL, NULL, 0, 0 };
         char marker[256];
 
         assert(mkdtemp(rootfs) != NULL);
+        fs.mount_proc = 1;
+        assert(gs_process_run_with_filesystem(&spec, NULL, &mount_ns,
+                                               NULL, &fs, &result) ==
+               GS_PROCESS_ERROR_INVALID_ARGUMENT);
+        fs.mount_proc = 0;
         assert(snprintf(marker, sizeof(marker), "%s/marker", rootfs) > 0);
         spec.argv = touch_cmd;
         spec.working_directory = NULL;
