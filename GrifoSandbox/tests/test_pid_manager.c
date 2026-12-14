@@ -200,7 +200,6 @@ static void test_parallel_pid_namespace_independence(const char *self_path)
     pid_t init_a, init_b;
     int status_a = 0, status_b = 0;
     char fd_ready[32], fd_alive[32];
-    char *end = NULL;
     gs_pid_config_t config = {100};
 
     assert(pipe(ready_a) == 0);
@@ -407,8 +406,8 @@ int main(int argc, char **argv)
         char *ready_end = NULL, *alive_end = NULL;
         long ready_fd = strtol(argv[2], &ready_end, 10);
         long alive_fd = strtol(argv[3], &alive_end, 10);
-        if (ready_end == argv[2] || *ready_end != '\\0' ||
-            alive_end == argv[3] || *alive_end != '\\0' ||
+        if (ready_end == argv[2] || *ready_end != '\0' ||
+            alive_end == argv[3] || *alive_end != '\0' ||
             ready_fd < 0 || ready_fd > 1048576 ||
             alive_fd < 0 || alive_fd > 1048576)
             return 22;
