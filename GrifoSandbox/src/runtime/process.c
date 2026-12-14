@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "grifo_sandbox/process.h"
+#include "grifo_sandbox/filesystem.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -96,6 +97,8 @@ static gs_process_status_t process_run_internal(
     const gs_process_spec_t *spec, gs_resource_group_t *group,
     const gs_namespace_config_t *namespaces,
     const gs_user_namespace_config_t *user_namespace,
+    const gs_filesystem_config_t *filesystem,
+    const gs_filesystem_root_t *filesystem_root,
     gs_process_result_t *result)
 {
     int out_pipe[2] = {-1, -1}, err_pipe[2] = {-1, -1};
@@ -115,7 +118,14 @@ static gs_process_status_t process_run_internal(
         (namespaces != NULL &&
          gs_namespace_config_validate(namespaces) != GS_NAMESPACE_OK) ||
         (user_namespace != NULL &&
-         gs_user_namespace_config_validate(user_namespace) != GS_USER_NAMESPACE_OK))
+         gs_user_namespace_config_validate(user_namespace) != GS_USER_NAMESPACE_OK) ||
+        (filesystem != NULL &&
+         (filesystem_root == NULL || !filesystem_root->active ||
+          filesystem_root->root_fd < 0 ||
+          gs_filesystem_config_validate(filesystem) != GS_FILESYSTEM_OK ||
+          namespaces == NULL ||
+          (namespaces->flags & GS_NAMESPACE_MOUNT) == 0 ||
+          spec->working_directory != NULL)))
         return GS_PROCESS_ERROR_INVALID_ARGUMENT;
     memset(result, 0, sizeof(*result));
     result->exit_code = -1;
@@ -178,6 +188,19 @@ static gs_process_status_t process_run_internal(
         if (namespaces != NULL &&
             gs_namespace_enter(namespaces) != GS_NAMESPACE_OK)
             _exit(125);
+        if (filesystem != NULL) {
+            gs_filesystem_mount_state_t mount_state =
+                GS_FILESYSTEM_MOUNT_STATE_INIT;
+            if (gs_filesystem_apply_mounts(filesystem_root, filesystem,
+                                           &mount_state) != GS_FILESYSTEM_OK)
+                _exit(125);
+            if (fchdir(filesystem_root->root_fd) != 0)
+                _exit(126);
+            if (filesystem->working_directory != NULL &&
+                filesystem->working_directory[0] != '\0' &&
+                chdir(filesystem->working_directory) != 0)
+                _exit(126);
+        }
         if (dup2(out_pipe[1], STDOUT_FILENO) < 0 ||
             dup2(err_pipe[1], STDERR_FILENO) < 0)
             _exit(126);
@@ -376,7 +399,7 @@ static gs_process_status_t process_run_internal(
 gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
                                    gs_process_result_t *result)
 {
-    return process_run_internal(spec, NULL, NULL, NULL, result);
+    return process_run_internal(spec, NULL, NULL, NULL, NULL, NULL, result);
 }
 
 gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
@@ -384,7 +407,7 @@ gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
                                             gs_process_result_t *result)
 {
     if (group == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
-    return process_run_internal(spec, group, NULL, NULL, result);
+    return process_run_internal(spec, group, NULL, NULL, NULL, NULL, result);
 }
 
 gs_process_status_t gs_process_run_with_namespaces(
@@ -392,7 +415,7 @@ gs_process_status_t gs_process_run_with_namespaces(
     const gs_namespace_config_t *namespaces, gs_process_result_t *result)
 {
     if (namespaces == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
-    return process_run_internal(spec, group, namespaces, NULL, result);
+    return process_run_internal(spec, group, namespaces, NULL, NULL, NULL, result);
 }
 
 gs_process_status_t gs_process_run_with_user_namespace(
@@ -402,7 +425,60 @@ gs_process_status_t gs_process_run_with_user_namespace(
     gs_process_result_t *result)
 {
     if (user_namespace == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
-    return process_run_internal(spec, group, namespaces, user_namespace, result);
+    return process_run_internal(spec, group, namespaces, user_namespace, NULL, NULL, result);
+}
+
+
+gs_process_status_t gs_process_run_with_filesystem(
+    const gs_process_spec_t *spec, gs_resource_group_t *group,
+    const gs_namespace_config_t *namespaces,
+    const gs_user_namespace_config_t *user_namespace,
+    const gs_filesystem_config_t *filesystem,
+    gs_process_result_t *result)
+{
+    gs_filesystem_root_t root = GS_FILESYSTEM_ROOT_INIT;
+    gs_process_status_t status;
+    size_t i;
+
+    if (!valid_spec(spec) || filesystem == NULL || result == NULL ||
+        namespaces == NULL ||
+        (namespaces->flags & GS_NAMESPACE_MOUNT) == 0 ||
+        spec->working_directory != NULL ||
+        gs_filesystem_config_validate(filesystem) != GS_FILESYSTEM_OK ||
+        (user_namespace != NULL &&
+         gs_user_namespace_config_validate(user_namespace) != GS_USER_NAMESPACE_OK) ||
+        (group != NULL && (!group->active || group->group_fd < 0)))
+        return GS_PROCESS_ERROR_INVALID_ARGUMENT;
+
+    if (gs_filesystem_root_open(filesystem->rootfs_path, &root) !=
+        GS_FILESYSTEM_OK)
+        return GS_PROCESS_ERROR_SYSTEM;
+
+    /* Prepare mountpoints and cwd while still in the host context. */
+    if (filesystem->working_directory != NULL &&
+        filesystem->working_directory[0] != '\0') {
+        int fd = -1;
+        if (gs_filesystem_root_open_directory(&root,
+                filesystem->working_directory, 1, 0700, &fd) != GS_FILESYSTEM_OK) {
+            gs_filesystem_root_close(&root);
+            return GS_PROCESS_ERROR_SYSTEM;
+        }
+        (void)close(fd);
+    }
+    for (i = 0; i < filesystem->mount_count; ++i) {
+        int fd = -1;
+        if (gs_filesystem_root_open_directory(&root,
+                filesystem->mounts[i].destination, 1, 0700, &fd) != GS_FILESYSTEM_OK) {
+            gs_filesystem_root_close(&root);
+            return GS_PROCESS_ERROR_SYSTEM;
+        }
+        (void)close(fd);
+    }
+
+    status = process_run_internal(spec, group, namespaces, user_namespace,
+                                  filesystem, &root, result);
+    gs_filesystem_root_close(&root);
+    return status;
 }
 
 const char *gs_process_status_string(gs_process_status_t status)
