@@ -19,6 +19,8 @@ int main(void)
            GS_RESOURCE_ERROR_INVALID_ARGUMENT);
     assert(gs_resource_group_attach(&group, 0) ==
            GS_RESOURCE_ERROR_INVALID_ARGUMENT);
+    assert(gs_resource_group_kill(NULL) == GS_RESOURCE_ERROR_INVALID_ARGUMENT);
+    assert(gs_resource_group_kill(&group) == GS_RESOURCE_ERROR_INVALID_ARGUMENT);
     assert(gs_resource_group_get_stats(&group, &stats) ==
            GS_RESOURCE_ERROR_INVALID_ARGUMENT);
     assert(gs_resource_group_destroy(&group) ==
