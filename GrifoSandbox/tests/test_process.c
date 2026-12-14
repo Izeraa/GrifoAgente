@@ -10,11 +10,10 @@
 #include <errno.h>
 #include <unistd.h>
 #include <sys/wait.h>
-
-static void run_parallel_pid_namespace_worker(void)
+#static void run_parallel_pid_namespace_worker(void)
 {
     const char *argv[] = {
-        "/bin/sh", "-c", "test \"$\" -gt 1 && sleep 1", NULL
+        "/bin/sh", "-c", "test \"$$\" -gt 1 && sleep 1", NULL
     };
     gs_namespace_config_t namespaces = { GS_NAMESPACE_PID };
     gs_process_spec_t spec = { argv, NULL, 5000, 0 };
@@ -24,6 +23,63 @@ static void run_parallel_pid_namespace_worker(void)
     int exit_code = result.exit_code;
     int ok = status == GS_PROCESS_OK && exit_code == 0;
     gs_process_result_free(&result);
+    _exit(ok ? 0 : (status == GS_PROCESS_OK && exit_code == 125 ? 125 : 1));
+}
+
+/*
+ * Exercise procfs visibility from PID 1 in two independent PID namespaces.
+ * The peer PID is an ancestor-namespace supervisor and must not appear in
+ * either namespace's procfs view. Exit 125 is reserved for host permission
+ * or kernel support restrictions; other failures remain test failures.
+ */
+static void run_parallel_procfs_worker(int peer_pipe)
+{
+    pid_t peer_pid = -1;
+    pid_t host_pid = getpid();
+    ssize_t amount;
+    pid_t init_pid;
+    int status = 0;
+
+    do { amount = read(peer_pipe, &peer_pid, sizeof(peer_pid)); }
+    while (amount < 0 && errno == EINTR);
+    close(peer_pipe);
+    if (amount != (ssize_t)sizeof(peer_pid) ||
+        peer_pid <= 32 || host_pid <= 32)
+        _exit(125);
+
+    if (unshare(CLONE_NEWNS | CLONE_NEWPID) != 0)
+        _exit((errno == EPERM || errno == EACCES || errno == ENOSYS ||
+               errno == EINVAL) ? 125 : 1);
+    if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) != 0)
+        _exit((errno == EPERM || errno == EACCES) ? 125 : 1);
+
+    init_pid = fork();
+    if (init_pid < 0) _exit(1);
+    if (init_pid == 0) {
+        struct stat st;
+        char path[64];
+
+        if (gs_filesystem_mount_proc() != GS_FILESYSTEM_OK)
+            _exit((errno == EPERM || errno == EACCES) ? 125 : 1);
+        if (stat("/proc/1", &st) != 0 || stat("/proc/self", &st) != 0)
+            _exit(1);
+
+        if (snprintf(path, sizeof(path), "/proc/%ld", (long)host_pid) <= 0 ||
+            stat(path, &st) == 0 || errno != ENOENT)
+            _exit(1);
+        if (snprintf(path, sizeof(path), "/proc/%ld", (long)peer_pid) <= 0 ||
+            stat(path, &st) == 0 || errno != ENOENT)
+            _exit(1);
+        _exit(0);
+    }
+
+    do { amount = waitpid(init_pid, &status, 0); }
+    while (amount < 0 && errno == EINTR);
+    if (amount != init_pid) _exit(1);
+    if (WIFEXITED(status)) _exit(WEXITSTATUS(status));
+    _exit(1);
+}
+_result_free(&result);
     _exit(ok ? 0 : (status == GS_PROCESS_OK && exit_code == 125 ? 125 : 1));
 }
 
@@ -321,6 +377,58 @@ int main(void)
             assert(WIFEXITED(statuses[0]) && WEXITSTATUS(statuses[0]) == 0);
             assert(WIFEXITED(statuses[1]) && WEXITSTATUS(statuses[1]) == 0);
             puts("test_process: parallel PID namespaces passed");
+        }
+    }
+
+    /*
+     * Mount a procfs instance from PID 1 in each of two independent PID
+     * namespaces. Each view must hide both ancestor-namespace supervisors.
+     */
+    {
+        int peer_pipes[2][2];
+        pid_t workers[2];
+        int statuses[2] = {0, 0};
+        size_t i;
+
+        for (i = 0; i < 2; ++i)
+            assert(pipe(peer_pipes[i]) == 0);
+        for (i = 0; i < 2; ++i) {
+            workers[i] = fork();
+            assert(workers[i] >= 0);
+            if (workers[i] == 0) {
+                size_t j;
+                for (j = 0; j < 2; ++j) {
+                    close(peer_pipes[j][1]);
+                    if (j != i) close(peer_pipes[j][0]);
+                }
+                run_parallel_procfs_worker(peer_pipes[i][0]);
+            }
+        }
+
+        for (i = 0; i < 2; ++i) close(peer_pipes[i][0]);
+        for (i = 0; i < 2; ++i) {
+            pid_t peer_pid = workers[1 - i];
+            ssize_t amount;
+            do {
+                amount = write(peer_pipes[i][1], &peer_pid, sizeof(peer_pid));
+            } while (amount < 0 && errno == EINTR);
+            close(peer_pipes[i][1]);
+            assert(amount == (ssize_t)sizeof(peer_pid));
+        }
+        for (i = 0; i < 2; ++i) {
+            pid_t waited;
+            do { waited = waitpid(workers[i], &statuses[i], 0); }
+            while (waited < 0 && errno == EINTR);
+            assert(waited == workers[i]);
+        }
+
+        if ((WIFEXITED(statuses[0]) && WEXITSTATUS(statuses[0]) == 125) ||
+            (WIFEXITED(statuses[1]) && WEXITSTATUS(statuses[1]) == 125)) {
+            puts("test_process: SKIP parallel procfs isolation (host denied namespace/mount)");
+        } else {
+            assert(WIFEXITED(statuses[0]) && WEXITSTATUS(statuses[0]) == 0);
+            assert(WIFEXITED(statuses[1]) && WEXITSTATUS(statuses[1]) == 0);
+            puts("test_process: parallel procfs isolation passed");
         }
     }
 
