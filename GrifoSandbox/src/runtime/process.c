@@ -494,7 +494,7 @@ gs_process_status_t gs_process_run_with_filesystem(
     }
 
     status = process_run_internal(spec, group, namespaces, user_namespace,
-                                  filesystem, &root, result);
+                                  filesystem, &root, NULL, result);
     if (gs_filesystem_cleanup_pivot_root(&root) != GS_FILESYSTEM_OK)
         status = GS_PROCESS_ERROR_SYSTEM;
     gs_filesystem_root_close(&root);
