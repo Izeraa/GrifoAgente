@@ -295,9 +295,26 @@ gs_filesystem_status_t gs_filesystem_pivot_root(
     const gs_filesystem_root_t *root,
     const gs_filesystem_config_t *config)
 {
+    struct stat pinned_stat, path_stat;
+    int path_fd;
+
     if (root == NULL || !root->active || root->root_fd < 0 ||
         gs_filesystem_config_validate(config) != GS_FILESYSTEM_OK)
         return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
+
+    /* Ensure the configured path still identifies the pinned root handle. */
+    path_fd = open_absolute_directory(config->rootfs_path);
+    if (path_fd < 0)
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    if (fstat(root->root_fd, &pinned_stat) != 0 ||
+        fstat(path_fd, &path_stat) != 0) {
+        (void)close(path_fd);
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    }
+    (void)close(path_fd);
+    if (pinned_stat.st_dev != path_stat.st_dev ||
+        pinned_stat.st_ino != path_stat.st_ino)
+        return GS_FILESYSTEM_ERROR_UNSAFE_PATH;
 
     /* The session root and its ancestors must not be concurrently renamed. */
     if (mount(config->rootfs_path, config->rootfs_path, NULL,
