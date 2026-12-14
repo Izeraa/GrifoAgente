@@ -194,8 +194,9 @@ static gs_process_status_t process_run_internal(
             if (gs_filesystem_apply_mounts(filesystem_root, filesystem,
                                            &mount_state) != GS_FILESYSTEM_OK)
                 _exit(125);
-            if (fchdir(filesystem_root->root_fd) != 0)
-                _exit(126);
+            if (gs_filesystem_pivot_root(filesystem_root, filesystem) !=
+                GS_FILESYSTEM_OK)
+                _exit(125);
             if (filesystem->working_directory != NULL &&
                 filesystem->working_directory[0] != '\0' &&
                 chdir(filesystem->working_directory) != 0)
@@ -475,8 +476,15 @@ gs_process_status_t gs_process_run_with_filesystem(
         (void)close(fd);
     }
 
+    if (gs_filesystem_prepare_pivot_root(&root) != GS_FILESYSTEM_OK) {
+        gs_filesystem_root_close(&root);
+        return GS_PROCESS_ERROR_SYSTEM;
+    }
+
     status = process_run_internal(spec, group, namespaces, user_namespace,
                                   filesystem, &root, result);
+    if (gs_filesystem_cleanup_pivot_root(&root) != GS_FILESYSTEM_OK)
+        status = GS_PROCESS_ERROR_SYSTEM;
     gs_filesystem_root_close(&root);
     return status;
 }
