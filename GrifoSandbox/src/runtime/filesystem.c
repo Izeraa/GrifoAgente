@@ -344,6 +344,18 @@ gs_filesystem_status_t gs_filesystem_cleanup_pivot_root(
     return GS_FILESYSTEM_ERROR_SYSTEM;
 }
 
+gs_filesystem_status_t gs_filesystem_mount_proc(void)
+{
+    struct stat proc_stat;
+
+    if (stat("/proc", &proc_stat) != 0 || !S_ISDIR(proc_stat.st_mode))
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    if (mount("proc", "/proc", "proc",
+              MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) != 0)
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    return GS_FILESYSTEM_OK;
+}
+
 void gs_filesystem_root_close(gs_filesystem_root_t *root)
 {
     if (root == NULL) return;
