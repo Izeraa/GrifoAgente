@@ -109,6 +109,59 @@ static void test_signal_forwarding_and_descendant_cleanup(void)
     (void)unlink(marker);
 }
 
+
+static void test_sigkill_after_grace_for_ignoring_descendant(void)
+{
+    char marker[] = "/tmp/grifo-pid-resistant-XXXXXX";
+    int marker_fd = mkstemp(marker);
+    pid_t resistant_pid = -1;
+    const char *command_argv[4];
+    char command[512];
+    gs_pid_config_t config = { 150 };
+    gs_pid_result_t result = {0};
+    unsigned int attempt;
+    long long started, elapsed;
+
+    assert(marker_fd >= 0);
+    close(marker_fd);
+    assert(unlink(marker) == 0);
+
+    assert(snprintf(command, sizeof(command),
+        "sh -c 'trap "" TERM; echo $ > "%s"; while :; do sleep 1; done' & exit 0",
+        marker) > 0);
+    command_argv[0] = "/bin/sh";
+    command_argv[1] = "-c";
+    command_argv[2] = command;
+    command_argv[3] = NULL;
+
+    started = (long long)time(NULL);
+    assert(started >= 0);
+    assert(gs_pid_manager_supervise(command_argv, &config, &result) == GS_PID_OK);
+    elapsed = (long long)time(NULL) - started;
+
+    {
+        FILE *file = fopen(marker, "r");
+        if (file != NULL) {
+            long value = -1;
+            if (fscanf(file, "%ld", &value) == 1 && value > 0)
+                resistant_pid = (pid_t)value;
+            fclose(file);
+        }
+    }
+    assert(resistant_pid > 0);
+    assert(result.descendants_reaped == 1);
+    assert(elapsed <= 3);
+    for (attempt = 0; attempt < 100; ++attempt) {
+        if (kill(resistant_pid, 0) != 0 && errno == ESRCH) break;
+        {
+            struct timespec pause_time = {0, 10000000L};
+            (void)nanosleep(&pause_time, NULL);
+        }
+    }
+    assert(kill(resistant_pid, 0) != 0 && errno == ESRCH);
+    (void)unlink(marker);
+}
+
 int main(void)
 {
     gs_pid_config_t config = GS_PID_CONFIG_INIT;
@@ -141,6 +194,7 @@ int main(void)
     assert(result.descendants_reaped == 1);
 
     test_signal_forwarding_and_descendant_cleanup();
+    test_sigkill_after_grace_for_ignoring_descendant();
 
     puts("test_pid_manager: all tests passed");
     return 0;
