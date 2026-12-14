@@ -13,7 +13,8 @@ typedef enum gs_resource_status {
     GS_RESOURCE_ERROR_INVALID_ARGUMENT,
     GS_RESOURCE_ERROR_SYSTEM,
     GS_RESOURCE_ERROR_NO_MEMORY,
-    GS_RESOURCE_ERROR_UNSUPPORTED
+    GS_RESOURCE_ERROR_UNSUPPORTED,
+    GS_RESOURCE_ERROR_TIMEOUT
 } gs_resource_status_t;
 
 /* Values set to zero are unlimited. CPU period defaults to 100000 us. */
@@ -57,6 +58,9 @@ gs_resource_status_t gs_resource_group_attach(gs_resource_group_t *group,
 gs_resource_status_t gs_resource_group_kill(gs_resource_group_t *group);
 gs_resource_status_t gs_resource_group_get_stats(gs_resource_group_t *group,
                                                   gs_resource_stats_t *stats);
+/* Wait until cgroup.events reports populated 0. timeout_ms=0 checks once. */
+gs_resource_status_t gs_resource_group_wait_empty(gs_resource_group_t *group,
+                                                    unsigned int timeout_ms);
 /* Fails while the cgroup is populated or otherwise cannot be removed. */
 gs_resource_status_t gs_resource_group_destroy(gs_resource_group_t *group);
 const char *gs_resource_status_string(gs_resource_status_t status);
