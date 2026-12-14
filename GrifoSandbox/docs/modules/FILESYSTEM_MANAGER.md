@@ -59,4 +59,8 @@ Até que mounts, troca de raiz, redução de privilégios e seccomp sejam implem
 
 ## Procfs por colmeia
 
+A opção `mount_proc` é desativada por padrão e exige `GS_NAMESPACE_PID`. O diretório `/proc` é preparado no rootfs e montado pelo PID 1 depois de `pivot_root`, de modo que a visão de processos pertença ao PID namespace da colmeia. A montagem usa `nosuid,nodev,noexec`.
+
+Quando `mount_proc` está ativo, o validador rejeita diretório de trabalho e destinos de mount iguais a `proc` ou abaixo dele. Isso evita mounts ocultos pelo procfs e cwd apontando para a árvore subjacente.
+
 A configuração `mount_proc` (desativada por padrão) solicita a montagem de procfs em `/proc`. A API de execução com filesystem prepara o diretório no rootfs antes do pivot; depois que o launcher cria o PID namespace e faz fork do init, o próprio PID 1 monta procfs. Isso garante que a visão de processos seja associada ao PID namespace da colmeia. A opção exige `GS_NAMESPACE_PID`; sem ela, a chamada é rejeitada antes de iniciar o workload. A montagem usa `nosuid,nodev,noexec`. A operação ainda depende das permissões de montagem do kernel e deve ser validada em hosts com namespaces habilitados.
