@@ -1,6 +1,6 @@
 # Grifo Sandbox — Roadmap
 
-**Estado:** runtime mínimo em evolução; isolamento de contêiner ainda não implementado.
+**Estado:** runtime mínimo em evolução; integração inicial entre Process Manager e cgroups v2 implementada; isolamento de contêiner ainda não implementado.
 
 ## Etapa 0 — Contratos e modelo de ameaça
 - [ ] Definir API e ciclo de vida dos ambientes.
@@ -23,7 +23,7 @@
 - [ ] Namespaces e filesystem isolado.
 - [x] API inicial para limites de memória e CPU via cgroups v2 em hierarquia delegada.
 - [x] Leitura inicial de métricas de memória, CPU e eventos OOM.
-- [ ] Integração do Resource Manager ao ciclo de criação do processo antes de exec.
+- [x] Associação do processo ao cgroup antes de exec, por handshake pai/filho.
 - [ ] Testes de integração dos limites em cgroup v2 delegado.
 - [ ] Redução de privilégios e capacidades.
 - [ ] Política seccomp.
@@ -61,4 +61,4 @@
 
 ## Critério de conclusão
 
-Uma etapa só poderá ser marcada como concluída quando houver implementação, testes apropriados e evidências documentadas. Planejamento não equivale a implementação. Os itens marcados como implementados ainda precisam de execução de testes e validação no ambiente-alvo quando indicado acima.
+Uma etapa só poderá ser marcada como concluída quando houver implementação, testes apropriados e evidências documentadas. Planejamento não equivale a implementação. A integração está implementada no código, mas ainda depende de compilação, testes unitários e teste de integração em cgroup delegado.
