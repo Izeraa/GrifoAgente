@@ -7,8 +7,8 @@ LIB := $(BUILD_DIR)/libgrifosandbox.a
 TEST_CORE := $(BUILD_DIR)/test_core
 TEST_PROCESS := $(BUILD_DIR)/test_process
 TEST_RESOURCE := $(BUILD_DIR)/test_resource
-SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c
-OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o
+SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c src/runtime/namespace.c
+OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o $(BUILD_DIR)/namespace.o
 
 .PHONY: all clean test
 
@@ -20,10 +20,13 @@ $(BUILD_DIR):
 $(BUILD_DIR)/runtime.o: src/core/runtime.c include/grifo_sandbox/core.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/process.o: src/runtime/process.c include/grifo_sandbox/process.h include/grifo_sandbox/resource.h | $(BUILD_DIR)
+$(BUILD_DIR)/process.o: src/runtime/process.c include/grifo_sandbox/process.h include/grifo_sandbox/resource.h include/grifo_sandbox/namespace.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/resource.o: src/runtime/resource.c include/grifo_sandbox/resource.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/namespace.o: src/runtime/namespace.c include/grifo_sandbox/namespace.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(LIB): $(OBJECTS)
