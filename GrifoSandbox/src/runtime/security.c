@@ -1,0 +1,139 @@
+#define _GNU_SOURCE
+#include "grifo_sandbox/security.h"
+#include <errno.h>
+#include <linux/audit.h>
+#include <linux/capability.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#ifndef CAP_LAST_CAP
+#define CAP_LAST_CAP 40
+#endif
+#define DENY_SYSCALL(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (nr), 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA))
+static int drop_capabilities(void)
+{
+    struct __user_cap_header_struct header;
+    struct __user_cap_data_struct data[2] = {{0,0,0},{0,0,0}};
+    int cap;
+    for (cap=0; cap<=CAP_LAST_CAP; ++cap) {
+        if (prctl(PR_CAPBSET_DROP,cap,0,0,0)!=0) {
+            if (errno!=EPERM) return -1;
+            if (prctl(PR_CAPBSET_READ,cap,0,0,0)!=0) return -1;
+        }
+    }
+    header.version=_LINUX_CAPABILITY_VERSION_3; header.pid=0;
+    if (syscall(SYS_capset,&header,data)!=0) return -1;
+#ifdef PR_CAP_AMBIENT
+    if (prctl(PR_CAP_AMBIENT,PR_CAP_AMBIENT_CLEAR_ALL,0,0,0)!=0 &&
+        errno!=EINVAL && errno!=EOPNOTSUPP) return -1;
+#endif
+    return 0;
+}
+static int install_syscall_denylist(void)
+{
+#if defined(__x86_64__)
+    const uint32_t audit_arch=AUDIT_ARCH_X86_64;
+#elif defined(__aarch64__)
+    const uint32_t audit_arch=AUDIT_ARCH_AARCH64;
+#else
+#error "Grifo Sandbox seccomp currently supports x86_64 and aarch64"
+#endif
+    struct sock_filter filter[] = {
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS,(uint32_t)offsetof(struct seccomp_data,arch)),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,audit_arch,1,0),
+        BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS,(uint32_t)offsetof(struct seccomp_data,nr)),
+#ifdef __NR_mount
+        DENY_SYSCALL(__NR_mount),
+#endif
+#ifdef __NR_umount2
+        DENY_SYSCALL(__NR_umount2),
+#endif
+#ifdef __NR_pivot_root
+        DENY_SYSCALL(__NR_pivot_root),
+#endif
+#ifdef __NR_ptrace
+        DENY_SYSCALL(__NR_ptrace),
+#endif
+#ifdef __NR_bpf
+        DENY_SYSCALL(__NR_bpf),
+#endif
+#ifdef __NR_kexec_load
+        DENY_SYSCALL(__NR_kexec_load),
+#endif
+#ifdef __NR_init_module
+        DENY_SYSCALL(__NR_init_module),
+#endif
+#ifdef __NR_finit_module
+        DENY_SYSCALL(__NR_finit_module),
+#endif
+#ifdef __NR_delete_module
+        DENY_SYSCALL(__NR_delete_module),
+#endif
+#ifdef __NR_open_by_handle_at
+        DENY_SYSCALL(__NR_open_by_handle_at),
+#endif
+#ifdef __NR_reboot
+        DENY_SYSCALL(__NR_reboot),
+#endif
+#ifdef __NR_swapon
+        DENY_SYSCALL(__NR_swapon),
+#endif
+#ifdef __NR_swapoff
+        DENY_SYSCALL(__NR_swapoff),
+#endif
+#ifdef __NR_setns
+        DENY_SYSCALL(__NR_setns),
+#endif
+#ifdef __NR_unshare
+        DENY_SYSCALL(__NR_unshare),
+#endif
+#ifdef __NR_keyctl
+        DENY_SYSCALL(__NR_keyctl),
+#endif
+#ifdef __NR_add_key
+        DENY_SYSCALL(__NR_add_key),
+#endif
+#ifdef __NR_request_key
+        DENY_SYSCALL(__NR_request_key),
+#endif
+        BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW)
+    };
+    struct sock_fprog program={(unsigned short)(sizeof(filter)/sizeof(filter[0])),filter};
+    return prctl(PR_SET_SECCOMP,SECCOMP_MODE_FILTER,&program)==0 ? 0 : -1;
+}
+gs_security_status_t gs_security_config_validate(const gs_security_config_t *config)
+{
+    if (config==NULL || (config->flags & ~GS_SECURITY_SUPPORTED_MASK)!=0)
+        return GS_SECURITY_ERROR_INVALID_ARGUMENT;
+    if ((config->flags & GS_SECURITY_RESTRICT_SYSCALLS)!=0 &&
+        (config->flags & GS_SECURITY_NO_NEW_PRIVS)==0)
+        return GS_SECURITY_ERROR_INVALID_ARGUMENT;
+    return GS_SECURITY_OK;
+}
+gs_security_status_t gs_security_apply(const gs_security_config_t *config)
+{
+    if (gs_security_config_validate(config)!=GS_SECURITY_OK)
+        return GS_SECURITY_ERROR_INVALID_ARGUMENT;
+    if ((config->flags & GS_SECURITY_DROP_CAPABILITIES)!=0 && drop_capabilities()!=0)
+        return GS_SECURITY_ERROR_SYSTEM;
+    if ((config->flags & GS_SECURITY_NO_NEW_PRIVS)!=0 &&
+        prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0)!=0)
+        return GS_SECURITY_ERROR_SYSTEM;
+    if ((config->flags & GS_SECURITY_RESTRICT_SYSCALLS)!=0 && install_syscall_denylist()!=0)
+        return GS_SECURITY_ERROR_SYSTEM;
+    return GS_SECURITY_OK;
+}
+const char *gs_security_status_string(gs_security_status_t status)
+{
+    switch(status) {
+    case GS_SECURITY_OK: return "success";
+    case GS_SECURITY_ERROR_INVALID_ARGUMENT: return "invalid argument";
+    case GS_SECURITY_ERROR_SYSTEM: return "system call failed";
+    default: return "unknown security status";
+    }
+}
