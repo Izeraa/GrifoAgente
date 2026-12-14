@@ -105,7 +105,7 @@ Esta ordem é um desenho inicial, não uma especificação de implementação fe
 O encerramento precisa considerar processos que criam seus próprios filhos, ignoram sinais ou deixam descendentes em execução.
 
 Estratégia a implementar e testar:
-- encaminhar primeiro um sinal de término configurável;
+- quando for PID 1, encaminhar primeiro um sinal de término a todos os processos visíveis no namespace; fora dele, limitar o sinal ao grupo dedicado;
 - aguardar um período de graça;
 - terminar os processos restantes;
 - recolher todos os filhos no init;
