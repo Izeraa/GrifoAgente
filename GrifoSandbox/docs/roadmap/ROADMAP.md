@@ -21,8 +21,9 @@
 
 ## Etapa 2 — Isolamento
 - [x] API inicial para mount, network, IPC e UTS namespaces no processo filho.
-- [ ] User Namespace Manager e mapeamento UID/GID.
-- [ ] Definir e implementar ordem segura de criação/entrada nos namespaces.
+- [x] User Namespace Manager inicial e mapeamento UID/GID por handshake pai/filho.
+- [x] Ordem inicial: cgroup attach, criação do user namespace, mapeamento UID/GID pelo pai e entrada nos namespaces adicionais.
+- [ ] Testes de integração do user namespace em kernels e políticas diferentes.
 - [ ] PID namespace com init/reaper interno.
 - [ ] Filesystem Manager: validação e preparação segura do rootfs.
 - [ ] Filesystem Manager: plano declarativo de mounts controlados.
