@@ -1,6 +1,6 @@
 # Filesystem Manager
 
-**Estado:** [ PARCIAL ] — bind mounts e tmpfs agora possuem implementação transacional inicial dentro de um mount namespace privado. Ainda não há pivot_root, desmontagem da raiz antiga nem integração automática ao Process Manager.
+**Estado:** [ PARCIAL ] — bind mounts e tmpfs possuem implementação transacional inicial; o Process Manager agora prepara o plano no filho, após user/mount namespace e antes de exec. Ainda não há pivot_root nem desmontagem da raiz antiga.
 
 ## Modelo de armazenamento
 
@@ -23,6 +23,8 @@ Implementação: `src/runtime/filesystem.c`
 - `gs_filesystem_open_bind_source()` abre uma origem absoluta de bind mount como diretório por descritores, rejeitando symlinks em qualquer componente.
 - Os descritores retornados por `root_open_directory` e `open_bind_source` pertencem ao chamador e devem ser fechados com `close()`.
 - `gs_filesystem_apply_mounts()` aplica bind mounts e tmpfs a partir de descritores expostos por `/proc/self/fd/N`; exige mount namespace já criado e tornado privado, além de `/proc/self/fd` utilizável.
+- `gs_process_run_with_filesystem()` integra a preparação ao ciclo do filho: o pai abre/pina rootfs e cria os pontos de montagem e diretório de trabalho; o filho aguarda os handshakes de cgroup/user namespace, entra no mount namespace privado, aplica os mounts e só então faz `fchdir()` para o rootfs e chama `execvp()`.
+- O parâmetro `spec->working_directory` deve ser NULL nessa API; use `filesystem->working_directory`, relativo ao rootfs. O grupo cgroup e o user namespace são opcionais; o mount namespace é obrigatório.
 - Bind mounts são read-only por padrão; a opção explícita READ_WRITE habilita escrita. Ambos recebem `nosuid,nodev,noexec`. O tmpfs usa `size=` e modo `0700`, também com `nosuid,nodev,noexec`.
 - `gs_filesystem_mount_state_t` mantém descritores dos destinos montados. `gs_filesystem_unmount_all()` desmonta em ordem inversa. Se uma etapa falha durante a aplicação, a função tenta rollback e retorna erro; o chamador deve descartar o processo/namespace mesmo se o rollback falhar.
 
@@ -41,9 +43,10 @@ A aplicação dos mounts depende de um mount namespace privado. A API usa `/proc
 3. [x] Resolver/criar diretórios relativos à raiz e abrir origens bind por descritores.
 4. [x] Bind mounts read-only por padrão (read-write explícito) e tmpfs com limite, nosuid, nodev e noexec; rollback em falhas de aplicação.
 5. [ ] `pivot_root`, desmontagem da raiz antiga e rollback.
-6. [ ] Integração com Process Manager e Resource Manager; manter o filho bloqueado durante toda a preparação.
-7. [ ] Redução de capabilities e seccomp antes do comando do cliente.
-8. [ ] Testes de symlink, mount escape, falha parcial e acesso ao host.
+6. [x] Integração inicial com Process Manager: manter o filho bloqueado até cgroup e mapeamento UID/GID; preparar mounts e cwd no filho antes de exec.
+7. [ ] `pivot_root`, desmontagem da raiz antiga e rollback completo da sessão.
+8. [ ] Redução de capabilities e seccomp antes do comando do cliente.
+9. [ ] Testes privilegiados de bind/tmpfs, symlink, mount escape, falha parcial e acesso ao host.
 
 ## Segurança e limites gerais
 
