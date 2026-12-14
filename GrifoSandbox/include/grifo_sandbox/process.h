@@ -51,8 +51,10 @@ gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
                                             gs_process_result_t *result);
 
 /*
- * Enter requested namespaces in the child before exec. group may be NULL;
- * when non-NULL, cgroup attachment happens before namespace entry and exec.
+ * Enter requested namespaces in the launcher child. group may be NULL; when
+ * non-NULL, cgroup attachment happens before namespace entry. If
+ * GS_NAMESPACE_PID is requested, the launcher prepares CLONE_NEWPID and forks
+ * the Grifo init as PID 1; the init supervises the workload as its child.
  * The caller owns the namespace config and resource group.
  */
 gs_process_status_t gs_process_run_with_namespaces(
