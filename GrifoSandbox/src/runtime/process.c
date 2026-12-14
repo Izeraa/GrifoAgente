@@ -76,8 +76,13 @@ static int remaining_timeout(const gs_process_spec_t *spec, long long deadline)
     return remaining > 2147483647LL ? 2147483647 : (int)remaining;
 }
 
-static void kill_process_group(pid_t pid)
+static void kill_process_group(pid_t pid, gs_resource_group_t *group)
 {
+    /* cgroup.kill also catches descendants that escaped with setsid().
+       Keep the process-group fallback for kernels without cgroup.kill. */
+    if (group != NULL &&
+        gs_resource_group_kill(group) == GS_RESOURCE_OK)
+        return;
     if (kill(-pid, SIGKILL) != 0 && errno != ESRCH)
         (void)kill(pid, SIGKILL);
 }
@@ -284,7 +289,7 @@ static gs_process_status_t process_run_internal(
         } while (amount < 0 && errno == EINTR);
         close_fd(&gate_pipe[0]);
         if (amount != 1) {
-            kill_process_group(pid);
+            kill_process_group(pid, group);
             close_fd(&user_pipe[0]);
             close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
             close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
