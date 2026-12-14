@@ -95,6 +95,33 @@ gs_filesystem_status_t gs_filesystem_root_open_directory(
 gs_filesystem_status_t gs_filesystem_open_bind_source(
     const char *source_path, int *source_fd);
 
+/*
+ * Mount transaction state. Initialize with GS_FILESYSTEM_MOUNT_STATE_INIT.
+ * Successful mounts remain active until gs_filesystem_unmount_all().
+ */
+typedef struct gs_filesystem_mount_state {
+    int target_fds[GS_FILESYSTEM_MAX_MOUNTS];
+    size_t mounted_count;
+    int active;
+} gs_filesystem_mount_state_t;
+
+#define GS_FILESYSTEM_MOUNT_STATE_INIT { { -1 }, 0, 0 }
+
+/*
+ * Apply bind and tmpfs mounts inside an already-created, private mount
+ * namespace. Requires a usable /proc/self/fd. The root handle pins the
+ * destination tree. On failure, mounts made by this call are rolled back.
+ * This function does not create a mount namespace or pivot_root.
+ */
+gs_filesystem_status_t gs_filesystem_apply_mounts(
+    const gs_filesystem_root_t *root,
+    const gs_filesystem_config_t *config,
+    gs_filesystem_mount_state_t *state);
+
+/* Unmount in reverse order and close retained destination descriptors. */
+gs_filesystem_status_t gs_filesystem_unmount_all(
+    gs_filesystem_mount_state_t *state);
+
 /* Close a root handle and reset it to GS_FILESYSTEM_ROOT_INIT. */
 void gs_filesystem_root_close(gs_filesystem_root_t *root);
 
