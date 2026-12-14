@@ -279,7 +279,25 @@ Foi adicionado a `test_pid_manager` um teste condicional de integração. Ele cr
 
 Esse teste verifica a limpeza de processos pelo kernel após a saída do PID 1. Ele ainda não comprova a limpeza do cgroup, pipes adicionais, diretórios temporários ou demais recursos do launcher externo; essas responsabilidades precisam de testes próprios. O novo teste foi compilado e executado pelo workflow Grifo Sandbox CI do commit `44401a06f40d009d5af43e31b5291e6d4c8a0f18`. O caso reportou SKIP porque o runner negou a criação do PID namespace. Portanto, a implementação do teste está validada pela compilação e pela execução do restante da suíte, mas a propriedade do kernel ainda não foi exercitada nesse CI.
 
-## 14. Matriz de validação pendente
+## 14. Ciclo de vida e confirmação de limpeza do cgroup
+
+O Resource Manager agora oferece `gs_resource_group_wait_empty(group, timeout_ms)`, que consulta `cgroup.events` até o kernel informar `populated 0`. A função retorna `GS_RESOURCE_ERROR_TIMEOUT` quando o prazo termina e ainda existem processos no grupo. Com timeout zero, faz apenas uma verificação imediata.
+
+Fluxo recomendado para uma colmeia associada a um Resource Group:
+
+1. **Criar:** `gs_resource_group_create()` abre a hierarquia delegada e cria o cgroup exclusivo da missão.
+2. **Configurar:** `gs_resource_group_set_limits()` aplica os limites antes de iniciar o workload.
+3. **Iniciar:** `gs_process_run_in_group()` associa o launcher ao cgroup antes de liberar a execução do comando.
+4. **Monitorar:** enquanto a chamada síncrona estiver em execução, outro supervisor/processo pode acompanhar métricas por `gs_resource_group_get_stats()`; após o retorno, as métricas acumuladas continuam disponíveis enquanto o grupo existir.
+5. **Encerrar:** timeout/falha no Process Manager aciona a estratégia de encerramento disponível; `gs_resource_group_kill()` pode encerrar todos os processos do cgroup quando `cgroup.kill` estiver disponível.
+6. **Confirmar:** `gs_resource_group_wait_empty()` exige que o kernel reporte `populated 0`. A saída do processo principal, isoladamente, não substitui essa confirmação.
+7. **Liberar:** `gs_resource_group_destroy()` remove o cgroup e fecha os descritores mantidos pelo Resource Manager.
+
+O Resource Group continua pertencendo ao chamador; o Process Manager não o destrói automaticamente. Se a confirmação de vazio expirar, não se deve tratar a colmeia como limpa nem liberar o recurso à força: o chamador precisa investigar e decidir a estratégia de encerramento.
+
+O teste condicional de Resource Manager verifica os estados ocupado/vazio após a associação e o encerramento, e o teste de isolamento verifica que matar a colmeia A não encerra o processo da colmeia B. Esses cenários só exercitam o caminho real de cgroup quando `GRIFO_TEST_CGROUP_ROOT` aponta para uma hierarquia delegada adequada.
+
+## 15. Matriz de validação pendente
 
 | Cenário | Estado documental |
 |---|---|
@@ -287,5 +305,5 @@ Esse teste verifica a limpeza de processos pelo kernel após a saída do PID 1. 
 | Suíte completa após correção de `kill()` | Passou no workflow Grifo Sandbox CI do commit `a1a239e` |
 | `cgroup.kill` em cgroup v2 delegado | Teste condicional implementado; execução positiva pendente |
 | Morte inesperada do PID 1 | Teste compilado e executado; SKIP no CI por bloqueio de PID namespace; execução positiva pendente |
-| Duas colmeias com cgroups distintos | Teste de integração dedicado pendente |
+| Duas colmeias com cgroups distintos | Teste condicional implementado; execução positiva depende de cgroup v2 delegado com `cgroup.kill` |
 | Execução privilegiada de namespaces/mounts | Depende de host que permita as operações; SKIP não é prova positiva |
