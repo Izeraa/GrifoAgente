@@ -1,103 +1,267 @@
 #define _POSIX_C_SOURCE 200809L
 #include "grifo_sandbox/process.h"
+
 #include <errno.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-typedef struct gs_buffer { char *data; size_t size; } gs_buffer_t;
+typedef struct gs_buffer {
+    char *data;
+    size_t size;
+} gs_buffer_t;
 
-static int buffer_append(gs_buffer_t *b, const char *data, size_t size)
+static int buffer_append_limited(gs_buffer_t *buffer, const char *data,
+                                 size_t size, size_t limit, int *truncated)
 {
+    size_t accepted = size;
     char *next;
-    if (size > (size_t)-1 - b->size - 1) return 0;
-    next = realloc(b->data, b->size + size + 1);
+
+    if (limit != 0) {
+        size_t remaining = buffer->size < limit ? limit - buffer->size : 0;
+        if (accepted > remaining) {
+            accepted = remaining;
+            *truncated = 1;
+        }
+    }
+    if (accepted == 0) return 1;
+    if (accepted > (size_t)-1 - buffer->size - 1) return 0;
+    next = realloc(buffer->data, buffer->size + accepted + 1);
     if (next == NULL) return 0;
-    b->data = next;
-    memcpy(b->data + b->size, data, size);
-    b->size += size;
-    b->data[b->size] = '\0';
+    buffer->data = next;
+    memcpy(buffer->data + buffer->size, data, accepted);
+    buffer->size += accepted;
+    buffer->data[buffer->size] = '\0';
     return 1;
 }
-static void close_fd(int *fd) { if (*fd >= 0) { (void)close(*fd); *fd = -1; } }
-static int valid_spec(const gs_process_spec_t *s)
+
+static void close_fd(int *fd)
 {
-    return s != NULL && s->argv != NULL && s->argv[0] != NULL && s->argv[0][0] != '\0';
+    if (*fd >= 0) {
+        (void)close(*fd);
+        *fd = -1;
+    }
 }
-void gs_process_result_free(gs_process_result_t *r)
+
+static int valid_spec(const gs_process_spec_t *spec)
 {
-    if (r == NULL) return;
-    free(r->stdout_data); free(r->stderr_data);
-    memset(r, 0, sizeof(*r));
+    return spec != NULL && spec->argv != NULL &&
+           spec->argv[0] != NULL && spec->argv[0][0] != '\0';
 }
-gs_process_status_t gs_process_run(const gs_process_spec_t *spec, gs_process_result_t *result)
+
+static long long monotonic_ms(void)
 {
-    int op[2] = {-1, -1}, ep[2] = {-1, -1};
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return -1;
+    return (long long)now.tv_sec * 1000LL + now.tv_nsec / 1000000LL;
+}
+
+static int remaining_timeout(const gs_process_spec_t *spec, long long deadline)
+{
+    long long now, remaining;
+    if (spec->timeout_ms == 0) return -1;
+    now = monotonic_ms();
+    if (now < 0) return 0;
+    remaining = deadline - now;
+    if (remaining <= 0) return 0;
+    return remaining > 2147483647LL ? 2147483647 : (int)remaining;
+}
+
+static void kill_process_group(pid_t pid)
+{
+    if (kill(-pid, SIGKILL) != 0 && errno != ESRCH)
+        (void)kill(pid, SIGKILL);
+}
+
+void gs_process_result_free(gs_process_result_t *result)
+{
+    if (result == NULL) return;
+    free(result->stdout_data);
+    free(result->stderr_data);
+    memset(result, 0, sizeof(*result));
+}
+
+gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
+                                   gs_process_result_t *result)
+{
+    int out_pipe[2] = {-1, -1}, err_pipe[2] = {-1, -1};
     pid_t pid;
-    int status = 0, out_open = 1, err_open = 1, failed = 0;
+    int child_status = 0, out_open = 1, err_open = 1;
+    int failed = 0, timed_out = 0, truncated = 0;
+    int child_reaped = 0;
+    long long deadline = 0;
     gs_buffer_t out = {NULL, 0}, err = {NULL, 0};
     char chunk[4096];
 
-    if (!valid_spec(spec) || result == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
+    if (!valid_spec(spec) || result == NULL)
+        return GS_PROCESS_ERROR_INVALID_ARGUMENT;
     memset(result, 0, sizeof(*result));
     result->exit_code = -1;
-    if (pipe(op) != 0 || pipe(ep) != 0) {
-        close_fd(&op[0]); close_fd(&op[1]); close_fd(&ep[0]); close_fd(&ep[1]);
+
+    if (spec->timeout_ms != 0) {
+        long long now = monotonic_ms();
+        if (now < 0) return GS_PROCESS_ERROR_SYSTEM;
+        deadline = now + (long long)spec->timeout_ms;
+    }
+
+    if (pipe(out_pipe) != 0 || pipe(err_pipe) != 0) {
+        close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
+        close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
         return GS_PROCESS_ERROR_SYSTEM;
     }
+
     pid = fork();
     if (pid < 0) {
-        close_fd(&op[0]); close_fd(&op[1]); close_fd(&ep[0]); close_fd(&ep[1]);
+        close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
+        close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
         return GS_PROCESS_ERROR_SYSTEM;
     }
+
     if (pid == 0) {
-        close(op[0]); close(ep[0]);
-        if (dup2(op[1], STDOUT_FILENO) < 0 || dup2(ep[1], STDERR_FILENO) < 0) _exit(126);
-        close(op[1]); close(ep[1]);
-        if (spec->working_directory != NULL && chdir(spec->working_directory) != 0) _exit(126);
+        (void)setpgid(0, 0);
+        close(out_pipe[0]);
+        close(err_pipe[0]);
+        if (dup2(out_pipe[1], STDOUT_FILENO) < 0 ||
+            dup2(err_pipe[1], STDERR_FILENO) < 0)
+            _exit(126);
+        close(out_pipe[1]);
+        close(err_pipe[1]);
+        if (spec->working_directory != NULL &&
+            chdir(spec->working_directory) != 0)
+            _exit(126);
         execvp(spec->argv[0], (char *const *)spec->argv);
         _exit(errno == ENOENT ? 127 : 126);
     }
-    close_fd(&op[1]); close_fd(&ep[1]);
+
+    (void)setpgid(pid, pid);
+    close_fd(&out_pipe[1]);
+    close_fd(&err_pipe[1]);
 
     while (out_open || err_open) {
         struct pollfd fds[2];
         nfds_t count = 0;
-        int oi = -1, ei = -1, pr;
-        if (out_open) { oi = (int)count; fds[count].fd = op[0]; fds[count].events = POLLIN | POLLHUP; fds[count++].revents = 0; }
-        if (err_open) { ei = (int)count; fds[count].fd = ep[0]; fds[count].events = POLLIN | POLLHUP; fds[count++].revents = 0; }
-        do { pr = poll(fds, count, -1); } while (pr < 0 && errno == EINTR);
-        if (pr < 0) { failed = 1; break; }
-        if (oi >= 0 && (fds[oi].revents & (POLLIN | POLLHUP | POLLERR))) {
-            ssize_t n = read(op[0], chunk, sizeof(chunk));
-            if (n > 0) { if (!buffer_append(&out, chunk, (size_t)n)) { failed = 2; break; } }
-            else if (n == 0 || (n < 0 && errno != EINTR)) { close_fd(&op[0]); out_open = 0; }
+        int out_index = -1, err_index = -1, poll_result, wait_ms;
+
+        if (!timed_out && spec->timeout_ms != 0) {
+            wait_ms = remaining_timeout(spec, deadline);
+            if (wait_ms == 0) {
+                timed_out = 1;
+                kill_process_group(pid);
+            }
+        } else {
+            wait_ms = -1;
         }
-        if (ei >= 0 && (fds[ei].revents & (POLLIN | POLLHUP | POLLERR))) {
-            ssize_t n = read(ep[0], chunk, sizeof(chunk));
-            if (n > 0) { if (!buffer_append(&err, chunk, (size_t)n)) { failed = 2; break; } }
-            else if (n == 0 || (n < 0 && errno != EINTR)) { close_fd(&ep[0]); err_open = 0; }
+
+        if (out_open) {
+            out_index = (int)count;
+            fds[count].fd = out_pipe[0];
+            fds[count].events = POLLIN | POLLHUP;
+            fds[count++].revents = 0;
+        }
+        if (err_open) {
+            err_index = (int)count;
+            fds[count].fd = err_pipe[0];
+            fds[count].events = POLLIN | POLLHUP;
+            fds[count++].revents = 0;
+        }
+
+        do {
+            poll_result = poll(fds, count, wait_ms);
+        } while (poll_result < 0 && errno == EINTR);
+
+        if (poll_result < 0) {
+            failed = 1;
+            kill_process_group(pid);
+            break;
+        }
+        if (poll_result == 0) {
+            timed_out = 1;
+            kill_process_group(pid);
+            continue;
+        }
+
+        if (out_index >= 0 &&
+            (fds[out_index].revents & (POLLIN | POLLHUP | POLLERR))) {
+            ssize_t amount = read(out_pipe[0], chunk, sizeof(chunk));
+            if (amount > 0) {
+                if (!buffer_append_limited(&out, chunk, (size_t)amount,
+                                           spec->max_output_bytes, &truncated)) {
+                    failed = 2;
+                    kill_process_group(pid);
+                    break;
+                }
+            } else if (amount == 0 || (amount < 0 && errno != EINTR)) {
+                close_fd(&out_pipe[0]);
+                out_open = 0;
+            }
+        }
+
+        if (err_index >= 0 &&
+            (fds[err_index].revents & (POLLIN | POLLHUP | POLLERR))) {
+            ssize_t amount = read(err_pipe[0], chunk, sizeof(chunk));
+            if (amount > 0) {
+                if (!buffer_append_limited(&err, chunk, (size_t)amount,
+                                           spec->max_output_bytes, &truncated)) {
+                    failed = 2;
+                    kill_process_group(pid);
+                    break;
+                }
+            } else if (amount == 0 || (amount < 0 && errno != EINTR)) {
+                close_fd(&err_pipe[0]);
+                err_open = 0;
+            }
         }
     }
-    close_fd(&op[0]); close_fd(&ep[0]);
-    if (failed) (void)kill(pid, SIGKILL);
-    while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR) { free(out.data); free(err.data); return GS_PROCESS_ERROR_SYSTEM; }
+
+    close_fd(&out_pipe[0]);
+    close_fd(&err_pipe[0]);
+
+    if (failed) kill_process_group(pid);
+    while (waitpid(pid, &child_status, 0) < 0) {
+        if (errno != EINTR) {
+            free(out.data);
+            free(err.data);
+            return GS_PROCESS_ERROR_SYSTEM;
+        }
     }
-    if (failed) { free(out.data); free(err.data); return failed == 2 ? GS_PROCESS_ERROR_NO_MEMORY : GS_PROCESS_ERROR_SYSTEM; }
+    child_reaped = 1;
+    (void)child_reaped;
+
+    if (failed) {
+        free(out.data);
+        free(err.data);
+        return failed == 2 ? GS_PROCESS_ERROR_NO_MEMORY : GS_PROCESS_ERROR_SYSTEM;
+    }
+
     if (out.data == NULL) out.data = calloc(1, 1);
     if (err.data == NULL) err.data = calloc(1, 1);
-    if (out.data == NULL || err.data == NULL) { free(out.data); free(err.data); return GS_PROCESS_ERROR_NO_MEMORY; }
-    result->stdout_data = out.data; result->stdout_size = out.size;
-    result->stderr_data = err.data; result->stderr_size = err.size;
-    if (WIFEXITED(status)) result->exit_code = WEXITSTATUS(status);
-    else if (WIFSIGNALED(status)) { result->term_signal = WTERMSIG(status); result->exit_code = 128 + result->term_signal; }
+    if (out.data == NULL || err.data == NULL) {
+        free(out.data);
+        free(err.data);
+        return GS_PROCESS_ERROR_NO_MEMORY;
+    }
+
+    result->stdout_data = out.data;
+    result->stdout_size = out.size;
+    result->stderr_data = err.data;
+    result->stderr_size = err.size;
+    result->timed_out = timed_out;
+    result->output_truncated = truncated;
+
+    if (WIFEXITED(child_status))
+        result->exit_code = WEXITSTATUS(child_status);
+    else if (WIFSIGNALED(child_status)) {
+        result->term_signal = WTERMSIG(child_status);
+        result->exit_code = 128 + result->term_signal;
+    }
     return GS_PROCESS_OK;
 }
+
 const char *gs_process_status_string(gs_process_status_t status)
 {
     switch (status) {
