@@ -6,6 +6,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <sys/mount.h>
+#include <sys/syscall.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -264,6 +265,54 @@ gs_filesystem_status_t gs_filesystem_open_bind_source(
     if (fd < 0) return GS_FILESYSTEM_ERROR_SYSTEM;
     *source_fd = fd;
     return GS_FILESYSTEM_OK;
+}
+
+
+gs_filesystem_status_t gs_filesystem_prepare_pivot_root(
+    const gs_filesystem_root_t *root)
+{
+    if (root == NULL || !root->active || root->root_fd < 0)
+        return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
+    if (mkdirat(root->root_fd, GS_FILESYSTEM_OLD_ROOT_DIRECTORY, 0700) != 0)
+        return errno == EEXIST ? GS_FILESYSTEM_ERROR_UNSAFE_PATH
+                               : GS_FILESYSTEM_ERROR_SYSTEM;
+    return GS_FILESYSTEM_OK;
+}
+
+gs_filesystem_status_t gs_filesystem_pivot_root(
+    const gs_filesystem_root_t *root,
+    const gs_filesystem_config_t *config)
+{
+    if (root == NULL || !root->active || root->root_fd < 0 ||
+        gs_filesystem_config_validate(config) != GS_FILESYSTEM_OK)
+        return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
+
+    /* The session root and its ancestors must not be concurrently renamed. */
+    if (mount(config->rootfs_path, config->rootfs_path, NULL,
+              MS_BIND | MS_REC, NULL) != 0)
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    if (chdir(config->rootfs_path) != 0)
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    if (syscall(SYS_pivot_root, ".", GS_FILESYSTEM_OLD_ROOT_DIRECTORY) != 0)
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    if (chdir("/") != 0)
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    if (umount2("/" GS_FILESYSTEM_OLD_ROOT_DIRECTORY, MNT_DETACH) != 0)
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    if (rmdir("/" GS_FILESYSTEM_OLD_ROOT_DIRECTORY) != 0)
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    return GS_FILESYSTEM_OK;
+}
+
+gs_filesystem_status_t gs_filesystem_cleanup_pivot_root(
+    const gs_filesystem_root_t *root)
+{
+    if (root == NULL || !root->active || root->root_fd < 0)
+        return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
+    if (unlinkat(root->root_fd, GS_FILESYSTEM_OLD_ROOT_DIRECTORY,
+                 AT_REMOVEDIR) == 0 || errno == ENOENT)
+        return GS_FILESYSTEM_OK;
+    return GS_FILESYSTEM_ERROR_SYSTEM;
 }
 
 void gs_filesystem_root_close(gs_filesystem_root_t *root)
