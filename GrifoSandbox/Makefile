@@ -7,7 +7,6 @@ LIB := $(BUILD_DIR)/libgrifosandbox.a
 TEST_CORE := $(BUILD_DIR)/test_core
 TEST_PROCESS := $(BUILD_DIR)/test_process
 TEST_PROCFS_HELPER := $(BUILD_DIR)/test_procfs_helper
-TEST_PROCFS_HELPER := $(BUILD_DIR)/test_procfs_helper
 TEST_RESOURCE := $(BUILD_DIR)/test_resource
 TEST_NAMESPACE := $(BUILD_DIR)/test_namespace
 TEST_USER_NAMESPACE := $(BUILD_DIR)/test_user_namespace
@@ -59,9 +58,6 @@ $(TEST_CORE): tests/test_core.c $(LIB) | $(BUILD_DIR)
 
 $(TEST_PROCESS): tests/test_process.c $(LIB) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
-
-$(TEST_PROCFS_HELPER): tests/test_procfs_helper.c | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -static $< -o $@
 
 $(TEST_PROCFS_HELPER): tests/test_procfs_helper.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -static $< -o $@
