@@ -251,3 +251,46 @@ O teste de integração cria dois PID namespaces independentes no mesmo processo
 O teste envia `SIGTERM` somente ao PID 1 da colmeia A e aguarda sua saída completa. Em seguida, exige receber o heartbeat da colmeia B e confirma que o PID 1 de B continua vivo. Só então encerra B separadamente.
 
 Esse cenário verifica que o encerramento iniciado pelo PID 1 de A, inclusive o uso de `kill(-1, ...)` dentro do namespace, não alcança processos da colmeia B. Se o host negar a criação de qualquer um dos PID namespaces, o caso é reportado como SKIP e não conta como prova de isolamento em runtime.
+
+
+## 12. Encerramento complementar por cgroup v2
+
+O Resource Manager expõe `gs_resource_group_kill()`, que escreve `1` em `cgroup.kill` no cgroup associado ao objeto. Em kernels com suporte ao controle (Linux 5.14 ou posterior, sujeito à configuração do kernel) e com cgroup v2 delegado e gravável, o kernel encerra os processos pertencentes àquele cgroup, inclusive descendentes que tenham mudado de grupo de processos ou sessão.
+
+A integração no Process Manager tenta essa operação durante o caminho de limpeza quando há um Resource Group associado. Se o controle não estiver disponível, a API retorna `GS_RESOURCE_ERROR_UNSUPPORTED` e o fluxo mantém a estratégia anterior baseada em sinais/grupo de processos. O cgroup deve ser exclusivo da missão: `cgroup.kill` encerra todos os processos daquele grupo, não apenas o PID principal.
+
+Essa camada complementa, mas não substitui:
+- PID namespace e o init/reaper;
+- encaminhamento de sinais e prazo de graça;
+- recolhimento de filhos pelo PID 1;
+- limpeza de descritores, pipes e estado pelo launcher externo.
+
+### Teste e evidência
+
+O teste `test_resource` inclui um caso de integração condicional. Quando `GRIFO_TEST_CGROUP_ROOT` aponta para uma hierarquia cgroup v2 delegada e gravável, ele cria um grupo, inicia um filho bloqueado, associa o filho ao grupo e solicita `gs_resource_group_kill()`. Em seguida, verifica que o filho terminou por `SIGKILL` e remove o grupo. Sem a variável de ambiente, o caso informa SKIP.
+
+O CI do commit `39658964c8de760bb79c952ec44924f55257997b` compilou a biblioteca com C11 estrito, mas a suíte parou ao compilar `test_resource.c`: faltava expor a declaração POSIX de `kill()`. A correção foi enviada no commit `a1a239e94666bfb4f5db2eb7caf4aa9e1ecbc205`; a execução de CI desse commit ainda precisa ser confirmada. Portanto, não há evidência registrada aqui de execução positiva do teste em cgroup delegado.
+
+## 13. Morte inesperada do PID 1
+
+No Linux, a saída do processo que é PID 1 de um PID namespace provoca o encerramento dos demais processos daquele namespace pelo kernel. Isso é uma propriedade do kernel, não uma garantia fornecida pelo PID Manager. O launcher externo ainda precisa tratar o status de saída do init e limpar recursos fora do namespace, especialmente cgroup, pipes, descritores e diretórios temporários.
+
+O teste dessa condição deve:
+1. criar um PID namespace real;
+2. iniciar mais de um descendente sob o PID 1;
+3. provocar a saída inesperada do PID 1;
+4. observar externamente a saída do init e confirmar que os processos do namespace não continuam executando;
+5. verificar a limpeza do cgroup e dos recursos externos.
+
+Esse cenário ainda não deve ser considerado validado apenas por testes unitários ou por um CI que bloqueie a criação de PID namespaces.
+
+## 14. Matriz de validação pendente
+
+| Cenário | Estado documental |
+|---|---|
+| Compilação C11 estrita da biblioteca | Passou no CI do commit `3965896` |
+| Suíte completa após correção de `kill()` | Aguardando CI do commit `a1a239e` |
+| `cgroup.kill` em cgroup v2 delegado | Teste condicional implementado; execução positiva pendente |
+| Morte inesperada do PID 1 | Comportamento esperado do kernel documentado; teste de integração pendente |
+| Duas colmeias com cgroups distintos | Teste de integração dedicado pendente |
+| Execução privilegiada de namespaces/mounts | Depende de host que permita as operações; SKIP não é prova positiva |
