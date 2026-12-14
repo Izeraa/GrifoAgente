@@ -40,6 +40,12 @@ O Resource Group pertence ao chamador. Depois que a execução terminar, o chama
 
 O fluxo usa um canal de controle separado do handshake de cgroup: o filho chama `unshare(CLONE_NEWUSER)`, sinaliza que está pronto e aguarda; o pai grava `setgroups=deny` quando aplicável, `uid_map` e `gid_map`, e só então libera o filho. Se a criação ou o mapeamento falhar, o filho é encerrado e o executável solicitado não é iniciado. O parâmetro `namespaces` pode ser NULL; `user_namespace` é obrigatório para essa função. O mapeamento externo é sempre validado pelo kernel.
 
+## Execução com filesystem
+
+`gs_process_run_with_filesystem(spec, group, namespaces, user_namespace, filesystem, result)` integra a preparação do Filesystem Manager. Exige `GS_NAMESPACE_MOUNT`; `group` e `user_namespace` podem ser NULL. O pai abre o rootfs e prepara os diretórios de destino/cwd antes do fork. O filho aguarda a associação ao cgroup (se houver), cria o user namespace e aguarda o mapeamento UID/GID (se solicitado), entra nos namespaces adicionais, aplica os mounts e muda o diretório atual para dentro do rootfs antes de `execvp`.
+
+Nessa API, `spec->working_directory` deve ser NULL; use `filesystem->working_directory`, que é relativo ao rootfs. O comando começa com cwd dentro do rootfs, mas **a raiz do processo ainda não foi trocada**: caminhos absolutos continuam apontando para `/` do namespace. Portanto, isso é preparação de mounts e cwd, não isolamento completo do filesystem. Se a preparação falhar, o filho termina sem executar o comando; o encerramento do processo descarta seu mount namespace.
+
 ## Limitações de segurança
 
 A integração garante a ordem de associação antes de `exec` e tenta separar os namespaces selecionados, mas **não transforma o Sandbox em um contêiner seguro**. Ainda faltam PID namespace, root filesystem isolado, redução de privilégios/capacidades, seccomp e política de rede. A hierarquia cgroups v2 deve estar previamente delegada e configurada com os controladores necessários.
