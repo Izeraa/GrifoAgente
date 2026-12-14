@@ -11,8 +11,9 @@ TEST_NAMESPACE := $(BUILD_DIR)/test_namespace
 TEST_USER_NAMESPACE := $(BUILD_DIR)/test_user_namespace
 TEST_USER_NAMESPACE_INTEGRATION := $(BUILD_DIR)/test_user_namespace_integration
 TEST_FILESYSTEM := $(BUILD_DIR)/test_filesystem
-SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c src/runtime/namespace.c src/runtime/user_namespace.c src/runtime/filesystem.c src/runtime/fd_manager.c src/runtime/security.c
-OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o $(BUILD_DIR)/namespace.o $(BUILD_DIR)/user_namespace.o $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/fd_manager.o $(BUILD_DIR)/security.o
+TEST_PID_MANAGER := $(BUILD_DIR)/test_pid_manager
+SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c src/runtime/namespace.c src/runtime/user_namespace.c src/runtime/filesystem.c src/runtime/fd_manager.c src/runtime/security.c src/runtime/pid_manager.c
+OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o $(BUILD_DIR)/namespace.o $(BUILD_DIR)/user_namespace.o $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/fd_manager.o $(BUILD_DIR)/security.o $(BUILD_DIR)/pid_manager.o
 
 .PHONY: all clean test
 
@@ -45,6 +46,9 @@ $(BUILD_DIR)/user_namespace.o: src/runtime/user_namespace.c include/grifo_sandbo
 $(BUILD_DIR)/filesystem.o: src/runtime/filesystem.c include/grifo_sandbox/filesystem.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
+$(BUILD_DIR)/pid_manager.o: src/runtime/pid_manager.c include/grifo_sandbox/pid_manager.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
 $(LIB): $(OBJECTS)
 	$(AR) rcs $@ $^
 
@@ -69,7 +73,10 @@ $(TEST_USER_NAMESPACE_INTEGRATION): tests/test_user_namespace_integration.c $(LI
 $(TEST_FILESYSTEM): tests/test_filesystem.c $(LIB) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
 
-test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USER_NAMESPACE) $(TEST_USER_NAMESPACE_INTEGRATION) $(TEST_FILESYSTEM)
+$(TEST_PID_MANAGER): tests/test_pid_manager.c $(LIB) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
+
+test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USER_NAMESPACE) $(TEST_USER_NAMESPACE_INTEGRATION) $(TEST_FILESYSTEM) $(TEST_PID_MANAGER)
 	./$(TEST_CORE)
 	./$(TEST_PROCESS)
 	./$(TEST_RESOURCE)
@@ -77,6 +84,7 @@ test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USE
 	./$(TEST_USER_NAMESPACE)
 	./$(TEST_USER_NAMESPACE_INTEGRATION)
 	./$(TEST_FILESYSTEM)
+	./$(TEST_PID_MANAGER)
 
 clean:
 	rm -rf $(BUILD_DIR)
