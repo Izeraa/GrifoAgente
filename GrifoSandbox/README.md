@@ -114,6 +114,7 @@ Implementado:
 - Limite opcional de captura por fluxo, com descarte controlado do excedente.
 - Resource Manager inicial para cgroups v2: criação de grupo, configuração de `memory.max` e `cpu.max`, associação manual de PID e leitura inicial de métricas.
 - API integrada que mantém o filho bloqueado, associa seu PID ao cgroup e só então libera a execução.
+- Namespace Manager para mount, network, IPC e UTS namespaces, com entrada no filho antes de `exec`.
 - Testes automatizados escritos para Core, Process Manager, Namespace Manager e validação de argumentos do Resource Manager.
 
 Ainda não implementado ou validado:
