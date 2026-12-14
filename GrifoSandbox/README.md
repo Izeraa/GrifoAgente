@@ -21,7 +21,8 @@ O Sandbox usará diretórios reais para rootfs, sessões, temporários e volumes
 - Resource Manager para cgroups v2 em hierarquia previamente delegada.
 - Namespace Manager para mount, network, IPC e UTS.
 - User Namespace Manager com mapeamento UID/GID pelo pai antes de liberar o filho.
-- FD Manager inicial: fecha descritores herdados acima de stderr antes de exec, usando close_range com fallback por RLIMIT_NOFILE.\n- Filesystem Manager parcial: validação e resolução por descritores; bind mounts read-only por padrão, read-write explícito e tmpfs limitado com rollback inicial. `gs_process_run_with_filesystem()` integra a preparação dos mounts e cwd no filho antes de exec; `pivot_root` e desmontagem da raiz antiga possuem implementação inicial, ainda sem validação privilegiada abrangente.
+- FD Manager inicial: fecha descritores herdados acima de stderr antes de exec, usando close_range com fallback por RLIMIT_NOFILE.
+- Filesystem Manager parcial: validação e resolução por descritores; bind mounts read-only por padrão, read-write explícito e tmpfs limitado com rollback inicial. `gs_process_run_with_filesystem()` integra a preparação dos mounts e cwd no filho antes de exec; `pivot_root` e desmontagem da raiz antiga possuem implementação inicial, ainda sem validação privilegiada abrangente.
 - SQLite próprio planejado para estado e pilha LIFO.
 - Compartilhamento de ambiente entre IAs com permissões e auditoria.
 
@@ -32,6 +33,7 @@ GrifoSandbox/
 ├── Makefile
 ├── include/grifo_sandbox/
 │   ├── core.h
+│   ├── fd_manager.h
 │   ├── process.h
 │   ├── resource.h
 │   ├── namespace.h
@@ -44,7 +46,8 @@ GrifoSandbox/
 │       ├── resource.c
 │       ├── namespace.c
 │       ├── user_namespace.c
-│       └── filesystem.c
+│       ├── filesystem.c
+│       └── fd_manager.c
 ├── tests/
 │   ├── test_core.c
 │   ├── test_process.c
@@ -84,7 +87,8 @@ Implementado:
 - Resolução e criação de diretórios relativos à raiz por descritores.
 - Aplicação inicial de bind mounts e tmpfs em mount namespace privado.
 - Integração inicial do Filesystem Manager ao Process Manager, com gate antes de exec e cwd relativo ao rootfs.
-- FD Manager com teste de não-herança de descritor aberto no host.\n- Testes automatizados e CI Ubuntu.
+- FD Manager com teste de não-herança de descritor aberto no host.
+- Testes automatizados e CI Ubuntu.
 
 Ainda não implementado ou validado:
 - Testes privilegiados abrangentes de `pivot_root`, desmontagem, rollback e acesso ao host.
