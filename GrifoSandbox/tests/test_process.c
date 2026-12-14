@@ -1,8 +1,12 @@
+#define _POSIX_C_SOURCE 200809L
 #include "grifo_sandbox/process.h"
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 int main(void)
 {
@@ -23,6 +27,32 @@ int main(void)
     assert(gs_process_run_in_group(&spec, &inactive_group, &result) ==
            GS_PROCESS_ERROR_INVALID_ARGUMENT);
 
+    /* A fake group without cgroup.procs must fail closed: command is not run. */
+    {
+        char directory[] = "/tmp/grifo-process-test-XXXXXX";
+        char marker[256], command[512];
+        const char *guarded_argv[4];
+        gs_resource_group_t fake_group = GS_RESOURCE_GROUP_INIT;
+        assert(mkdtemp(directory) != NULL);
+        assert(snprintf(marker, sizeof(marker), "%s/should-not-exist", directory) > 0);
+        assert(snprintf(command, sizeof(command), "printf launched > '%s'", marker) > 0);
+        guarded_argv[0] = "/bin/sh";
+        guarded_argv[1] = "-c";
+        guarded_argv[2] = command;
+        guarded_argv[3] = NULL;
+        fake_group.root_fd = -1;
+        fake_group.group_fd = open(directory, O_RDONLY | O_DIRECTORY);
+        fake_group.active = 1;
+        assert(fake_group.group_fd >= 0);
+        spec.argv = guarded_argv;
+        assert(gs_process_run_in_group(&spec, &fake_group, &result) ==
+               GS_PROCESS_ERROR_SYSTEM);
+        assert(access(marker, F_OK) != 0);
+        close(fake_group.group_fd);
+        assert(rmdir(directory) == 0);
+    }
+
+    spec.argv = echo;
     assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
     assert(result.exit_code == 0 && result.term_signal == 0);
     assert(strcmp(result.stdout_data, "Grifo Sandbox\n") == 0);
