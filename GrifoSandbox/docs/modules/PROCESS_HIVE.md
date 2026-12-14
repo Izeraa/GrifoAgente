@@ -1,6 +1,6 @@
 # Process Hive — PID Namespace e Supervisão de Processos
 
-**Estado:** PID Manager inicial implementado como supervisor/reaper reutilizável; integração com criação de PID namespace e Process Manager ainda pendente. Não declarar a Colmeia como isolamento PID funcional até concluir essa integração e os testes de namespace.
+**Estado:** integração inicial do PID namespace com Process Manager implementada. O launcher prepara `CLONE_NEWPID`, cria o primeiro filho como PID 1 e esse init executa o PID Manager como supervisor/reaper. Teste de integração adicionado; resultado depende do CI/host permitir criação de namespaces. Ainda faltam `/proc` próprio, handshakes e testes avançados de isolamento/encerramento.
 
 ## 1. Ideia
 
@@ -36,7 +36,7 @@ Cada colmeia independente recebe seu próprio PID namespace. Namespaces PID pode
 
 ## 3. Responsabilidades do PID Manager
 
-O módulo **PID Manager** está iniciado em `include/grifo_sandbox/pid_manager.h` e `src/runtime/pid_manager.c`. A API `gs_pid_manager_supervise()` implementa a primeira camada de supervisão: inicia o workload como filho, instala handlers para sinais de término, ativa `PR_SET_CHILD_SUBREAPER`, recolhe filhos adotados e encerra o grupo de processos após a saída da missão. Ele ainda não cria o PID namespace e ainda não está conectado ao `gs_process_run*()`.
+O módulo **PID Manager** está iniciado em `include/grifo_sandbox/pid_manager.h` e `src/runtime/pid_manager.c`. A API `gs_pid_manager_supervise()` inicia o workload como filho, instala handlers para sinais de término, ativa `PR_SET_CHILD_SUBREAPER`, recolhe filhos adotados e encerra o grupo de processos após a saída da missão. O `Namespace Manager` agora aceita `GS_NAMESPACE_PID`; `gs_namespace_enter()` prepara `CLONE_NEWPID`, e o `Process Manager` faz o `fork()` obrigatório depois dessa chamada. O filho resultante é o PID 1 e chama `gs_pid_manager_supervise()`. O processo launcher permanece no namespace ancestral e aguarda o resultado do init.
 
 As responsabilidades completas do módulo são:
 
@@ -92,10 +92,11 @@ A implementação precisa preservar os handshakes já existentes para cgroups e 
 3. O pai associa o launcher ao cgroup antes de liberar a execução; os descendentes herdam essa associação.
 4. O fluxo de user namespace cria o namespace e o pai grava os mapas UID/GID antes de liberar o launcher.
 5. O launcher prepara os namespaces restantes, incluindo mount namespace privado.
-6. O launcher solicita um novo PID namespace. Como `unshare(CLONE_NEWPID)` só afeta filhos futuros, ele cria o próximo filho, que será o PID 1 nesse namespace.
-7. O processo init interno prepara o rootfs final, mounts e `pivot_root` conforme a arquitetura escolhida; monta um `/proc` correspondente ao novo PID namespace quando a configuração exigir.
-8. O init aplica a política de supervisão e inicia o workload como filho.
-9. O init recolhe filhos e comunica ao launcher externo o resultado final.
+6. O launcher solicita um novo PID namespace com `GS_NAMESPACE_PID`. Como `unshare(CLONE_NEWPID)` só afeta filhos futuros, o Process Manager cria o próximo filho, que será o PID 1 nesse namespace.
+7. O launcher ancestral aguarda o init e traduz seu status de saída para o processo monitorado pelo Process Manager.
+8. O processo init interno já recebe o rootfs preparado pelo launcher; futuramente, a montagem de `/proc` deverá ocorrer dentro do PID e mount namespace corretos.
+9. O init aplica a política de supervisão e inicia o workload como filho.
+10. O init recolhe filhos e comunica ao launcher externo o resultado final.
 
 Esta ordem é um desenho inicial, não uma especificação de implementação fechada. Em especial, a posição exata de `pivot_root`, montagem de `/proc`, configuração de user namespace e instalação de seccomp precisa ser validada com testes de integração. O código não deve liberar o workload antes de todos os handshakes e preparações obrigatórias terminarem.
 
@@ -142,10 +143,12 @@ A montagem depende de mount namespace, permissões e preparação do rootfs. O c
 - [ ] Integrar o supervisor ao Process Manager.
 
 ### Fase B — PID namespace
-- [ ] Criar PID namespace com o primeiro filho como PID 1.
-- [ ] Integrar com o fluxo de cgroup e user namespace existente.
+- [x] Preparar PID namespace e criar o primeiro filho como PID 1.
+- [x] Integrar o init/reaper ao caminho do Process Manager.
+- [x] Preservar o fluxo existente de associação ao cgroup e handshake de user namespace antes da criação do PID namespace.
 - [ ] Montar `/proc` no momento correto quando solicitado.
 - [ ] Testar visibilidade de PIDs e isolamento entre duas colmeias.
+- [ ] Montar `/proc` no PID/mount namespace correto quando solicitado.
 
 ### Fase C — sinais e encerramento
 - [ ] Encaminhar SIGTERM e outros sinais documentados.
@@ -154,7 +157,8 @@ A montagem depende de mount namespace, permissões e preparação do rootfs. O c
 - [ ] Testar processos que ignoram sinais e criam descendentes.
 
 ### Fase D — integração completa
-- [ ] Integrar com Filesystem Manager, Security Manager e FD Manager.
+- [x] Encadear a preparação existente de Filesystem Manager, Security Manager e FD Manager antes de criar o init PID 1.
+- [ ] Integrar montagem opcional de `/proc` ao Filesystem Manager.
 - [ ] Adicionar testes de integração privilegiados com SKIP explícito quando o host não permitir namespaces.
 - [ ] Validar em mais de uma distribuição/kernel.
 - [ ] Atualizar documentação e roadmap com evidências reais.
@@ -170,4 +174,4 @@ O PID Manager só poderá ser marcado como concluído quando:
 - falhas de inicialização impedirem a execução do workload;
 - testes de integração demonstrarem a visão correta de `/proc` quando habilitado.
 
-**Resumo:** a Colmeia de Processos transforma o PID namespace em um ambiente supervisionado, e não apenas em uma opção de isolamento. O primeiro núcleo do PID Manager já existe, mas ainda opera como supervisor/subreaper fora de uma integração PID namespace. O próximo passo é conectá-lo ao launcher e fazer com que ele seja realmente o PID 1 de cada colmeia. O Process Manager continuará sendo a porta de entrada para executar missões.
+**Resumo:** a Colmeia de Processos transforma o PID namespace em um ambiente supervisionado, e não apenas em uma opção de isolamento. O PID Manager já pode operar como supervisor/reaper do PID 1 quando `GS_NAMESPACE_PID` é solicitado pelo Process Manager. O próximo passo é fechar os detalhes de `/proc`, sinais e contenção, e provar isolamento entre colmeias com testes de integração. O Process Manager continuará sendo a porta de entrada para executar missões.
