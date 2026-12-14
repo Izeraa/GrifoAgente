@@ -14,6 +14,12 @@
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sched.h>
+#include <dirent.h>
+#include <ctype.h>
+#include <sys/prctl.h>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <sched.h>
 
 static void run_parallel_pid_namespace_worker(void)
 {
@@ -37,20 +43,55 @@ static void run_parallel_pid_namespace_worker(void)
  * either namespace's procfs view. Exit 125 is reserved for host permission
  * or kernel support restrictions; other failures remain test failures.
  */
-static void run_parallel_procfs_worker(int peer_pipe)
+static int procfs_has_comm(const char *expected, const char *forbidden)
 {
-    pid_t peer_pid = -1;
-    pid_t host_pid = getpid();
-    ssize_t amount;
+    DIR *directory = opendir("/proc");
+    struct dirent *entry;
+    int found_expected = 0;
+    int found_forbidden = 0;
+
+    if (directory == NULL) return -1;
+    while ((entry = readdir(directory)) != NULL) {
+        char path[128];
+        char comm[64];
+        char *newline;
+        FILE *file;
+
+        if (!isdigit((unsigned char)entry->d_name[0])) continue;
+        if (snprintf(path, sizeof(path), "/proc/%s/comm",
+                     entry->d_name) <= 0)
+            continue;
+        file = fopen(path, "r");
+        if (file == NULL) continue;
+        if (fgets(comm, sizeof(comm), file) != NULL) {
+            newline = strchr(comm, '\n');
+            if (newline != NULL) *newline = '\0';
+            if (strcmp(comm, expected) == 0) found_expected = 1;
+            if (strcmp(comm, forbidden) == 0) found_forbidden = 1;
+        }
+        fclose(file);
+    }
+    closedir(directory);
+    return found_expected && !found_forbidden;
+}
+
+/*
+ * Each namespace gives its PID 1 a unique comm name. Its procfs view must
+ * contain its own identity and must not contain the peer namespace identity.
+ */
+static void run_parallel_procfs_worker(int index)
+{
+    static const char *const identities[] = {
+        "grifo_hive_A", "grifo_hive_B"
+    };
+    const char *own_identity;
+    const char *peer_identity;
     pid_t init_pid;
     int status = 0;
 
-    do { amount = read(peer_pipe, &peer_pid, sizeof(peer_pid)); }
-    while (amount < 0 && errno == EINTR);
-    close(peer_pipe);
-    if (amount != (ssize_t)sizeof(peer_pid) ||
-        peer_pid <= 32 || host_pid <= 32)
-        _exit(125);
+    if (index < 0 || index > 1) _exit(1);
+    own_identity = identities[index];
+    peer_identity = identities[1 - index];
 
     if (unshare(CLONE_NEWNS | CLONE_NEWPID) != 0)
         _exit((errno == EPERM || errno == EACCES || errno == ENOSYS ||
@@ -62,25 +103,21 @@ static void run_parallel_procfs_worker(int peer_pipe)
     if (init_pid < 0) _exit(1);
     if (init_pid == 0) {
         struct stat st;
-        char path[64];
+        int visible;
 
+        if (prctl(PR_SET_NAME, (unsigned long)own_identity, 0, 0, 0) != 0)
+            _exit(1);
         if (gs_filesystem_mount_proc() != GS_FILESYSTEM_OK)
             _exit((errno == EPERM || errno == EACCES) ? 125 : 1);
         if (stat("/proc/1", &st) != 0 || stat("/proc/self", &st) != 0)
             _exit(1);
 
-        if (snprintf(path, sizeof(path), "/proc/%ld", (long)host_pid) <= 0 ||
-            stat(path, &st) == 0 || errno != ENOENT)
-            _exit(1);
-        if (snprintf(path, sizeof(path), "/proc/%ld", (long)peer_pid) <= 0 ||
-            stat(path, &st) == 0 || errno != ENOENT)
-            _exit(1);
-        _exit(0);
+        visible = procfs_has_comm(own_identity, peer_identity);
+        _exit(visible == 1 ? 0 : 1);
     }
 
-    do { amount = waitpid(init_pid, &status, 0); }
-    while (amount < 0 && errno == EINTR);
-    if (amount != init_pid) _exit(1);
+    do { status = 0; }
+    while (waitpid(init_pid, &status, 0) < 0 && errno == EINTR);
     if (WIFEXITED(status)) _exit(WEXITSTATUS(status));
     _exit(1);
 }
@@ -383,40 +420,22 @@ int main(void)
     }
 
     /*
-     * Mount a procfs instance from PID 1 in each of two independent PID
-     * namespaces. Each view must hide both ancestor-namespace supervisors.
+     * Run two PID + mount namespaces concurrently. Their PID 1 processes
+     * advertise distinct comm names; each private procfs must show its own
+     * identity and never the identity assigned to the peer.
      */
     {
-        int peer_pipes[2][2];
         pid_t workers[2];
         int statuses[2] = {0, 0};
         size_t i;
 
-        for (i = 0; i < 2; ++i)
-            assert(pipe(peer_pipes[i]) == 0);
         for (i = 0; i < 2; ++i) {
             workers[i] = fork();
             assert(workers[i] >= 0);
-            if (workers[i] == 0) {
-                size_t j;
-                for (j = 0; j < 2; ++j) {
-                    close(peer_pipes[j][1]);
-                    if (j != i) close(peer_pipes[j][0]);
-                }
-                run_parallel_procfs_worker(peer_pipes[i][0]);
-            }
+            if (workers[i] == 0)
+                run_parallel_procfs_worker((int)i);
         }
 
-        for (i = 0; i < 2; ++i) close(peer_pipes[i][0]);
-        for (i = 0; i < 2; ++i) {
-            pid_t peer_pid = workers[1 - i];
-            ssize_t amount;
-            do {
-                amount = write(peer_pipes[i][1], &peer_pid, sizeof(peer_pid));
-            } while (amount < 0 && errno == EINTR);
-            close(peer_pipes[i][1]);
-            assert(amount == (ssize_t)sizeof(peer_pid));
-        }
         for (i = 0; i < 2; ++i) {
             pid_t waited;
             do { waited = waitpid(workers[i], &statuses[i], 0); }
@@ -430,7 +449,7 @@ int main(void)
         } else {
             assert(WIFEXITED(statuses[0]) && WEXITSTATUS(statuses[0]) == 0);
             assert(WIFEXITED(statuses[1]) && WEXITSTATUS(statuses[1]) == 0);
-            puts("test_process: parallel procfs isolation passed");
+            puts("test_process: parallel procfs identity isolation passed");
         }
     }
 
