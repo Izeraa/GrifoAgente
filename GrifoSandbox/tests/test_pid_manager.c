@@ -36,7 +36,7 @@ static void test_signal_forwarding_and_descendant_cleanup(void)
     assert(supervisor >= 0);
     if (supervisor == 0) {
         gs_pid_config_t child_config = { 500 };
-        gs_pid_result_t child_result;
+        gs_pid_result_t child_result = {0};
         char command[512];
         const char *command_argv[4];
         int length;
@@ -85,7 +85,12 @@ static void test_signal_forwarding_and_descendant_cleanup(void)
         assert(amount == (ssize_t)sizeof(report));
     }
     close(report_pipe[0]);
-    while (waitpid(supervisor, &status, 0) < 0 && errno == EINTR) { }
+    {
+        pid_t waited;
+        do { waited = waitpid(supervisor, &status, 0); }
+        while (waited < 0 && errno == EINTR);
+        assert(waited == supervisor);
+    }
     assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
     assert(report.manager_ok == 1);
     assert(report.interrupted == SIGTERM);
