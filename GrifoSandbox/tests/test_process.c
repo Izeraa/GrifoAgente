@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "grifo_sandbox/process.h"
+#include "grifo_sandbox/filesystem.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -10,7 +11,11 @@
 #include <errno.h>
 #include <unistd.h>
 #include <sys/wait.h>
-#static void run_parallel_pid_namespace_worker(void)
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <sched.h>
+
+static void run_parallel_pid_namespace_worker(void)
 {
     const char *argv[] = {
         "/bin/sh", "-c", "test \"$$\" -gt 1 && sleep 1", NULL
@@ -78,9 +83,6 @@ static void run_parallel_procfs_worker(int peer_pipe)
     if (amount != init_pid) _exit(1);
     if (WIFEXITED(status)) _exit(WEXITSTATUS(status));
     _exit(1);
-}
-_result_free(&result);
-    _exit(ok ? 0 : (status == GS_PROCESS_OK && exit_code == 125 ? 125 : 1));
 }
 
 int main(void)
