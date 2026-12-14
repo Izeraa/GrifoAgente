@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -178,13 +179,12 @@ static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
             return GS_PROCESS_ERROR_SYSTEM;
         }
         do {
-            amount = write(gate_pipe[1], &release, 1);
+            amount = send(gate_pipe[1], &release, 1, MSG_NOSIGNAL);
         } while (amount < 0 && errno == EINTR);
         close_fd(&gate_pipe[1]);
         if (amount != 1) {
             kill_process_group(pid);
             close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
-            close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
             close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
             reap_child(pid);
             return GS_PROCESS_ERROR_SYSTEM;
