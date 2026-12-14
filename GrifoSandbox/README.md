@@ -23,6 +23,7 @@ Código, módulos, dependências, configurações, bancos de dados, testes e doc
 - Handshake pai/filho para associar o processo ao cgroup antes de executar o comando.
 - Namespace Manager inicial para mount, network, IPC e UTS namespaces.
 - Entrada nos namespaces no processo filho antes de `exec`; mount propagation alterada para private.
+- Filesystem Manager especificado, mas ainda não implementado; depende de user namespace, mapeamento UID/GID e montagem controlada.
 - SQLite próprio para estado e pilha de execução LIFO, a ser implementado após definição do contrato.
 - Compartilhamento controlado de um ambiente entre IAs do mesmo projeto.
 - Segurança, limites de recursos e rastreabilidade desde o início.
@@ -60,7 +61,9 @@ GrifoSandbox/
     │   ├── CORE.md
     │   ├── PROCESS_MANAGER.md
     │   ├── EXECUTION_CONTROL.md
-    │   └── RESOURCE_MANAGER.md
+    │   ├── RESOURCE_MANAGER.md
+    │   ├── NAMESPACE_MANAGER.md
+    │   └── FILESYSTEM_MANAGER.md  # especificação; não implementado
     └── roadmap/
 ```
 
@@ -118,10 +121,7 @@ Implementado:
 - Testes automatizados escritos para Core, Process Manager, Namespace Manager e validação de argumentos do Resource Manager.
 
 Ainda não implementado ou validado:
-- Testes reais de criação de namespaces com permissões controladas.
-- Compilação e execução da suíte no ambiente-alvo.
-- Teste positivo da integração em hierarquia cgroups v2 delegada.
-- Verificação real de limites de memória/CPU e métricas.
+- Filesystem Manager funcional; o documento atual é somente a especificação do contrato.
 - User namespace e mapeamento UID/GID.
 - PID namespace e ciclo de vida de init/reaper interno.
 - Montagem de root filesystem e isolamento efetivo de filesystem.
@@ -130,7 +130,11 @@ Ainda não implementado ou validado:
 - API IPC/HTTP para clientes.
 - SQLite, pilha LIFO e persistência.
 - Compartilhamento multi-IA e controle de permissões.
+- Compilação e execução da suíte no ambiente-alvo.
+- Teste positivo da integração em hierarquia cgroups v2 delegada.
+- Verificação real de limites de memória/CPU e métricas.
+- Testes reais de criação de namespaces com permissões controladas.
 
 A existência dos testes não significa que tenham sido compilados ou executados neste ambiente. Cada recurso só deve ser marcado como validado após compilação, execução dos testes e registro das evidências.
 
-Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
+Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
