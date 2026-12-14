@@ -19,7 +19,9 @@ int main(void)
     };
     gs_filesystem_root_t root = GS_FILESYSTEM_ROOT_INIT;
     char directory[] = "/tmp/grifo-filesystem-test-XXXXXX";
-    char real_path[512], symlink_path[512], nested_path[512], intermediate_path[512];
+    char real_path[512], symlink_path[512], nested_path[512];
+    char intermediate_path[512], created_path[512], source_path[512];
+    int directory_fd = -1, source_fd = -1;
 
     assert(gs_filesystem_config_validate(&config) == GS_FILESYSTEM_OK);
     assert(gs_filesystem_config_validate(NULL) ==
@@ -71,6 +73,8 @@ int main(void)
     assert(snprintf(symlink_path, sizeof(symlink_path), "%s/link", directory) > 0);
     assert(snprintf(nested_path, sizeof(nested_path), "%s/real/session", directory) > 0);
     assert(snprintf(intermediate_path, sizeof(intermediate_path), "%s/link/session", directory) > 0);
+    assert(snprintf(created_path, sizeof(created_path), "%s/real/new/workspace", directory) > 0);
+    assert(snprintf(source_path, sizeof(source_path), "%s/real", directory) > 0);
     assert(mkdir(real_path, 0700) == 0);
     assert(mkdir(nested_path, 0700) == 0);
     assert(symlink(real_path, symlink_path) == 0);
@@ -80,7 +84,7 @@ int main(void)
     gs_filesystem_root_close(&root);
     assert(!root.active && root.root_fd == -1);
 
-    /* A symlink in any path component must not be followed. */
+    /* A symlink in any absolute path component must not be followed. */
     assert(gs_filesystem_root_open(symlink_path, &root) ==
            GS_FILESYSTEM_ERROR_SYSTEM);
     assert(!root.active && root.root_fd == -1);
@@ -88,14 +92,54 @@ int main(void)
            GS_FILESYSTEM_ERROR_SYSTEM);
     assert(!root.active && root.root_fd == -1);
 
+    /* Open and create root-relative directories without following symlinks. */
+    assert(gs_filesystem_root_open(real_path, &root) == GS_FILESYSTEM_OK);
+    assert(gs_filesystem_root_open_directory(&root, "new/workspace", 1,
+                                              0700, &directory_fd) ==
+           GS_FILESYSTEM_OK);
+    assert(directory_fd >= 0);
+    assert(close(directory_fd) == 0);
+    assert(access(created_path, F_OK) == 0);
+
+    assert(gs_filesystem_root_open_directory(&root, "missing/path", 0,
+                                              0700, &directory_fd) ==
+           GS_FILESYSTEM_ERROR_SYSTEM);
+    assert(directory_fd == -1);
+    assert(gs_filesystem_root_open_directory(&root, "../escape", 1,
+                                              0700, &directory_fd) ==
+           GS_FILESYSTEM_ERROR_UNSAFE_PATH);
+    assert(gs_filesystem_root_open_directory(&root, "link/session", 0,
+                                              0700, &directory_fd) ==
+           GS_FILESYSTEM_ERROR_SYSTEM);
+    assert(directory_fd == -1);
+
+    /* Bind sources are opened as pinned directory descriptors, not paths. */
+    assert(gs_filesystem_open_bind_source(source_path, &source_fd) ==
+           GS_FILESYSTEM_OK);
+    assert(source_fd >= 0);
+    assert(close(source_fd) == 0);
+    source_fd = -1;
+    assert(gs_filesystem_open_bind_source(symlink_path, &source_fd) ==
+           GS_FILESYSTEM_ERROR_SYSTEM);
+    assert(source_fd == -1);
+
+    gs_filesystem_root_close(&root);
     assert(gs_filesystem_root_open(directory, NULL) ==
            GS_FILESYSTEM_ERROR_INVALID_ARGUMENT);
 
     assert(unlink(symlink_path) == 0);
+    assert(rmdir(created_path) == 0);
+    assert(rmdir("/nonexistent/grifo-test") != 0);
+    {
+        char created_parent[512];
+        assert(snprintf(created_parent, sizeof(created_parent),
+                        "%s/real/new", directory) > 0);
+        assert(rmdir(created_parent) == 0);
+    }
     assert(rmdir(nested_path) == 0);
     assert(rmdir(real_path) == 0);
     assert(rmdir(directory) == 0);
 
-    puts("test_filesystem: configuration and root handle tests passed");
+    puts("test_filesystem: validation and descriptor traversal tests passed");
     return 0;
 }
