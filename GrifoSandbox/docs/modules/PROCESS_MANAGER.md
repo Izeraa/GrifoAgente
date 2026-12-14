@@ -44,11 +44,11 @@ O fluxo usa um canal de controle separado do handshake de cgroup: o filho chama 
 
 `gs_process_run_with_filesystem(spec, group, namespaces, user_namespace, filesystem, result)` integra a preparação do Filesystem Manager. Exige `GS_NAMESPACE_MOUNT`; `group` e `user_namespace` podem ser NULL. O pai abre o rootfs e prepara os diretórios de destino/cwd antes do fork. O filho aguarda a associação ao cgroup (se houver), cria o user namespace e aguarda o mapeamento UID/GID (se solicitado), entra nos namespaces adicionais, aplica os mounts e muda o diretório atual para dentro do rootfs antes de `execvp`.
 
-Nessa API, `spec->working_directory` deve ser NULL; use `filesystem->working_directory`, que é relativo ao rootfs. O comando começa com cwd dentro do rootfs, mas **a raiz do processo ainda não foi trocada**: caminhos absolutos continuam apontando para `/` do namespace. Portanto, isso é preparação de mounts e cwd, não isolamento completo do filesystem. Se a preparação falhar, o filho termina sem executar o comando; o encerramento do processo descarta seu mount namespace.
+Nessa API, `spec->working_directory` deve ser NULL; use `filesystem->working_directory`, que é relativo ao rootfs. Após aplicar os mounts, o filho faz bind recursivo do rootfs sobre si mesmo, executa `pivot_root`, desmonta a raiz antiga e só então muda para `filesystem->working_directory` e executa o comando. Caminhos absolutos passam a ser resolvidos dentro do rootfs. Se a preparação falhar, o filho termina sem executar o comando; o encerramento do processo descarta seu mount namespace.
 
 ## Limitações de segurança
 
-A integração garante a ordem de associação antes de `exec` e tenta separar os namespaces selecionados, mas **não transforma o Sandbox em um contêiner seguro**. Ainda faltam PID namespace, root filesystem isolado, redução de privilégios/capacidades, seccomp e política de rede. A hierarquia cgroups v2 deve estar previamente delegada e configurada com os controladores necessários.
+A integração garante a ordem de associação antes de `exec` e tenta separar os namespaces selecionados, mas **não transforma o Sandbox em um contêiner seguro**. Ainda faltam PID namespace, redução de privilégios/capacidades, seccomp e política de rede. A implementação de `pivot_root` é inicial e ainda não foi validada por testes privilegiados de acesso ao host e mount escape. A hierarquia cgroups v2 deve estar previamente delegada e configurada com os controladores necessários.
 
 O grupo de processos ajuda a encerrar processos descendentes pertencentes ao grupo, mas não é uma fronteira de segurança: um descendente pode criar outro grupo/sessão. O timeout também pode ser acionado enquanto descendentes mantêm stdout/stderr abertos.
 
