@@ -1,6 +1,6 @@
 # Grifo Sandbox
 
-**Estado:** runtime C11 em evolução. Core, Process Manager, Resource Manager, Namespace Manager e User Namespace Manager iniciais implementados. O user namespace, o mapeamento UID/GID e a execução foram validados no CI Ubuntu. O Filesystem Manager valida planos, abre rootfs, resolve/cria diretórios e abre origens bind por descritores; aplica bind/tmpfs e integra uma primeira troca de raiz via `pivot_root`; testes privilegiados e demais camadas de isolamento ainda pendentes. Não há isolamento completo de contêiner.
+**Estado:** runtime C11 em evolução. Core, Process Manager, Resource Manager, Namespace Manager e User Namespace Manager iniciais implementados. O user namespace, o mapeamento UID/GID e a execução foram validados no CI Ubuntu. O PID namespace já possui integração inicial com PID 1 supervisor/reaper, montagem opcional de procfs e testes de integração cuja execução privilegiada depende das permissões do host. O Filesystem Manager valida planos, abre rootfs, resolve/cria diretórios e abre origens bind por descritores; aplica bind/tmpfs e integra uma primeira troca de raiz via `pivot_root`; testes privilegiados e demais camadas de isolamento ainda pendentes. Não há isolamento completo de contêiner.
 
 O Grifo Sandbox é um projeto autocontido de execução controlada para IAs e aplicações. Poderá ser usado pelo Grifo Agent, MuseCpp e projetos independentes.
 
@@ -96,7 +96,7 @@ Implementado:
 Ainda não implementado ou validado:
 - Testes privilegiados abrangentes de `pivot_root`, desmontagem, rollback e acesso ao host.
 - Isolamento efetivo do filesystem.
-- PID namespace, perfil seccomp allowlist e endurecimento adicional.
+- Validação privilegiada abrangente de PID namespace, procfs, `pivot_root`, encerramento por `cgroup.kill` e morte inesperada do PID 1; perfil seccomp allowlist e endurecimento adicional.
 - SQLite, pilha LIFO, persistência e API para clientes.
 - Compartilhamento multi-IA e permissões.
 - Teste positivo de cgroup v2 delegado e matriz ampla de kernels/políticas.
