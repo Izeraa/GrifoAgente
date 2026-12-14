@@ -239,6 +239,9 @@ static gs_process_status_t process_run_internal(
             init_pid = fork();
             if (init_pid < 0) _exit(126);
             if (init_pid == 0) {
+                if (filesystem != NULL && filesystem->mount_proc &&
+                    gs_filesystem_mount_proc() != GS_FILESYSTEM_OK)
+                    _exit(125);
                 gs_pid_status_t pid_status =
                     gs_pid_manager_supervise(spec->argv, &pid_config,
                                              &pid_result);
@@ -490,6 +493,8 @@ gs_process_status_t gs_process_run_with_filesystem(
     if (!valid_spec(spec) || filesystem == NULL || result == NULL ||
         namespaces == NULL ||
         (namespaces->flags & GS_NAMESPACE_MOUNT) == 0 ||
+        (filesystem->mount_proc &&
+         (namespaces->flags & GS_NAMESPACE_PID) == 0) ||
         spec->working_directory != NULL ||
         gs_filesystem_config_validate(filesystem) != GS_FILESYSTEM_OK ||
         (user_namespace != NULL &&
@@ -502,6 +507,15 @@ gs_process_status_t gs_process_run_with_filesystem(
         return GS_PROCESS_ERROR_SYSTEM;
 
     /* Prepare mountpoints and cwd while still in the host context. */
+    if (filesystem->mount_proc) {
+        int fd = -1;
+        if (gs_filesystem_root_open_directory(&root, "proc", 1, 0555, &fd) !=
+            GS_FILESYSTEM_OK) {
+            gs_filesystem_root_close(&root);
+            return GS_PROCESS_ERROR_SYSTEM;
+        }
+        (void)close(fd);
+    }
     if (filesystem->working_directory != NULL &&
         filesystem->working_directory[0] != '\0') {
         int fd = -1;
