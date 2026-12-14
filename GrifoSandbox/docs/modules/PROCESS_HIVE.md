@@ -210,3 +210,17 @@ Cada sessão chama `gs_process_run_with_filesystem()` com `GS_NAMESPACE_MOUNT | 
 As duas sessões são iniciadas em paralelo, cada uma com seu próprio rootfs. O Makefile compila o helper com ligação estática e o fornece ao teste `test_process`.
 
 **Interpretação:** o teste distingue sucesso de falhas de configuração e só usa o código 125 como SKIP para restrições de namespace/mount reportadas pelo caminho de execução. O resultado do CI precisa ser lido junto com as mensagens de SKIP: compilação e execução do teste não equivalem a prova de isolamento quando o host bloqueia as operações privilegiadas.
+
+
+### Teste de encaminhamento de sinais e limpeza de descendentes
+
+O teste `test_pid_manager` agora cria um supervisor em processo separado e inicia uma missão que mantém um processo descendente ativo em segundo plano. Depois que o descendente registra seu PID, o teste envia `SIGTERM` ao supervisor.
+
+Critérios verificados:
+- o supervisor recebe e registra `SIGTERM`;
+- o sinal é encaminhado ao grupo de processos da missão;
+- o processo descendente termina junto com a missão;
+- o supervisor recolhe seus filhos;
+- o resultado informa `interrupted = SIGTERM` e `descendants_reaped = 1`.
+
+Este teste exercita o caminho de encaminhamento por grupo de processos fora de um PID namespace. Ele não substitui o teste privilegiado de encerramento de toda a árvore dentro de um PID namespace, especialmente para descendentes que escapem do grupo de processos. Essa validação continua pendente.
