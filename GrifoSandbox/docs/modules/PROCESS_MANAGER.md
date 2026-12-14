@@ -40,4 +40,4 @@ Não executar código não confiável com esta API antes de implementar e valida
 
 ## Testes
 
-`make test` executa os testes do Core, Process Manager e Resource Manager. Os testes do Process Manager cobrem execução normal, captura dos dois fluxos, código de saída, truncamento, timeout e validação de grupo inativo. A integração positiva exige um cgroup v2 delegado e ainda precisa de teste de integração no ambiente-alvo.
+`make test` executa os testes do Core, Process Manager e Resource Manager. Os testes do Process Manager cobrem execução normal, captura dos dois fluxos, código de saída, truncamento, timeout, validação de grupo inativo e falha fechada quando a associação ao cgroup falha. Esse teste negativo usa um diretório temporário falso; não substitui um teste positivo em cgroup v2 delegado. A integração positiva exige um cgroup v2 delegado e ainda precisa de teste de integração no ambiente-alvo.
