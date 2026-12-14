@@ -30,6 +30,26 @@ int main(void)
     assert(gs_filesystem_config_validate(&config) ==
            GS_FILESYSTEM_ERROR_INVALID_ARGUMENT);
     config.mount_proc = 0;
+
+    /* A private procfs owns /proc; reject overlapping mounts and cwd paths. */
+    config.mount_proc = 1;
+    config.working_directory = "proc";
+    assert(gs_filesystem_config_validate(&config) ==
+           GS_FILESYSTEM_ERROR_INVALID_ARGUMENT);
+    config.working_directory = "proc/self";
+    assert(gs_filesystem_config_validate(&config) ==
+           GS_FILESYSTEM_ERROR_INVALID_ARGUMENT);
+    config.working_directory = "workspace";
+    mounts[0].destination = "proc";
+    assert(gs_filesystem_config_validate(&config) ==
+           GS_FILESYSTEM_ERROR_INVALID_ARGUMENT);
+    mounts[0].destination = "proc/self";
+    assert(gs_filesystem_config_validate(&config) ==
+           GS_FILESYSTEM_ERROR_INVALID_ARGUMENT);
+    mounts[0].destination = "input";
+    config.mount_proc = 0;
+    assert(gs_filesystem_config_validate(&config) == GS_FILESYSTEM_OK);
+
     /* Empty mount plans need no mount privilege and still exercise state. */
     {
         gs_filesystem_config_t empty_config = config;
