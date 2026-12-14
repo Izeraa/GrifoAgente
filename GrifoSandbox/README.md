@@ -21,7 +21,8 @@ O Sandbox usará diretórios reais para rootfs, sessões, temporários e volumes
 - Resource Manager para cgroups v2 em hierarquia previamente delegada.
 - Namespace Manager para mount, network, IPC e UTS.
 - User Namespace Manager com mapeamento UID/GID pelo pai antes de liberar o filho.
-- Security Manager inicial opt-in: no_new_privs, remoção de capabilities e perfil seccomp denylist.\n- FD Manager inicial: fecha descritores herdados acima de stderr antes de exec, usando close_range com fallback por RLIMIT_NOFILE.
+- Security Manager inicial opt-in: no_new_privs, remoção de capabilities e perfil seccomp denylist.
+- FD Manager inicial: fecha descritores herdados acima de stderr antes de exec, usando close_range com fallback por RLIMIT_NOFILE.
 - Filesystem Manager parcial: validação e resolução por descritores; bind mounts read-only por padrão, read-write explícito e tmpfs limitado com rollback inicial. `gs_process_run_with_filesystem()` integra a preparação dos mounts e cwd no filho antes de exec; `pivot_root` e desmontagem da raiz antiga possuem implementação inicial, ainda sem validação privilegiada abrangente.
 - SQLite próprio planejado para estado e pilha LIFO.
 - Compartilhamento de ambiente entre IAs com permissões e auditoria.
