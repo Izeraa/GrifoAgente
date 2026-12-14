@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <signal.h>
 #include <sched.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -165,6 +166,156 @@ static void test_sigkill_after_grace_for_ignoring_descendant(void)
 }
 
 
+
+static int run_namespace_hold_helper(int ready_fd, int heartbeat_fd)
+{
+    char value = 'R';
+    struct timespec delay = {0, 500000000L};
+    if (write(ready_fd, &value, 1) != 1) return 20;
+    close(ready_fd);
+    while (nanosleep(&delay, &delay) != 0 && errno == EINTR) { }
+    value = 'H';
+    if (write(heartbeat_fd, &value, 1) != 1) return 21;
+    close(heartbeat_fd);
+    for (;;) pause();
+}
+
+static int wait_for_byte(int fd, char expected, int timeout_ms)
+{
+    struct pollfd descriptor;
+    char value = 0;
+    int ready;
+    descriptor.fd = fd;
+    descriptor.events = POLLIN | POLLHUP;
+    descriptor.revents = 0;
+    do { ready = poll(&descriptor, 1, timeout_ms); }
+    while (ready < 0 && errno == EINTR);
+    if (ready != 1 || !(descriptor.revents & POLLIN)) return 0;
+    return read(fd, &value, 1) == 1 && value == expected;
+}
+
+static void test_parallel_pid_namespace_independence(const char *self_path)
+{
+    int ready_a[2], alive_a[2], ready_b[2], alive_b[2];
+    pid_t init_a, init_b;
+    int status_a = 0, status_b = 0;
+    char fd_ready[32], fd_alive[32];
+    char *end = NULL;
+    gs_pid_config_t config = {100};
+
+    assert(pipe(ready_a) == 0);
+    assert(pipe(alive_a) == 0);
+    assert(pipe(ready_b) == 0);
+    assert(pipe(alive_b) == 0);
+
+    if (unshare(CLONE_NEWPID) != 0) {
+        int denied = errno == EPERM || errno == EACCES || errno == ENOSYS ||
+                     errno == EINVAL;
+        close(ready_a[0]); close(ready_a[1]);
+        close(alive_a[0]); close(alive_a[1]);
+        close(ready_b[0]); close(ready_b[1]);
+        close(alive_b[0]); close(alive_b[1]);
+        if (denied) {
+            puts("SKIP parallel namespace independence (host denied PID namespace)");
+            return;
+        }
+        assert(!"first unshare(CLONE_NEWPID) failed unexpectedly");
+    }
+
+    init_a = fork();
+    assert(init_a >= 0);
+    if (init_a == 0) {
+        const char *command[5];
+        close(ready_a[0]); close(alive_a[0]);
+        close(ready_b[0]); close(ready_b[1]);
+        close(alive_b[0]); close(alive_b[1]);
+        (void)snprintf(fd_ready, sizeof(fd_ready), "%d", ready_a[1]);
+        (void)snprintf(fd_alive, sizeof(fd_alive), "%d", alive_a[1]);
+        command[0] = self_path;
+        command[1] = "--namespace-hold";
+        command[2] = fd_ready;
+        command[3] = fd_alive;
+        command[4] = NULL;
+        {
+            gs_pid_result_t result = {0};
+            int ok = gs_pid_manager_supervise(command, &config, &result) ==
+                         GS_PID_OK &&
+                     result.exit_code == 128 + SIGTERM &&
+                     result.descendants_reaped;
+            close(ready_a[1]); close(alive_a[1]);
+            _exit(ok ? 0 : 30);
+        }
+    }
+    close(ready_a[1]); close(alive_a[1]);
+
+    if (unshare(CLONE_NEWPID) != 0) {
+        int denied = errno == EPERM || errno == EACCES || errno == ENOSYS ||
+                     errno == EINVAL;
+        (void)kill(init_a, SIGTERM);
+        (void)waitpid(init_a, &status_a, 0);
+        close(ready_a[0]); close(alive_a[0]);
+        close(ready_b[0]); close(ready_b[1]);
+        close(alive_b[0]); close(alive_b[1]);
+        if (denied) {
+            puts("SKIP parallel namespace independence (second PID namespace denied)");
+            return;
+        }
+        assert(!"second unshare(CLONE_NEWPID) failed unexpectedly");
+    }
+
+    init_b = fork();
+    assert(init_b >= 0);
+    if (init_b == 0) {
+        const char *command[5];
+        close(ready_b[0]); close(alive_b[0]);
+        close(ready_a[0]); close(alive_a[0]);
+        (void)snprintf(fd_ready, sizeof(fd_ready), "%d", ready_b[1]);
+        (void)snprintf(fd_alive, sizeof(fd_alive), "%d", alive_b[1]);
+        command[0] = self_path;
+        command[1] = "--namespace-hold";
+        command[2] = fd_ready;
+        command[3] = fd_alive;
+        command[4] = NULL;
+        {
+            gs_pid_result_t result = {0};
+            int ok = gs_pid_manager_supervise(command, &config, &result) ==
+                         GS_PID_OK &&
+                     result.exit_code == 128 + SIGTERM &&
+                     result.descendants_reaped;
+            close(ready_b[1]); close(alive_b[1]);
+            _exit(ok ? 0 : 31);
+        }
+    }
+    close(ready_b[1]); close(alive_b[1]);
+
+    assert(wait_for_byte(ready_a[0], 'R', 3000));
+    assert(wait_for_byte(ready_b[0], 'R', 3000));
+
+    /* Terminate only namespace A. Namespace B must still complete its heartbeat. */
+    assert(kill(init_a, SIGTERM) == 0);
+    {
+        pid_t waited;
+        do { waited = waitpid(init_a, &status_a, 0); }
+        while (waited < 0 && errno == EINTR);
+        assert(waited == init_a);
+    }
+    assert(WIFEXITED(status_a) && WEXITSTATUS(status_a) == 0);
+    assert(wait_for_byte(alive_b[0], 'H', 3000));
+    assert(kill(init_b, 0) == 0);
+
+    assert(kill(init_b, SIGTERM) == 0);
+    {
+        pid_t waited;
+        do { waited = waitpid(init_b, &status_b, 0); }
+        while (waited < 0 && errno == EINTR);
+        assert(waited == init_b);
+    }
+    assert(WIFEXITED(status_b) && WEXITSTATUS(status_b) == 0);
+
+    close(ready_a[0]); close(alive_a[0]);
+    close(ready_b[0]); close(alive_b[0]);
+}
+
 static int run_escaped_descendant_helper(int report_fd)
 {
     int ready_pipe[2];
@@ -252,6 +403,17 @@ static void test_pid_namespace_kills_escaped_descendant(const char *self_path)
 
 int main(int argc, char **argv)
 {
+    if (argc == 4 && strcmp(argv[1], "--namespace-hold") == 0) {
+        char *ready_end = NULL, *alive_end = NULL;
+        long ready_fd = strtol(argv[2], &ready_end, 10);
+        long alive_fd = strtol(argv[3], &alive_end, 10);
+        if (ready_end == argv[2] || *ready_end != '\\0' ||
+            alive_end == argv[3] || *alive_end != '\\0' ||
+            ready_fd < 0 || ready_fd > 1048576 ||
+            alive_fd < 0 || alive_fd > 1048576)
+            return 22;
+        return run_namespace_hold_helper((int)ready_fd, (int)alive_fd);
+    }
     if (argc == 3 && strcmp(argv[1], "--escaped-descendant-helper") == 0) {
         char *end = NULL;
         long fd = strtol(argv[2], &end, 10);
@@ -291,6 +453,7 @@ int main(int argc, char **argv)
     test_signal_forwarding_and_descendant_cleanup();
     test_sigkill_after_grace_for_ignoring_descendant();
     test_pid_namespace_kills_escaped_descendant(argv[0]);
+    test_parallel_pid_namespace_independence(argv[0]);
 
     puts("test_pid_manager: all tests passed");
     return 0;
