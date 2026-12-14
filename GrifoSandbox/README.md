@@ -1,6 +1,6 @@
 # Grifo Sandbox
 
-**Estado:** Core, Process Manager, controles iniciais de execução e Resource Manager cgroups v2 implementados; associação do processo ao cgroup antes de exec disponível; isolamento completo de contêiner ainda não implementado.
+**Estado:** Core, Process Manager, Resource Manager cgroups v2 e Namespace Manager inicial implementados; associação ao cgroup e entrada nos namespaces ocorrem antes de exec; isolamento completo de contêiner ainda não implementado.
 
 O Grifo Sandbox é um projeto autocontido de execução controlada e, futuramente, isolada de ambientes e comandos para IAs e aplicações. Ele poderá ser utilizado pelo Grifo Agent, MuseCpp e projetos independentes.
 
@@ -109,9 +109,10 @@ Implementado:
 - Limite opcional de captura por fluxo, com descarte controlado do excedente.
 - Resource Manager inicial para cgroups v2: criação de grupo, configuração de `memory.max` e `cpu.max`, associação manual de PID e leitura inicial de métricas.
 - API integrada que mantém o filho bloqueado, associa seu PID ao cgroup e só então libera a execução.
-- Testes automatizados escritos para Core, Process Manager e validação de argumentos do Resource Manager.
+- Testes automatizados escritos para Core, Process Manager, Namespace Manager e validação de argumentos do Resource Manager.
 
 Ainda não implementado ou validado:
+- Testes reais de criação de namespaces com permissões controladas.
 - Compilação e execução da suíte no ambiente-alvo.
 - Teste positivo da integração em hierarquia cgroups v2 delegada.
 - Verificação real de limites de memória/CPU e métricas.
@@ -123,4 +124,4 @@ Ainda não implementado ou validado:
 
 A existência dos testes não significa que tenham sido compilados ou executados neste ambiente. Cada recurso só deve ser marcado como validado após compilação, execução dos testes e registro das evidências.
 
-Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
+Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
