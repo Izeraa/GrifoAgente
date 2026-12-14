@@ -45,7 +45,7 @@ static int path_uses_old_root_name(const char *path)
     return path != NULL &&
            strncmp(path, GS_FILESYSTEM_OLD_ROOT_DIRECTORY,
                    reserved_length) == 0 &&
-           (path[reserved_length] == '\\0' ||
+           (path[reserved_length] == '\0' ||
             path[reserved_length] == '/');
 }
 
