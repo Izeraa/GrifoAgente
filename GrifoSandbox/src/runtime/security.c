@@ -27,7 +27,7 @@ static int drop_capabilities(void)
     if (syscall(SYS_capget, &header, current) != 0)
         return -1;
 
-    has_setpcap = (current[CAP_SETPCAP / 32].permitted &
+    has_setpcap = (current[CAP_SETPCAP / 32].effective &
                    (1u << (CAP_SETPCAP % 32))) != 0;
     if (has_setpcap) {
         for (cap = 0; cap <= CAP_LAST_CAP; ++cap) {
