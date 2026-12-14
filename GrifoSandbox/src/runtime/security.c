@@ -104,6 +104,54 @@ static int install_syscall_denylist(void)
 #ifdef __NR_open_by_handle_at
         DENY_SYSCALL(__NR_open_by_handle_at),
 #endif
+/* Modern interfaces that can expand kernel attack surface or bypass
+ * older mount/syscall restrictions. Keep these conditional for older libc
+ * and kernel header combinations. */
+#ifdef __NR_open_tree
+        DENY_SYSCALL(__NR_open_tree),
+#endif
+#ifdef __NR_move_mount
+        DENY_SYSCALL(__NR_move_mount),
+#endif
+#ifdef __NR_fsopen
+        DENY_SYSCALL(__NR_fsopen),
+#endif
+#ifdef __NR_fsconfig
+        DENY_SYSCALL(__NR_fsconfig),
+#endif
+#ifdef __NR_fsmount
+        DENY_SYSCALL(__NR_fsmount),
+#endif
+#ifdef __NR_fspick
+        DENY_SYSCALL(__NR_fspick),
+#endif
+#ifdef __NR_mount_setattr
+        DENY_SYSCALL(__NR_mount_setattr),
+#endif
+#ifdef __NR_perf_event_open
+        DENY_SYSCALL(__NR_perf_event_open),
+#endif
+#ifdef __NR_userfaultfd
+        DENY_SYSCALL(__NR_userfaultfd),
+#endif
+#ifdef __NR_io_uring_setup
+        DENY_SYSCALL(__NR_io_uring_setup),
+#endif
+#ifdef __NR_io_uring_register
+        DENY_SYSCALL(__NR_io_uring_register),
+#endif
+#ifdef __NR_io_uring_enter
+        DENY_SYSCALL(__NR_io_uring_enter),
+#endif
+#ifdef __NR_process_vm_readv
+        DENY_SYSCALL(__NR_process_vm_readv),
+#endif
+#ifdef __NR_process_vm_writev
+        DENY_SYSCALL(__NR_process_vm_writev),
+#endif
+#ifdef __NR_pidfd_getfd
+        DENY_SYSCALL(__NR_pidfd_getfd),
+#endif
 #ifdef __NR_reboot
         DENY_SYSCALL(__NR_reboot),
 #endif
