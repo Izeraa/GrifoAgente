@@ -7,6 +7,7 @@
 #include <linux/seccomp.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -14,12 +15,25 @@
 #define CAP_LAST_CAP 40
 #endif
 #define DENY_SYSCALL(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (nr), 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA))
+static int capability_last(void)
+{
+    FILE *stream = fopen("/proc/sys/kernel/cap_last_cap", "r");
+    int value = CAP_LAST_CAP;
+    if (stream != NULL) {
+        if (fscanf(stream, "%d", &value) != 1 || value < 0 || value > 63)
+            value = CAP_LAST_CAP;
+        fclose(stream);
+    }
+    return value;
+}
+
 static int drop_capabilities(void)
 {
     struct __user_cap_header_struct header;
     struct __user_cap_data_struct current[2] = {{0,0,0},{0,0,0}};
     struct __user_cap_data_struct empty[2] = {{0,0,0},{0,0,0}};
     int cap;
+    int last_cap = capability_last();
     int has_setpcap;
 
     header.version = _LINUX_CAPABILITY_VERSION_3;
@@ -30,7 +44,7 @@ static int drop_capabilities(void)
     has_setpcap = (current[CAP_SETPCAP / 32].effective &
                    (1u << (CAP_SETPCAP % 32))) != 0;
     if (has_setpcap) {
-        for (cap = 0; cap <= CAP_LAST_CAP; ++cap) {
+        for (cap = 0; cap <= last_cap; ++cap) {
             if (prctl(PR_CAPBSET_DROP, cap, 0, 0, 0) != 0)
                 return -1;
         }
@@ -56,6 +70,10 @@ static int install_syscall_denylist(void)
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,audit_arch,1,0),
         BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_KILL_PROCESS),
         BPF_STMT(BPF_LD|BPF_W|BPF_ABS,(uint32_t)offsetof(struct seccomp_data,nr)),
+#if defined(__x86_64__)
+        BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 0x40000000u, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+#endif
 #ifdef __NR_mount
         DENY_SYSCALL(__NR_mount),
 #endif
