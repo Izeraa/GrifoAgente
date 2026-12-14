@@ -42,7 +42,8 @@ GrifoSandbox/
 │       ├── core.h
 │       ├── process.h
 │       ├── resource.h
-│       └── namespace.h
+│       ├── namespace.h
+│       └── user_namespace.h
 ├── src/
 │   ├── core/
 │   │   └── runtime.c
