@@ -34,12 +34,14 @@ GrifoSandbox/
 ├── include/
 │   └── grifo_sandbox/
 │       ├── core.h
-│       └── process.h
+│       ├── process.h
+│       └── resource.h
 ├── src/
 │   ├── core/
 │   │   └── runtime.c
 │   └── runtime/
-│       └── process.c
+│       ├── process.c
+│       └── resource.c
 ├── tests/
 │   ├── test_core.c
 │   └── test_process.c
@@ -89,4 +91,4 @@ Ainda não implementado:
 
 A existência dos testes não significa que tenham sido executados neste ambiente. Cada recurso só deve ser marcado como validado após compilação, execução dos testes e registro das evidências.
 
-Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md) e [o roadmap](docs/roadmap/ROADMAP.md).
+Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
