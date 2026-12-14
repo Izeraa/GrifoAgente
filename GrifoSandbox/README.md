@@ -1,6 +1,6 @@
 # Grifo Sandbox
 
-**Estado:** Core e Process Manager iniciais implementados; Execution Control inicial implementado; isolamento de contêiner ainda não implementado.
+**Estado:** Core e Process Manager iniciais implementados; Execution Control e Resource Manager iniciais implementados; integração completa e isolamento de contêiner ainda não implementados.
 
 O Grifo Sandbox é um projeto autocontido de execução controlada e, futuramente, isolada de ambientes e comandos para IAs e aplicações. Ele poderá ser utilizado pelo Grifo Agent, MuseCpp e projetos independentes.
 
@@ -65,7 +65,7 @@ make test
 make clean
 ```
 
-O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona, captura stdout/stderr e aplica limites opcionais de tempo e saída.
+O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona, captura stdout/stderr e aplica limites opcionais de tempo e saída. O Resource Manager administra grupos cgroups v2 em uma hierarquia previamente delegada.
 
 ## Estado e evidências
 
@@ -75,10 +75,13 @@ Implementado:
 - Grupo de processos próprio por execução.
 - Timeout opcional e encerramento do grupo ao expirar.
 - Limite opcional de captura por fluxo, com descarte controlado do excedente.
-- Testes automatizados escritos para Core e Process Manager.
+- Resource Manager inicial para cgroups v2: criação de grupo, limites memory.max/cpu.max, associação de PID e leitura de métricas.
+- Testes automatizados escritos para Core, Process Manager e validação de argumentos do Resource Manager.
 
 Ainda não implementado:
-- Isolamento de filesystem, namespaces, cgroups e seccomp.
+- Integração automática entre Process Manager e Resource Manager, incluindo associação ao cgroup antes de exec.
+- Isolamento de filesystem, namespaces e seccomp.
+- Validação de limites cgroups em ambiente delegado.
 - Limites reais de memória e CPU.
 - API IPC/HTTP para clientes.
 - SQLite, pilha LIFO e persistência.
