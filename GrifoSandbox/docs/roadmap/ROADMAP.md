@@ -20,14 +20,14 @@
 - [ ] Revisar comportamento de descendentes que escapem do grupo de processos.
 
 ## Etapa 2 — Isolamento
-- [ ] Namespaces e filesystem isolado.
+- [x] API inicial para mount, network, IPC e UTS namespaces no processo filho.\n- [ ] User namespace e mapeamento UID/GID.\n- [ ] PID namespace com init/reaper interno.\n- [ ] Montagem de root filesystem e filesystem isolado.
 - [x] API inicial para limites de memória e CPU via cgroups v2 em hierarquia delegada.
 - [x] Leitura inicial de métricas de memória, CPU e eventos OOM.
 - [x] Associação do processo ao cgroup antes de exec, por handshake pai/filho.
 - [ ] Testes de integração dos limites em cgroup v2 delegado.
 - [ ] Redução de privilégios e capacidades.
 - [ ] Política seccomp.
-- [ ] Testes negativos de isolamento e acesso ao hospedeiro.
+- [ ] Testes negativos de isolamento e acesso ao hospedeiro.\n- [ ] Testes de integração dos namespaces com permissões controladas.
 
 ## Etapa 3 — API e ambientes persistentes
 - [ ] API local autenticada/autorizada.
