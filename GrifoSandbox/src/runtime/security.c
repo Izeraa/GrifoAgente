@@ -39,11 +39,7 @@ static int drop_capabilities(void)
     if (syscall(SYS_capset, &header, empty) != 0)
         return -1;
 
-#ifdef PR_CAP_AMBIENT
-    if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) != 0 &&
-        errno != EINVAL && errno != EOPNOTSUPP)
-        return -1;
-#endif
+    /* Clearing permitted and inheritable sets also clears ambient capabilities. */
     return 0;
 }
 static int install_syscall_denylist(void)
