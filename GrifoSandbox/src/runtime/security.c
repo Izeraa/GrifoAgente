@@ -17,19 +17,32 @@
 static int drop_capabilities(void)
 {
     struct __user_cap_header_struct header;
-    struct __user_cap_data_struct data[2] = {{0,0,0},{0,0,0}};
+    struct __user_cap_data_struct current[2] = {{0,0,0},{0,0,0}};
+    struct __user_cap_data_struct empty[2] = {{0,0,0},{0,0,0}};
     int cap;
-    for (cap=0; cap<=CAP_LAST_CAP; ++cap) {
-        if (prctl(PR_CAPBSET_DROP,cap,0,0,0)!=0) {
-            if (errno!=EPERM) return -1;
-            if (prctl(PR_CAPBSET_READ,cap,0,0,0)!=0) return -1;
+    int has_setpcap;
+
+    header.version = _LINUX_CAPABILITY_VERSION_3;
+    header.pid = 0;
+    if (syscall(SYS_capget, &header, current) != 0)
+        return -1;
+
+    has_setpcap = (current[CAP_SETPCAP / 32].permitted &
+                   (1u << (CAP_SETPCAP % 32))) != 0;
+    if (has_setpcap) {
+        for (cap = 0; cap <= CAP_LAST_CAP; ++cap) {
+            if (prctl(PR_CAPBSET_DROP, cap, 0, 0, 0) != 0)
+                return -1;
         }
     }
-    header.version=_LINUX_CAPABILITY_VERSION_3; header.pid=0;
-    if (syscall(SYS_capset,&header,data)!=0) return -1;
+
+    if (syscall(SYS_capset, &header, empty) != 0)
+        return -1;
+
 #ifdef PR_CAP_AMBIENT
-    if (prctl(PR_CAP_AMBIENT,PR_CAP_AMBIENT_CLEAR_ALL,0,0,0)!=0 &&
-        errno!=EINVAL && errno!=EOPNOTSUPP) return -1;
+    if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) != 0 &&
+        errno != EINVAL && errno != EOPNOTSUPP)
+        return -1;
 #endif
     return 0;
 }
@@ -110,7 +123,7 @@ gs_security_status_t gs_security_config_validate(const gs_security_config_t *con
 {
     if (config==NULL || (config->flags & ~GS_SECURITY_SUPPORTED_MASK)!=0)
         return GS_SECURITY_ERROR_INVALID_ARGUMENT;
-    if ((config->flags & GS_SECURITY_RESTRICT_SYSCALLS)!=0 &&
+    if ((config->flags & (GS_SECURITY_RESTRICT_SYSCALLS | GS_SECURITY_DROP_CAPABILITIES))!=0 &&
         (config->flags & GS_SECURITY_NO_NEW_PRIVS)==0)
         return GS_SECURITY_ERROR_INVALID_ARGUMENT;
     return GS_SECURITY_OK;
