@@ -53,9 +53,15 @@ int main(void)
     config.working_directory = "../host";
     assert(gs_filesystem_config_validate(&config) ==
            GS_FILESYSTEM_ERROR_UNSAFE_PATH);
+    config.working_directory = GS_FILESYSTEM_OLD_ROOT_DIRECTORY;
+    assert(gs_filesystem_config_validate(&config) ==
+           GS_FILESYSTEM_ERROR_UNSAFE_PATH);
     config.working_directory = "workspace";
 
     mounts[0].destination = "../escape";
+    assert(gs_filesystem_config_validate(&config) ==
+           GS_FILESYSTEM_ERROR_UNSAFE_PATH);
+    mounts[0].destination = GS_FILESYSTEM_OLD_ROOT_DIRECTORY "/nested";
     assert(gs_filesystem_config_validate(&config) ==
            GS_FILESYSTEM_ERROR_UNSAFE_PATH);
     mounts[0].destination = "input";
@@ -112,6 +118,14 @@ int main(void)
 
     /* Open and create root-relative directories without following symlinks. */
     assert(gs_filesystem_root_open(real_path, &root) == GS_FILESYSTEM_OK);
+    /* The pivot helper owns a reserved put_old directory and never reuses
+       an existing path supplied by the rootfs author. */
+    assert(gs_filesystem_prepare_pivot_root(&root) == GS_FILESYSTEM_OK);
+    assert(gs_filesystem_prepare_pivot_root(&root) ==
+           GS_FILESYSTEM_ERROR_UNSAFE_PATH);
+    assert(gs_filesystem_cleanup_pivot_root(&root) == GS_FILESYSTEM_OK);
+    assert(gs_filesystem_cleanup_pivot_root(&root) == GS_FILESYSTEM_OK);
+
     assert(gs_filesystem_root_open_directory(&root, "new/workspace", 1,
                                               0700, &directory_fd) ==
            GS_FILESYSTEM_OK);
