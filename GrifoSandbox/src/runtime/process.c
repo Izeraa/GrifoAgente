@@ -94,11 +94,15 @@ void gs_process_result_free(gs_process_result_t *result)
 
 static gs_process_status_t process_run_internal(
     const gs_process_spec_t *spec, gs_resource_group_t *group,
-    const gs_namespace_config_t *namespaces, gs_process_result_t *result)
+    const gs_namespace_config_t *namespaces,
+    const gs_user_namespace_config_t *user_namespace,
+    gs_process_result_t *result)
 {
     int out_pipe[2] = {-1, -1}, err_pipe[2] = {-1, -1};
     int gate_pipe[2] = {-1, -1};
+    int user_pipe[2] = {-1, -1};
     int needs_gate = group != NULL;
+    int needs_user_gate = user_namespace != NULL;
     pid_t pid;
     int child_status = 0, out_open = 1, err_open = 1;
     int failed = 0, timed_out = 0, truncated = 0, child_reaped = 0;
@@ -109,7 +113,9 @@ static gs_process_status_t process_run_internal(
     if (!valid_spec(spec) || result == NULL ||
         (group != NULL && (!group->active || group->group_fd < 0)) ||
         (namespaces != NULL &&
-         gs_namespace_config_validate(namespaces) != GS_NAMESPACE_OK))
+         gs_namespace_config_validate(namespaces) != GS_NAMESPACE_OK) ||
+        (user_namespace != NULL &&
+         gs_user_namespace_config_validate(user_namespace) != GS_USER_NAMESPACE_OK))
         return GS_PROCESS_ERROR_INVALID_ARGUMENT;
     memset(result, 0, sizeof(*result));
     result->exit_code = -1;
@@ -121,10 +127,12 @@ static gs_process_status_t process_run_internal(
     }
 
     if (pipe(out_pipe) != 0 || pipe(err_pipe) != 0 ||
-        (needs_gate && socketpair(AF_UNIX, SOCK_STREAM, 0, gate_pipe) != 0)) {
+        (needs_gate && socketpair(AF_UNIX, SOCK_STREAM, 0, gate_pipe) != 0) ||
+        (needs_user_gate && socketpair(AF_UNIX, SOCK_STREAM, 0, user_pipe) != 0)) {
         close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
         close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
         close_fd(&gate_pipe[0]); close_fd(&gate_pipe[1]);
+        close_fd(&user_pipe[0]); close_fd(&user_pipe[1]);
         return GS_PROCESS_ERROR_SYSTEM;
     }
 
@@ -133,12 +141,14 @@ static gs_process_status_t process_run_internal(
         close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
         close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
         close_fd(&gate_pipe[0]); close_fd(&gate_pipe[1]);
+        close_fd(&user_pipe[0]); close_fd(&user_pipe[1]);
         return GS_PROCESS_ERROR_SYSTEM;
     }
 
     if (pid == 0) {
         close(out_pipe[0]);
         close(err_pipe[0]);
+        if (needs_user_gate) close(user_pipe[0]);
         (void)setpgid(0, 0);
         if (needs_gate) {
             char release;
@@ -148,6 +158,21 @@ static gs_process_status_t process_run_internal(
                 amount = read(gate_pipe[1], &release, 1);
             } while (amount < 0 && errno == EINTR);
             close(gate_pipe[1]);
+            if (amount != 1 || release != 'G') _exit(125);
+        }
+        if (needs_user_gate) {
+            char ready = 'U', release;
+            ssize_t amount;
+            if (gs_user_namespace_enter() != GS_USER_NAMESPACE_OK)
+                _exit(125);
+            do {
+                amount = send(user_pipe[1], &ready, 1, MSG_NOSIGNAL);
+            } while (amount < 0 && errno == EINTR);
+            if (amount != 1) _exit(125);
+            do {
+                amount = read(user_pipe[1], &release, 1);
+            } while (amount < 0 && errno == EINTR);
+            close(user_pipe[1]);
             if (amount != 1 || release != 'G') _exit(125);
         }
         if (namespaces != NULL &&
@@ -166,6 +191,7 @@ static gs_process_status_t process_run_internal(
     }
 
     (void)setpgid(pid, pid);
+    if (needs_user_gate) close_fd(&user_pipe[1]);
     if (needs_gate) {
         char release = 'G';
         ssize_t amount;
@@ -174,6 +200,7 @@ static gs_process_status_t process_run_internal(
         attach_status = gs_resource_group_attach(group, pid);
         if (attach_status != GS_RESOURCE_OK) {
             close_fd(&gate_pipe[0]);
+            close_fd(&user_pipe[0]);
             close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
             close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
             reap_child(pid);
@@ -183,6 +210,37 @@ static gs_process_status_t process_run_internal(
             amount = send(gate_pipe[0], &release, 1, MSG_NOSIGNAL);
         } while (amount < 0 && errno == EINTR);
         close_fd(&gate_pipe[0]);
+        if (amount != 1) {
+            kill_process_group(pid);
+            close_fd(&user_pipe[0]);
+            close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
+            close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
+            reap_child(pid);
+            return GS_PROCESS_ERROR_SYSTEM;
+        }
+    }
+
+    if (needs_user_gate) {
+        char ready;
+        char release = 'G';
+        ssize_t amount;
+        do {
+            amount = recv(user_pipe[0], &ready, 1, 0);
+        } while (amount < 0 && errno == EINTR);
+        if (amount != 1 || ready != 'U' ||
+            gs_user_namespace_map_process(pid, user_namespace) !=
+                GS_USER_NAMESPACE_OK) {
+            kill_process_group(pid);
+            close_fd(&user_pipe[0]);
+            close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
+            close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
+            reap_child(pid);
+            return GS_PROCESS_ERROR_SYSTEM;
+        }
+        do {
+            amount = send(user_pipe[0], &release, 1, MSG_NOSIGNAL);
+        } while (amount < 0 && errno == EINTR);
+        close_fd(&user_pipe[0]);
         if (amount != 1) {
             kill_process_group(pid);
             close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
@@ -318,7 +376,7 @@ static gs_process_status_t process_run_internal(
 gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
                                    gs_process_result_t *result)
 {
-    return process_run_internal(spec, NULL, NULL, result);
+    return process_run_internal(spec, NULL, NULL, NULL, result);
 }
 
 gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
@@ -326,7 +384,7 @@ gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
                                             gs_process_result_t *result)
 {
     if (group == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
-    return process_run_internal(spec, group, NULL, result);
+    return process_run_internal(spec, group, NULL, NULL, result);
 }
 
 gs_process_status_t gs_process_run_with_namespaces(
@@ -334,7 +392,17 @@ gs_process_status_t gs_process_run_with_namespaces(
     const gs_namespace_config_t *namespaces, gs_process_result_t *result)
 {
     if (namespaces == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
-    return process_run_internal(spec, group, namespaces, result);
+    return process_run_internal(spec, group, namespaces, NULL, result);
+}
+
+gs_process_status_t gs_process_run_with_user_namespace(
+    const gs_process_spec_t *spec, gs_resource_group_t *group,
+    const gs_namespace_config_t *namespaces,
+    const gs_user_namespace_config_t *user_namespace,
+    gs_process_result_t *result)
+{
+    if (user_namespace == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
+    return process_run_internal(spec, group, namespaces, user_namespace, result);
 }
 
 const char *gs_process_status_string(gs_process_status_t status)
