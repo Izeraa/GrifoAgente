@@ -50,6 +50,8 @@ typedef struct gs_filesystem_config {
     const char *working_directory;
     const gs_filesystem_mount_t *mounts;
     size_t mount_count;
+    /* Mount a private procfs at /proc after entering the PID namespace. */
+    int mount_proc;
 } gs_filesystem_config_t;
 
 /* Open directory handle pinned to a validated rootfs path. */
@@ -58,7 +60,7 @@ typedef struct gs_filesystem_root {
     int active;
 } gs_filesystem_root_t;
 
-#define GS_FILESYSTEM_CONFIG_INIT { NULL, NULL, NULL, 0 }
+#define GS_FILESYSTEM_CONFIG_INIT { NULL, NULL, NULL, 0, 0 }
 #define GS_FILESYSTEM_ROOT_INIT { -1, 0 }
 
 /*
@@ -142,6 +144,12 @@ gs_filesystem_status_t gs_filesystem_pivot_root(
 /* Remove the reserved directory if it remains after child termination. */
 gs_filesystem_status_t gs_filesystem_cleanup_pivot_root(
     const gs_filesystem_root_t *root);
+
+/*
+ * Mount procfs at /proc. Call only from the first process (PID 1) inside
+ * the target PID namespace, after pivot_root and after preparing /proc.
+ */
+gs_filesystem_status_t gs_filesystem_mount_proc(void);
 
 /* Close a root handle and reset it to GS_FILESYSTEM_ROOT_INIT. */
 void gs_filesystem_root_close(gs_filesystem_root_t *root);
