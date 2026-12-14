@@ -22,6 +22,8 @@ int main(void)
     const char *sleep_cmd[] = {"/bin/sh", "-c", "sleep 2", NULL};
     const char *closed_pipes_sleep[] = {"/bin/sh", "-c", "exec 1>&- 2>&-; sleep 2", NULL};
     const char *large[] = {"/bin/sh", "-c", "printf 1234567890", NULL};
+    const char *check_pid1_parent[] = {"/bin/sh", "-c", "test \"$PPID\" -eq 1", NULL};
+    gs_namespace_config_t pid_ns = { GS_NAMESPACE_PID };
     gs_process_spec_t spec = {echo, NULL, 0, 0};
     gs_security_config_t security = {
         GS_SECURITY_NO_NEW_PRIVS | GS_SECURITY_DROP_CAPABILITIES |
@@ -256,6 +258,21 @@ int main(void)
 
     spec.argv = closed_pipes_sleep;
     assert(gs_process_run(&spec, &result) == GS_PROCESS_OK && result.timed_out);
+    gs_process_result_free(&result);
+
+    /*
+     * PID namespace integration: the workload must see the Grifo init as
+     * its parent (PID 1). Exit 125 means the host denied namespace creation.
+     */
+    spec.argv = check_pid1_parent;
+    assert(gs_process_run_with_namespaces(&spec, NULL, &pid_ns, &result) ==
+           GS_PROCESS_OK);
+    if (result.exit_code == 125) {
+        puts("test_process: SKIP PID namespace (kernel/host denied unshare)");
+    } else {
+        assert(result.exit_code == 0);
+        puts("test_process: PID namespace init/reaper integration passed");
+    }
     gs_process_result_free(&result);
 
     puts("test_process: all tests passed");
