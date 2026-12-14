@@ -1,6 +1,6 @@
 # Grifo Sandbox
 
-**Estado:** Core e Process Manager iniciais implementados; Execution Control e Resource Manager iniciais implementados; integração completa e isolamento de contêiner ainda não implementados.
+**Estado:** Core, Process Manager e controles iniciais de execução implementados; Resource Manager inicial para cgroups v2 implementado; integração automática e isolamento de contêiner ainda não implementados.
 
 O Grifo Sandbox é um projeto autocontido de execução controlada e, futuramente, isolada de ambientes e comandos para IAs e aplicações. Ele poderá ser utilizado pelo Grifo Agent, MuseCpp e projetos independentes.
 
@@ -17,8 +17,9 @@ Código, módulos, dependências, configurações, bancos de dados, testes e doc
 - API independente da linguagem usada pelo cliente.
 - Integração planejada com recursos Linux, incluindo namespaces e cgroups.
 - Filesystem temporário e ambientes persistentes durante a sessão.
-- Execução planejada de comandos com captura de stdout, stderr e código de saída.
+- Execução de comandos com captura de stdout, stderr e código de saída.
 - Controle inicial de timeout e limite de saída por fluxo.
+- Resource Manager para cgroups v2 em hierarquia previamente delegada.
 - SQLite próprio para estado e pilha de execução LIFO, a ser implementado após definição do contrato.
 - Compartilhamento controlado de um ambiente entre IAs do mesmo projeto.
 - Segurança, limites de recursos e rastreabilidade desde o início.
@@ -44,14 +45,16 @@ GrifoSandbox/
 │       └── resource.c
 ├── tests/
 │   ├── test_core.c
-│   └── test_process.c
+│   ├── test_process.c
+│   └── test_resource.c
 ├── build/                 # gerado localmente; ignorado pelo Git
 └── docs/
     ├── architecture/
     ├── modules/
     │   ├── CORE.md
     │   ├── PROCESS_MANAGER.md
-    │   └── EXECUTION_CONTROL.md
+    │   ├── EXECUTION_CONTROL.md
+    │   └── RESOURCE_MANAGER.md
     └── roadmap/
 ```
 
@@ -77,18 +80,18 @@ Implementado:
 - Grupo de processos próprio por execução.
 - Timeout opcional e encerramento do grupo ao expirar.
 - Limite opcional de captura por fluxo, com descarte controlado do excedente.
-- Resource Manager inicial para cgroups v2: criação de grupo, limites memory.max/cpu.max, associação de PID e leitura de métricas.
+- Resource Manager inicial para cgroups v2: criação de grupo, configuração de `memory.max` e `cpu.max`, associação manual de PID e leitura inicial de métricas.
 - Testes automatizados escritos para Core, Process Manager e validação de argumentos do Resource Manager.
 
-Ainda não implementado:
-- Integração automática entre Process Manager e Resource Manager, incluindo associação ao cgroup antes de exec.
+Ainda não implementado ou validado:
+- Associação automática do processo ao cgroup antes de `exec`.
+- Verificação de limites em ambiente cgroups v2 delegado.
 - Isolamento de filesystem, namespaces e seccomp.
-- Validação de limites cgroups em ambiente delegado.
-- Limites reais de memória e CPU.
+- Redução de privilégios e política de capacidades.
 - API IPC/HTTP para clientes.
 - SQLite, pilha LIFO e persistência.
 - Compartilhamento multi-IA e controle de permissões.
 
-A existência dos testes não significa que tenham sido executados neste ambiente. Cada recurso só deve ser marcado como validado após compilação, execução dos testes e registro das evidências.
+A existência dos testes não significa que tenham sido compilados ou executados neste ambiente. Cada recurso só deve ser marcado como validado após compilação, execução dos testes e registro das evidências.
 
 Consulte [a fundação arquitetural](docs/architecture/FOUNDATION.md), [o módulo Core](docs/modules/CORE.md), [o Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md) e [o roadmap](docs/roadmap/ROADMAP.md).
