@@ -83,6 +83,7 @@ gs_resource_limits_t limits = {
     .cpu_period_us = 100000
 };
 gs_process_spec_t spec = { argv, NULL, 10000, 1024 * 1024 };
+gs_namespace_config_t ns = { .flags = GS_NAMESPACE_MOUNT | GS_NAMESPACE_NETWORK };
 gs_process_result_t result = {0};
 
 /* Criar o grupo e aplicar limites antes da execução. */
@@ -90,7 +91,7 @@ gs_resource_group_create(delegated_root, "job_001", &group);
 gs_resource_group_set_limits(&group, &limits);
 
 /* O comando só executa depois da associação ao cgroup. */
-gs_process_run_in_group(&spec, &group, &result);
+gs_process_run_with_namespaces(&spec, &group, &ns, &result);
 
 gs_process_result_free(&result);
 gs_resource_group_destroy(&group);
