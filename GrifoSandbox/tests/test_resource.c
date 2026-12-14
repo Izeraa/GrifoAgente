@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include "grifo_sandbox/resource.h"
 
 #include <assert.h>
