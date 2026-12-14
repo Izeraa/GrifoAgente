@@ -112,8 +112,7 @@ int main(void)
     spec.argv = echo;
     assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
     assert(result.exit_code == 0 && result.term_signal == 0);
-    assert(strcmp(result.stdout_data, "Grifo Sandbox
-") == 0);
+    assert(strcmp(result.stdout_data, "Grifo Sandbox\n") == 0);
     assert(result.stderr_size == 0 && !result.timed_out && !result.output_truncated);
     gs_process_result_free(&result);
 
