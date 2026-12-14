@@ -3,6 +3,7 @@
 #include "grifo_sandbox/filesystem.h"
 #include "grifo_sandbox/fd_manager.h"
 #include "grifo_sandbox/security.h"
+#include "grifo_sandbox/pid_manager.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -222,6 +223,39 @@ static gs_process_status_t process_run_internal(
          */
         if (gs_fd_close_from(STDERR_FILENO + 1) != GS_FD_OK)
             _exit(126);
+
+        if (namespaces != NULL &&
+            (namespaces->flags & GS_NAMESPACE_PID) != 0) {
+            pid_t init_pid;
+            int init_status = 0;
+            gs_pid_config_t pid_config = GS_PID_CONFIG_INIT;
+            gs_pid_result_t pid_result;
+
+            /*
+             * gs_namespace_enter() prepared CLONE_NEWPID above. The next
+             * child is PID 1; the launcher remains outside the new PID ns
+             * and waits for the init/reaper to report the workload result.
+             */
+            init_pid = fork();
+            if (init_pid < 0) _exit(126);
+            if (init_pid == 0) {
+                gs_pid_status_t pid_status =
+                    gs_pid_manager_supervise(spec->argv, &pid_config,
+                                             &pid_result);
+                if (pid_status != GS_PID_OK) _exit(126);
+                _exit(pid_result.exit_code < 0 ? 126 : pid_result.exit_code);
+            }
+
+            while (waitpid(init_pid, &init_status, 0) < 0) {
+                if (errno == EINTR) continue;
+                (void)kill(init_pid, SIGKILL);
+                _exit(126);
+            }
+            if (WIFEXITED(init_status)) _exit(WEXITSTATUS(init_status));
+            if (WIFSIGNALED(init_status)) _exit(128 + WTERMSIG(init_status));
+            _exit(126);
+        }
+
         execvp(spec->argv[0], (char *const *)spec->argv);
         _exit(errno == ENOENT ? 127 : 126);
     }
