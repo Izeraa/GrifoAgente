@@ -6,6 +6,7 @@
 #include "grifo_sandbox/namespace.h"
 #include "grifo_sandbox/user_namespace.h"
 #include "grifo_sandbox/filesystem.h"
+#include "grifo_sandbox/security.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -86,6 +87,23 @@ gs_process_status_t gs_process_run_with_filesystem(
     const gs_namespace_config_t *namespaces,
     const gs_user_namespace_config_t *user_namespace,
     const gs_filesystem_config_t *filesystem,
+    gs_process_result_t *result);
+
+gs_process_status_t gs_process_run_with_security(
+    const gs_process_spec_t *spec,
+    gs_resource_group_t *group,
+    const gs_namespace_config_t *namespaces,
+    const gs_user_namespace_config_t *user_namespace,
+    const gs_security_config_t *security,
+    gs_process_result_t *result);
+
+gs_process_status_t gs_process_run_with_filesystem_security(
+    const gs_process_spec_t *spec,
+    gs_resource_group_t *group,
+    const gs_namespace_config_t *namespaces,
+    const gs_user_namespace_config_t *user_namespace,
+    const gs_filesystem_config_t *filesystem,
+    const gs_security_config_t *security,
     gs_process_result_t *result);
 
 void gs_process_result_free(gs_process_result_t *result);
