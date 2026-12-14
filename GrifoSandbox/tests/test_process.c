@@ -86,8 +86,10 @@ static void run_parallel_procfs_worker(int index, const char *helper_path)
     gs_filesystem_config_t filesystem = { rootfs, NULL, NULL, 0, 1 };
     gs_process_spec_t spec = { NULL, NULL, 5000, 0 };
     gs_process_result_t result = {0};
-    gs_process_status_t process_status;
+    gs_process_status_t process_status = GS_PROCESS_ERROR_SYSTEM;
+    int exit_code = -1;
     int ok = 0;
+    helper_target[0] = '\0';
 
     if (index < 0 || index > 1 || helper_path == NULL) _exit(1);
     if (mkdtemp(rootfs) == NULL) _exit(1);
@@ -109,12 +111,13 @@ static void run_parallel_procfs_worker(int index, const char *helper_path)
     spec.argv = argv;
     process_status = gs_process_run_with_filesystem(
         &spec, NULL, &namespaces, NULL, &filesystem, &result);
-    if (process_status == GS_PROCESS_OK && result.exit_code == 0)
+    if (process_status == GS_PROCESS_OK) exit_code = result.exit_code;
+    if (process_status == GS_PROCESS_OK && exit_code == 0)
         ok = 1;
     gs_process_result_free(&result);
 
 cleanup:
-    (void)unlink(helper_target);
+    if (helper_target[0] != '\0') (void)unlink(helper_target);
     {
         char proc_path[512];
         if (snprintf(proc_path, sizeof(proc_path), "%s/proc", rootfs) > 0)
@@ -122,7 +125,7 @@ cleanup:
     }
     (void)rmdir(rootfs);
     _exit(ok ? 0 : (process_status == GS_PROCESS_OK &&
-                    result.exit_code == 125 ? 125 : 1));
+                    exit_code == 125 ? 125 : 1));
 }
 
 int main(int argc, char **argv)
