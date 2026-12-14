@@ -29,7 +29,8 @@
 - [x] Abertura do rootfs por descritores sem seguir symlinks no caminho.
 - [ ] Resolver origens e destinos de mounts por descritores.
 - [x] Implementação inicial de bind mounts read-only por padrão, read-write explícito e tmpfs limitado, com rollback em falhas.
-- [ ] pivot_root, desmontagem da raiz antiga e rollback.
+- [x] Implementação inicial de `pivot_root` e desmontagem da raiz antiga.
+- [ ] Testes privilegiados de pivot, rollback, mount escape e acesso ao host.
 - [x] Integração inicial do filesystem com Process Manager; associação ao cgroup e mapeamento de user namespace ocorrem antes da preparação do filesystem e do exec.
 - [ ] Limites de CPU/memória testados em cgroup v2 delegado.
 - [ ] Redução de privilégios/capabilities e seccomp.
