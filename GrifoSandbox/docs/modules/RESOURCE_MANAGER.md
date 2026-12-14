@@ -13,6 +13,7 @@ Interface pública: `include/grifo_sandbox/resource.h`.
 - `gs_resource_group_create(root_path, name, group)`: verifica a presença de `cgroup.controllers` no diretório raiz, cria um subgrupo e mantém descritores abertos.
 - `gs_resource_group_set_limits`: configura `memory.max` e `cpu.max`.
 - `gs_resource_group_attach`: associa manualmente um PID em `cgroup.procs`.
+- `gs_resource_group_kill`: solicita ao kernel o encerramento de todos os processos do grupo por `cgroup.kill` (Linux 5.14+). Retorna `GS_RESOURCE_ERROR_UNSUPPORTED` se o arquivo/controle não estiver disponível; o chamador deve então usar a estratégia de encerramento por PID namespace/grupo de processos.
 - `gs_resource_group_get_stats`: lê `memory.current`, `cpu.stat` e contadores OOM de `memory.events`.
 - `gs_resource_group_destroy`: tenta remover o grupo. O kernel rejeita a remoção se ainda houver processos ou subgrupos.
 
@@ -41,6 +42,10 @@ A função integrada cria um filho bloqueado, associa o PID em `cgroup.procs` e 
 O caminho raiz precisa ser um diretório cgroups v2 delegado, com controladores de memória e CPU habilitados para a hierarquia e permissões de escrita nos arquivos de controle. A existência de `cgroup.controllers` confirma cgroups v2, mas não garante que os controladores estejam habilitados ou que o processo tenha permissão para todos os arquivos.
 
 O módulo usa operações relativas a descritores de diretório e rejeita nomes com barras ou componentes de caminho. A configuração de limites pode falhar parcialmente: se `memory.max` for aplicado e `cpu.max` falhar, o primeiro valor não é revertido automaticamente. O chamador deve tratar erro como configuração incompleta.
+
+## Encerramento em massa
+
+`cgroup.kill` é uma camada complementar ao PID Manager. O kernel encerra todos os processos do cgroup e seus descendentes, inclusive processos que mudaram de grupo de processos ou sessão. A operação é restrita ao descritor do cgroup específico, evitando sinalização global. A API não faz fallback silencioso: quando o controle não existe ou não é suportado, informa `GS_RESOURCE_ERROR_UNSUPPORTED` para que o chamador aplique a estratégia de PID namespace. A hierarquia deve estar delegada e o processo precisa ter permissão de escrita no arquivo.
 
 ## Limitações atuais
 
