@@ -185,3 +185,13 @@ O Filesystem Manager agora expõe `mount_proc`, desativado por padrão. Quando h
 ## Concorrência entre colmeias
 
 O teste `test_process` inicia dois supervisores externos em paralelo. Cada um cria sua própria execução com `GS_NAMESPACE_PID`; o workload verifica que não está no PID 1 e permanece ativo por um curto intervalo, permitindo sobreposição real das duas sessões. Isso valida concorrência básica entre PID namespaces, mas ainda não comprova isolamento de visibilidade via procfs. Se o host/runner negar `unshare`, o teste é marcado como SKIP (código 125); o CI não transforma essa limitação do ambiente em aprovação de isolamento.
+
+### Teste de visibilidade do procfs
+
+O teste de integração adicional cria dois supervisores em paralelo. Cada supervisor solicita um PID namespace e um mount namespace próprios; o primeiro processo do PID namespace chama `gs_filesystem_mount_proc()` e verifica:
+
+- `/proc/1` e `/proc/self` existem na visão local;
+- o próprio PID do supervisor ancestral não aparece nessa visão;
+- o PID do supervisor da outra colmeia também não aparece.
+
+Esse teste exercita a montagem do procfs pelo PID 1 e a fronteira de visibilidade entre namespaces, mas **não substitui** o teste completo do caminho `gs_process_run_with_filesystem()` com rootfs, `pivot_root` e mounts declarados. Essa integração completa continua pendente. O teste retorna SKIP (125) quando o host/kernel não permite criar namespaces ou montar procfs; um SKIP não é evidência de isolamento validado.
