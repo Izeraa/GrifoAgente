@@ -55,3 +55,8 @@ A aplicação dos mounts e a troca de raiz dependem de um mount namespace privad
 A preparação futura deve manter o filho bloqueado até concluir todas as etapas. Em qualquer falha, o comando do cliente não inicia; mounts são desmontados em ordem inversa e o processo/namespace é descartado se a limpeza falhar. Volumes persistentes e rootfs de origem nunca podem ser removidos pela limpeza da sessão.
 
 Até que mounts, troca de raiz, redução de privilégios e seccomp sejam implementados e testados, o Grifo Sandbox não deve afirmar que possui filesystem isolado nem executar código não confiável. Para workloads de alto risco, avaliar execução em VM.
+
+
+## Procfs por colmeia
+
+A configuração `mount_proc` (desativada por padrão) solicita a montagem de procfs em `/proc`. A API de execução com filesystem prepara o diretório no rootfs antes do pivot; depois que o launcher cria o PID namespace e faz fork do init, o próprio PID 1 monta procfs. Isso garante que a visão de processos seja associada ao PID namespace da colmeia. A opção exige `GS_NAMESPACE_PID`; sem ela, a chamada é rejeitada antes de iniciar o workload. A montagem usa `nosuid,nodev,noexec`. A operação ainda depende das permissões de montagem do kernel e deve ser validada em hosts com namespaces habilitados.
