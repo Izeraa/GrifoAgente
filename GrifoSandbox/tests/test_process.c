@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <fcntl.h>
+#include <fcntl.h>\n#include <errno.h>
 #include <unistd.h>
 
 int main(void)
@@ -86,6 +86,26 @@ int main(void)
         gs_process_result_free(&result);
         assert(rmdir(rootfs) == 0);
         spec.working_directory = NULL;
+    }
+
+    /* An intentionally inheritable host descriptor must not cross exec. */
+    {
+        int host_fd = open("/dev/null", O_RDONLY);
+        char command[160];
+        const char *check_fd[4];
+        assert(host_fd >= 3);
+        assert(fcntl(host_fd, F_SETFD, 0) == 0);
+        assert(snprintf(command, sizeof(command),
+                        "test ! -e /proc/self/fd/%d", host_fd) > 0);
+        check_fd[0] = "/bin/sh";
+        check_fd[1] = "-c";
+        check_fd[2] = command;
+        check_fd[3] = NULL;
+        spec.argv = check_fd;
+        assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
+        assert(result.exit_code == 0);
+        gs_process_result_free(&result);
+        close(host_fd);
     }
 
     spec.argv = echo;
