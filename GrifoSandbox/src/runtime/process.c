@@ -532,6 +532,7 @@ gs_process_status_t gs_process_run_with_filesystem_security(
 {
     gs_filesystem_root_t root = GS_FILESYSTEM_ROOT_INIT;
     gs_process_status_t status;
+    size_t i;
 
     if (!valid_spec(spec) || filesystem == NULL || security == NULL ||
         result == NULL || namespaces == NULL ||
@@ -547,9 +548,34 @@ gs_process_status_t gs_process_run_with_filesystem_security(
     if (gs_filesystem_root_open(filesystem->rootfs_path, &root) != GS_FILESYSTEM_OK)
         return GS_PROCESS_ERROR_SYSTEM;
 
+    if (filesystem->working_directory != NULL &&
+        filesystem->working_directory[0] != '\\0') {
+        int fd = -1;
+        if (gs_filesystem_root_open_directory(&root, filesystem->working_directory,
+                1, 0700, &fd) != GS_FILESYSTEM_OK) {
+            gs_filesystem_root_close(&root);
+            return GS_PROCESS_ERROR_SYSTEM;
+        }
+        (void)close(fd);
+    }
+    for (i = 0; i < filesystem->mount_count; ++i) {
+        int fd = -1;
+        if (gs_filesystem_root_open_directory(&root,
+                filesystem->mounts[i].destination, 1, 0700, &fd) != GS_FILESYSTEM_OK) {
+            gs_filesystem_root_close(&root);
+            return GS_PROCESS_ERROR_SYSTEM;
+        }
+        (void)close(fd);
+    }
+    if (gs_filesystem_prepare_pivot_root(&root) != GS_FILESYSTEM_OK) {
+        gs_filesystem_root_close(&root);
+        return GS_PROCESS_ERROR_SYSTEM;
+    }
+
     status = process_run_internal(spec, group, namespaces, user_namespace,
                                   filesystem, &root, security, result);
-    (void)gs_filesystem_cleanup_pivot_root(&root);
+    if (gs_filesystem_cleanup_pivot_root(&root) != GS_FILESYSTEM_OK)
+        status = GS_PROCESS_ERROR_SYSTEM;
     gs_filesystem_root_close(&root);
     return status;
 }
