@@ -25,7 +25,7 @@
 - [x] Teste de integração com preflight e SKIP explícito quando o host negar user namespaces.
 - [x] Caminho de sucesso de criação, mapeamento e exec confirmado no CI Ubuntu.
 - [ ] Ampliar matriz de distribuições, kernels e políticas.
-- [ ] PID namespace com init/reaper interno.
+- [ ] PID namespace com init/reaper interno (ver [Process Hive](../modules/PROCESS_HIVE.md)).
 - [x] Contrato C11 e validação lexical do Filesystem Manager.
 - [x] Abertura do rootfs por descritores sem seguir symlinks no caminho.
 - [ ] Resolver origens e destinos de mounts por descritores.
