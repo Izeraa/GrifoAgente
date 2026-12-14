@@ -269,28 +269,23 @@ Essa camada complementa, mas não substitui:
 
 O teste `test_resource` inclui um caso de integração condicional. Quando `GRIFO_TEST_CGROUP_ROOT` aponta para uma hierarquia cgroup v2 delegada e gravável, ele cria um grupo, inicia um filho bloqueado, associa o filho ao grupo e solicita `gs_resource_group_kill()`. Em seguida, verifica que o filho terminou por `SIGKILL` e remove o grupo. Sem a variável de ambiente, o caso informa SKIP.
 
-O CI do commit `39658964c8de760bb79c952ec44924f55257997b` compilou a biblioteca com C11 estrito, mas a suíte parou ao compilar `test_resource.c`: faltava expor a declaração POSIX de `kill()`. A correção foi enviada no commit `a1a239e94666bfb4f5db2eb7caf4aa9e1ecbc205`; a execução de CI desse commit ainda precisa ser confirmada. Portanto, não há evidência registrada aqui de execução positiva do teste em cgroup delegado.
+O CI do commit `39658964c8de760bb79c952ec44924f55257997b` compilou a biblioteca com C11 estrito, mas a suíte parou ao compilar `test_resource.c`: faltava expor a declaração POSIX de `kill()`. A correção foi enviada no commit `a1a239e94666bfb4f5db2eb7caf4aa9e1ecbc205`. O workflow **Grifo Sandbox CI** desse commit concluiu com sucesso, incluindo compilação C11 estrita e execução da suíte. Isso confirma o comportamento dos testes executados nesse ambiente, mas não comprova o caminho condicional em cgroup delegado, que depende de `GRIFO_TEST_CGROUP_ROOT`.
 
 ## 13. Morte inesperada do PID 1
 
 No Linux, a saída do processo que é PID 1 de um PID namespace provoca o encerramento dos demais processos daquele namespace pelo kernel. Isso é uma propriedade do kernel, não uma garantia fornecida pelo PID Manager. O launcher externo ainda precisa tratar o status de saída do init e limpar recursos fora do namespace, especialmente cgroup, pipes, descritores e diretórios temporários.
 
-O teste dessa condição deve:
-1. criar um PID namespace real;
-2. iniciar mais de um descendente sob o PID 1;
-3. provocar a saída inesperada do PID 1;
-4. observar externamente a saída do init e confirmar que os processos do namespace não continuam executando;
-5. verificar a limpeza do cgroup e dos recursos externos.
+Foi adicionado a `test_pid_manager` um teste condicional de integração. Ele cria um PID namespace, inicia um processo descendente que anuncia prontidão e mantém aberto um pipe, e faz o PID 1 sair sem executar a rotina normal de supervisão. O processo externo aguarda a saída do PID 1 e verifica EOF no pipe: se o descendente sobrevivesse, manteria o descritor aberto e escreveria um byte tardio. Se o host negar `CLONE_NEWPID`, o caso informa SKIP.
 
-Esse cenário ainda não deve ser considerado validado apenas por testes unitários ou por um CI que bloqueie a criação de PID namespaces.
+Esse teste verifica a limpeza de processos pelo kernel após a saída do PID 1. Ele ainda não comprova a limpeza do cgroup, pipes adicionais, diretórios temporários ou demais recursos do launcher externo; essas responsabilidades precisam de testes próprios. A execução positiva do novo caso depende de um host que permita PID namespaces e ainda aguarda CI.
 
 ## 14. Matriz de validação pendente
 
 | Cenário | Estado documental |
 |---|---|
 | Compilação C11 estrita da biblioteca | Passou no CI do commit `3965896` |
-| Suíte completa após correção de `kill()` | Aguardando CI do commit `a1a239e` |
+| Suíte completa após correção de `kill()` | Passou no workflow Grifo Sandbox CI do commit `a1a239e` |
 | `cgroup.kill` em cgroup v2 delegado | Teste condicional implementado; execução positiva pendente |
-| Morte inesperada do PID 1 | Comportamento esperado do kernel documentado; teste de integração pendente |
+| Morte inesperada do PID 1 | Teste de integração condicional adicionado; execução positiva pendente |
 | Duas colmeias com cgroups distintos | Teste de integração dedicado pendente |
 | Execução privilegiada de namespaces/mounts | Depende de host que permita as operações; SKIP não é prova positiva |
