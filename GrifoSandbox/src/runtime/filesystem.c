@@ -71,6 +71,12 @@ static int relative_path_is_safe(const char *path, int allow_empty)
     return 0;
 }
 
+static int path_is_proc_subtree(const char *path)
+{
+    return path != NULL &&
+           (strcmp(path, "proc") == 0 || strncmp(path, "proc/", 5) == 0);
+}
+
 static int open_absolute_directory(const char *path)
 {
     char *path_copy;
@@ -181,6 +187,10 @@ gs_filesystem_status_t gs_filesystem_config_validate(
         !relative_path_is_safe(config->working_directory, 1) ||
         path_uses_old_root_name(config->working_directory))
         return GS_FILESYSTEM_ERROR_UNSAFE_PATH;
+    /* procfs owns this subtree when requested; avoid hidden mounts/cwds. */
+    if (config->mount_proc &&
+        path_is_proc_subtree(config->working_directory))
+        return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
     if (config->mount_count > GS_FILESYSTEM_MAX_MOUNTS)
         return GS_FILESYSTEM_ERROR_LIMIT_EXCEEDED;
     if (config->mount_count != 0 && config->mounts == NULL)
@@ -194,6 +204,8 @@ gs_filesystem_status_t gs_filesystem_config_validate(
         if (!relative_path_is_safe(mount->destination, 0) ||
             path_uses_old_root_name(mount->destination))
             return GS_FILESYSTEM_ERROR_UNSAFE_PATH;
+        if (config->mount_proc && path_is_proc_subtree(mount->destination))
+            return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
         if ((mount->flags & ~GS_FILESYSTEM_MOUNT_SUPPORTED_FLAGS) != 0)
             return GS_FILESYSTEM_ERROR_UNSUPPORTED_MOUNT;
 
