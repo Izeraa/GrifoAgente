@@ -78,6 +78,12 @@ static void kill_process_group(pid_t pid)
         (void)kill(pid, SIGKILL);
 }
 
+static void reap_child(pid_t pid)
+{
+    int status;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) { }
+}
+
 void gs_process_result_free(gs_process_result_t *result)
 {
     if (result == NULL) return;
@@ -86,10 +92,12 @@ void gs_process_result_free(gs_process_result_t *result)
     memset(result, 0, sizeof(*result));
 }
 
-gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
-                                   gs_process_result_t *result)
+static gs_process_status_t process_run_internal(const gs_process_spec_t *spec,
+                                                gs_resource_group_t *group,
+                                                gs_process_result_t *result)
 {
     int out_pipe[2] = {-1, -1}, err_pipe[2] = {-1, -1};
+    int gate_pipe[2] = {-1, -1};
     pid_t pid;
     int child_status = 0, out_open = 1, err_open = 1;
     int failed = 0, timed_out = 0, truncated = 0;
@@ -98,7 +106,8 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
     gs_buffer_t out = {NULL, 0}, err = {NULL, 0};
     char chunk[4096];
 
-    if (!valid_spec(spec) || result == NULL)
+    if (!valid_spec(spec) || result == NULL ||
+        (group != NULL && (!group->active || group->group_fd < 0)))
         return GS_PROCESS_ERROR_INVALID_ARGUMENT;
     memset(result, 0, sizeof(*result));
     result->exit_code = -1;
@@ -109,9 +118,11 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
         deadline = now + (long long)spec->timeout_ms;
     }
 
-    if (pipe(out_pipe) != 0 || pipe(err_pipe) != 0) {
+    if (pipe(out_pipe) != 0 || pipe(err_pipe) != 0 ||
+        (group != NULL && pipe(gate_pipe) != 0)) {
         close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
         close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
+        close_fd(&gate_pipe[0]); close_fd(&gate_pipe[1]);
         return GS_PROCESS_ERROR_SYSTEM;
     }
 
@@ -119,13 +130,26 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
     if (pid < 0) {
         close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
         close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
+        close_fd(&gate_pipe[0]); close_fd(&gate_pipe[1]);
         return GS_PROCESS_ERROR_SYSTEM;
     }
 
     if (pid == 0) {
-        (void)setpgid(0, 0);
         close(out_pipe[0]);
         close(err_pipe[0]);
+        if (group != NULL) {
+            char release;
+            ssize_t amount;
+            close(gate_pipe[1]);
+            (void)setpgid(0, 0);
+            do {
+                amount = read(gate_pipe[0], &release, 1);
+            } while (amount < 0 && errno == EINTR);
+            close(gate_pipe[0]);
+            if (amount != 1 || release != 'G') _exit(125);
+        } else {
+            (void)setpgid(0, 0);
+        }
         if (dup2(out_pipe[1], STDOUT_FILENO) < 0 ||
             dup2(err_pipe[1], STDERR_FILENO) < 0)
             _exit(126);
@@ -138,7 +162,35 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
         _exit(errno == ENOENT ? 127 : 126);
     }
 
+    if (group != NULL) close_fd(&gate_pipe[0]);
     (void)setpgid(pid, pid);
+
+    if (group != NULL) {
+        char release = 'G';
+        ssize_t amount;
+        gs_resource_status_t attach_status =
+            gs_resource_group_attach(group, pid);
+        if (attach_status != GS_RESOURCE_OK) {
+            close_fd(&gate_pipe[1]);
+            close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
+            close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
+            reap_child(pid);
+            return GS_PROCESS_ERROR_SYSTEM;
+        }
+        do {
+            amount = write(gate_pipe[1], &release, 1);
+        } while (amount < 0 && errno == EINTR);
+        close_fd(&gate_pipe[1]);
+        if (amount != 1) {
+            kill_process_group(pid);
+            close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
+            close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
+            close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
+            reap_child(pid);
+            return GS_PROCESS_ERROR_SYSTEM;
+        }
+    }
+
     close_fd(&out_pipe[1]);
     close_fd(&err_pipe[1]);
 
@@ -243,7 +295,6 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
             return GS_PROCESS_ERROR_SYSTEM;
         }
     }
-    child_reaped = 1;
 
     if (failed) {
         free(out.data);
@@ -273,6 +324,20 @@ gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
         result->exit_code = 128 + result->term_signal;
     }
     return GS_PROCESS_OK;
+}
+
+gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
+                                   gs_process_result_t *result)
+{
+    return process_run_internal(spec, NULL, result);
+}
+
+gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
+                                            gs_resource_group_t *group,
+                                            gs_process_result_t *result)
+{
+    if (group == NULL) return GS_PROCESS_ERROR_INVALID_ARGUMENT;
+    return process_run_internal(spec, group, result);
 }
 
 const char *gs_process_status_string(gs_process_status_t status)
