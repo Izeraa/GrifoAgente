@@ -146,9 +146,9 @@ A montagem depende de mount namespace, permissões e preparação do rootfs. O c
 - [x] Preparar PID namespace e criar o primeiro filho como PID 1.
 - [x] Integrar o init/reaper ao caminho do Process Manager.
 - [x] Preservar o fluxo existente de associação ao cgroup e handshake de user namespace antes da criação do PID namespace.
-- [ ] Montar `/proc` no momento correto quando solicitado.
+- [x] Adicionar opção explícita para montar `/proc` depois da criação do PID 1, quando solicitada com filesystem rootfs.
 - [ ] Testar visibilidade de PIDs e isolamento entre duas colmeias.
-- [ ] Montar `/proc` no PID/mount namespace correto quando solicitado.
+- [x] Montar `/proc` no PID/mount namespace correto quando solicitado; validação privilegiada ainda pendente.
 
 ### Fase C — sinais e encerramento
 - [ ] Encaminhar SIGTERM e outros sinais documentados.
@@ -175,3 +175,8 @@ O PID Manager só poderá ser marcado como concluído quando:
 - testes de integração demonstrarem a visão correta de `/proc` quando habilitado.
 
 **Resumo:** a Colmeia de Processos transforma o PID namespace em um ambiente supervisionado, e não apenas em uma opção de isolamento. O PID Manager já pode operar como supervisor/reaper do PID 1 quando `GS_NAMESPACE_PID` é solicitado pelo Process Manager. O próximo passo é fechar os detalhes de `/proc`, sinais e contenção, e provar isolamento entre colmeias com testes de integração. O Process Manager continuará sendo a porta de entrada para executar missões.
+
+
+### Implementação inicial de procfs
+
+O Filesystem Manager agora expõe `mount_proc`, desativado por padrão. Quando habilitado, o Process Manager cria `/proc` no rootfs durante a preparação, exige `GS_NAMESPACE_PID` e delega a montagem de procfs ao primeiro filho do PID namespace (PID 1), depois do pivot_root. A montagem usa `nosuid,nodev,noexec`. O comportamento está implementado, mas ainda precisa de teste de integração em host que permita criar PID e mount namespaces; não considerar a validação privilegiada concluída.
