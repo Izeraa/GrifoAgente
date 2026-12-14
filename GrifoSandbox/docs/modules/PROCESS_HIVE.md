@@ -1,0 +1,170 @@
+# Process Hive — PID Namespace e Supervisão de Processos
+
+**Estado:** proposta arquitetural documentada. **Não implementado.** O Grifo Sandbox ainda não cria PID namespaces nem possui um processo init/reaper interno.
+
+## 1. Ideia
+
+A **Colmeia de Processos** é o modelo de execução em que cada ambiente do Grifo Sandbox possui sua própria árvore de processos, isolada por um PID namespace Linux e supervisionada por um processo init interno.
+
+O objetivo não é apenas ocultar PIDs do host. É dar a cada ambiente:
+- uma visão própria dos processos;
+- um ponto único de supervisão;
+- recolhimento de processos órfãos e zumbis;
+- encaminhamento controlado de sinais;
+- encerramento coordenado da árvore;
+- integração com limites de recursos e filesystem do ambiente.
+
+O nome informal **colmeia** descreve um ambiente e seus processos cooperantes. Não implica que processos de ambientes diferentes compartilhem o mesmo namespace.
+
+## 2. Modelo conceitual
+
+Cada colmeia tem um processo init que aparece como PID 1 dentro daquele PID namespace. O programa solicitado é iniciado como filho do init, por exemplo:
+
+```text
+Host / Grifo Sandbox
+└── launcher do ambiente (PID visível no host)
+    └── PID namespace da Colmeia A
+        └── PID 1 — init/reaper do Sandbox
+            ├── PID 2 — processo principal da missão
+            ├── PID 3 — ferramenta auxiliar
+            └── PID 4 — subprocesso da ferramenta
+```
+
+Os números internos são ilustrativos. O host enxerga os processos com PIDs do namespace ancestral; a colmeia enxerga os PIDs locais. O processo que cria ou solicita um PID namespace não passa a fazer parte dele automaticamente.
+
+Cada colmeia independente recebe seu próprio PID namespace. Namespaces PID podem ser aninhados; processos em um namespace ancestral podem ter visibilidade sobre descendentes, mas um namespace filho não enxerga processos do ancestral.
+
+## 3. Responsabilidades do PID Manager
+
+O futuro módulo **PID Manager** deverá:
+
+1. Criar ou solicitar a criação de um PID namespace.
+2. Garantir que o primeiro processo criado dentro dele seja o init interno (PID 1).
+3. Iniciar o comando da missão como filho do init, e não substituir o init com `execvp`.
+4. Recolher filhos encerrados usando `waitpid()` e tratar processos órfãos reparentados ao PID 1.
+5. Encaminhar sinais de encerramento do host para o processo principal e, conforme a política, para os demais processos da colmeia.
+6. Encerrar processos remanescentes quando a missão terminar ou exceder o prazo.
+7. Aguardar a saída dos filhos e registrar código de saída, sinal e motivo de encerramento.
+8. Expor ao Process Manager um resultado claro, sem confundir o PID do launcher, o PID 1 interno e o PID do processo principal.
+
+O init/reaper deve ser pequeno e previsível. Não deve executar lógica de IA, interpretar comandos ou assumir responsabilidades de gerenciamento de recursos.
+
+## 4. Comportamento do init/reaper
+
+O PID 1 tem responsabilidades especiais no Linux. Em particular, deve instalar handlers explícitos para os sinais que precisa encaminhar; não se deve presumir que os comportamentos padrão de sinais sejam iguais aos de um processo comum.
+
+Ciclo de vida proposto:
+
+1. Iniciar o processo principal da missão.
+2. Registrar a relação entre o processo principal e seus descendentes.
+3. Receber sinais do launcher externo.
+4. Encaminhar o sinal apropriado ao processo principal e iniciar o encerramento dos demais processos conforme a política.
+5. Recolher continuamente todos os filhos que terminarem, inclusive órfãos reparentados ao PID 1.
+6. Aplicar um prazo de graça para encerramento.
+7. Se ainda houver processos, executar a estratégia de término forçado configurada.
+8. Recolher os filhos restantes e sair com um resultado que represente a missão.
+
+O PID 1 deve evitar deadlocks entre espera por filhos, leitura de pipes e encaminhamento de sinais. A implementação deverá definir se usa um loop baseado em `waitpid()`, `signalfd()`/poll ou outra estratégia compatível com o runtime.
+
+## 5. Relação com os módulos existentes
+
+| Módulo | Responsabilidade na colmeia |
+|---|---|
+| Process Manager | API pública para iniciar a missão e receber seu resultado. |
+| PID Manager | PID namespace, init/reaper, sinais e ciclo de vida da árvore. |
+| Namespace Manager | Configuração e criação coordenada dos namespaces. |
+| User Namespace Manager | Mapeamento UID/GID antes de liberar a execução. |
+| Resource Manager | Associar o launcher ao cgroup; os descendentes herdam a associação. |
+| Filesystem Manager | Preparar rootfs, mounts, `pivot_root` e `/proc` próprio. |
+| Security Manager | Aplicar no processo de workload a política de capabilities e seccomp apropriada. |
+| FD Manager | Garantir que descritores internos de controle não vazem para o workload. |
+
+O PID Manager não deve duplicar as funções de timeout, captura de stdout/stderr ou limites de memória/CPU. Ele coordena a árvore; os módulos existentes continuam responsáveis por suas próprias áreas.
+
+## 6. Sequência de inicialização proposta
+
+A implementação precisa preservar os handshakes já existentes para cgroups e user namespaces. Uma sequência conceitual possível é:
+
+1. O processo pai valida a configuração e abre/prepara os recursos necessários.
+2. O launcher é criado e aguarda o handshake de associação ao cgroup.
+3. O pai associa o launcher ao cgroup antes de liberar a execução; os descendentes herdam essa associação.
+4. O fluxo de user namespace cria o namespace e o pai grava os mapas UID/GID antes de liberar o launcher.
+5. O launcher prepara os namespaces restantes, incluindo mount namespace privado.
+6. O launcher solicita um novo PID namespace. Como `unshare(CLONE_NEWPID)` só afeta filhos futuros, ele cria o próximo filho, que será o PID 1 nesse namespace.
+7. O processo init interno prepara o rootfs final, mounts e `pivot_root` conforme a arquitetura escolhida; monta um `/proc` correspondente ao novo PID namespace quando a configuração exigir.
+8. O init aplica a política de supervisão e inicia o workload como filho.
+9. O init recolhe filhos e comunica ao launcher externo o resultado final.
+
+Esta ordem é um desenho inicial, não uma especificação de implementação fechada. Em especial, a posição exata de `pivot_root`, montagem de `/proc`, configuração de user namespace e instalação de seccomp precisa ser validada com testes de integração. O código não deve liberar o workload antes de todos os handshakes e preparações obrigatórias terminarem.
+
+## 7. Encerramento e contenção
+
+O encerramento precisa considerar processos que criam seus próprios filhos, ignoram sinais ou deixam descendentes em execução.
+
+Estratégia a implementar e testar:
+- encaminhar primeiro um sinal de término configurável;
+- aguardar um período de graça;
+- terminar os processos restantes;
+- recolher todos os filhos no init;
+- usar o cgroup como camada adicional de contenção e limpeza, quando disponível.
+
+Em cgroups v2, `cgroup.kill` pode ser uma opção para encerrar todos os processos do grupo, mas sua disponibilidade deve ser detectada e seu uso documentado. Não substituir a supervisão PID por cgroups: são mecanismos complementares.
+
+O launcher externo também precisa tratar a morte inesperada do init. O kernel encerra os demais processos pertencentes ao PID namespace quando o processo init desse namespace termina. Ainda assim, o Sandbox deve limpar o cgroup, pipes, descritores e estado externo.
+
+## 8. `/proc` dentro da colmeia
+
+Se o ambiente disponibilizar `/proc`, ele deverá ser montado dentro do mount namespace e depois da criação do PID namespace, para que a visão de processos corresponda ao namespace da colmeia. Um `/proc` herdado ou montado no momento errado pode mostrar uma visão inconsistente.
+
+A montagem depende de mount namespace, permissões e preparação do rootfs. O comportamento deve ser configurável; não presumir que todo rootfs já contém ou precisa de `proc`.
+
+## 9. Segurança e limites
+
+- PID namespace não é, sozinho, uma sandbox completa.
+- Namespaces compartilham o kernel do host.
+- PID namespace não limita CPU, memória, I/O ou número de processos; cgroups e outros controles continuam necessários.
+- O processo PID 1 precisa ser robusto: uma falha nele pode encerrar a colmeia inteira.
+- O launcher e o init devem validar mensagens e estados do protocolo interno.
+- Não confiar apenas em nomes de processos ou PIDs para autorização.
+- A política de sinais não deve permitir que um cliente encerre processos de outra colmeia.
+- Para workloads de alto risco, avaliar VM ou outra fronteira mais forte.
+
+## 10. Plano de implementação
+
+### Fase A — contrato e testes do init
+- [ ] Definir protocolo launcher ↔ init.
+- [ ] Definir estrutura de resultado e distinção entre PIDs host/interno.
+- [ ] Implementar init/reaper mínimo.
+- [ ] Testar processo principal, múltiplos filhos e filhos órfãos.
+- [ ] Testar zumbis e saída inesperada do init.
+
+### Fase B — PID namespace
+- [ ] Criar PID namespace com o primeiro filho como PID 1.
+- [ ] Integrar com o fluxo de cgroup e user namespace existente.
+- [ ] Montar `/proc` no momento correto quando solicitado.
+- [ ] Testar visibilidade de PIDs e isolamento entre duas colmeias.
+
+### Fase C — sinais e encerramento
+- [ ] Encaminhar SIGTERM e outros sinais documentados.
+- [ ] Implementar prazo de graça e término forçado.
+- [ ] Limpar a árvore e o cgroup após timeout ou falha.
+- [ ] Testar processos que ignoram sinais e criam descendentes.
+
+### Fase D — integração completa
+- [ ] Integrar com Filesystem Manager, Security Manager e FD Manager.
+- [ ] Adicionar testes de integração privilegiados com SKIP explícito quando o host não permitir namespaces.
+- [ ] Validar em mais de uma distribuição/kernel.
+- [ ] Atualizar documentação e roadmap com evidências reais.
+
+## 11. Critérios para considerar implementado
+
+O PID Manager só poderá ser marcado como concluído quando:
+- a missão executar como descendente do init PID 1;
+- o init recolher filhos normais e órfãos sem deixar zumbis;
+- sinais e timeout encerrarem a árvore conforme a política;
+- duas colmeias não enxergarem os processos internos uma da outra;
+- o cgroup continuar contendo todos os descendentes;
+- falhas de inicialização impedirem a execução do workload;
+- testes de integração demonstrarem a visão correta de `/proc` quando habilitado.
+
+**Resumo:** a Colmeia de Processos transforma o PID namespace em um ambiente supervisionado, e não apenas em uma opção de isolamento. O PID Manager será o guardião do ciclo de vida da árvore; o Process Manager continuará sendo a porta de entrada para executar missões.
