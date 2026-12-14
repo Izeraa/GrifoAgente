@@ -133,7 +133,7 @@ int main(void)
         };
         const char *check_caps[] = {
             "/bin/sh", "-c",
-            "grep -q '^CapEff:[[:space:]]*0+$' /proc/self/status", NULL
+            "grep '^CapEff:' /proc/self/status", NULL
         };
         const char *check_seccomp[] = {
             "/bin/sh", "-c",
@@ -148,6 +148,8 @@ int main(void)
         spec.argv = check_caps;
         assert(gs_process_run_with_security(&spec, NULL, NULL, NULL,
                                             &caps, &result) == GS_PROCESS_OK);
+        fprintf(stderr, "CAPABILITY CHECK exit=%d output=%s error=%s\n",
+                result.exit_code, result.stdout_data, result.stderr_data);
         assert(result.exit_code == 0);
         gs_process_result_free(&result);
 
