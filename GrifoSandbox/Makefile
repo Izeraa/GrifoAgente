@@ -9,6 +9,7 @@ TEST_PROCESS := $(BUILD_DIR)/test_process
 TEST_RESOURCE := $(BUILD_DIR)/test_resource
 TEST_NAMESPACE := $(BUILD_DIR)/test_namespace
 TEST_USER_NAMESPACE := $(BUILD_DIR)/test_user_namespace
+TEST_USER_NAMESPACE_INTEGRATION := $(BUILD_DIR)/test_user_namespace_integration
 SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c src/runtime/namespace.c src/runtime/user_namespace.c
 OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o $(BUILD_DIR)/namespace.o $(BUILD_DIR)/user_namespace.o
 
@@ -52,12 +53,16 @@ $(TEST_NAMESPACE): tests/test_namespace.c $(LIB) | $(BUILD_DIR)
 $(TEST_USER_NAMESPACE): tests/test_user_namespace.c $(LIB) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
 
-test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USER_NAMESPACE)
+$(TEST_USER_NAMESPACE_INTEGRATION): tests/test_user_namespace_integration.c $(LIB) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
+
+test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USER_NAMESPACE) $(TEST_USER_NAMESPACE_INTEGRATION)
 	./$(TEST_CORE)
 	./$(TEST_PROCESS)
 	./$(TEST_RESOURCE)
 	./$(TEST_NAMESPACE)
 	./$(TEST_USER_NAMESPACE)
+	./$(TEST_USER_NAMESPACE_INTEGRATION)
 
 clean:
 	rm -rf $(BUILD_DIR)
