@@ -12,7 +12,8 @@ typedef enum gs_resource_status {
     GS_RESOURCE_OK = 0,
     GS_RESOURCE_ERROR_INVALID_ARGUMENT,
     GS_RESOURCE_ERROR_SYSTEM,
-    GS_RESOURCE_ERROR_NO_MEMORY
+    GS_RESOURCE_ERROR_NO_MEMORY,
+    GS_RESOURCE_ERROR_UNSUPPORTED
 } gs_resource_status_t;
 
 /* Values set to zero are unlimited. CPU period defaults to 100000 us. */
@@ -51,6 +52,9 @@ gs_resource_status_t gs_resource_group_set_limits(gs_resource_group_t *group,
                                                    const gs_resource_limits_t *limits);
 gs_resource_status_t gs_resource_group_attach(gs_resource_group_t *group,
                                                pid_t process_id);
+/* Kill every process in this cgroup using cgroup.kill (Linux 5.14+).
+ * Returns UNSUPPORTED when the kernel/controller does not expose the file. */
+gs_resource_status_t gs_resource_group_kill(gs_resource_group_t *group);
 gs_resource_status_t gs_resource_group_get_stats(gs_resource_group_t *group,
                                                   gs_resource_stats_t *stats);
 /* Fails while the cgroup is populated or otherwise cannot be removed. */
