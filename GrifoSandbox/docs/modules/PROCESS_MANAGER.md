@@ -1,10 +1,10 @@
 # Process Manager
 
-**Estado:** implementação inicial POSIX/Linux.
+**Estado:** implementação inicial POSIX/Linux; associação prévia ao cgroup disponível por API integrada, ainda sem teste real em hierarquia delegada.
 
 ## Responsabilidade
 
-Executar um processo filho em um grupo de processos próprio, capturar separadamente stdout e stderr e informar o resultado da execução.
+Executar um processo filho em um grupo de processos próprio, capturar separadamente stdout e stderr e informar o resultado.
 
 ## Contrato
 
@@ -20,16 +20,24 @@ A interface pública está em `include/grifo_sandbox/process.h`.
 - Quando o timeout expira, o grupo de processos recebe SIGKILL e `timed_out` é marcado.
 - O chamador libera os buffers com `gs_process_result_free`.
 
+## Execução vinculada a recursos
+
+`gs_process_run_in_group(spec, group, result)` executa o mesmo contrato, mas exige um grupo cgroups v2 ativo.
+
+O filho é criado e aguarda em um canal de controle antes de configurar o comando e chamar `execvp`. O pai associa o PID ao `cgroup.procs` do grupo e só então libera o filho. Se a associação falhar, o canal é fechado, o filho recebe EOF e termina sem executar o comando.
+
+A janela entre `fork` e a associação ainda contém apenas o código mínimo de espera do próprio filho; o programa solicitado não é iniciado antes da associação. A chamada não configura limites automaticamente: o cliente deve chamar `gs_resource_group_set_limits` antes de iniciar o processo.
+
+O Resource Group pertence ao chamador. Depois que a execução terminar, o chamador deve coletar métricas se desejar e chamar `gs_resource_group_destroy`. O grupo não é destruído automaticamente.
+
 ## Limitações de segurança
 
-Este módulo **não é um sandbox seguro**. O processo ainda herda usuário, permissões, ambiente e visão do sistema do processo pai. Não há isolamento de filesystem, namespaces, cgroups, seccomp, limites de memória/CPU ou política de rede.
+Esta integração garante a ordem de associação antes de `exec`, mas **não transforma o Sandbox em um contêiner seguro**. Ainda faltam namespaces, filesystem isolado, redução de privilégios/capacidades, seccomp e política de rede. A hierarquia cgroups v2 deve estar previamente delegada e configurada com os controladores necessários.
 
 O grupo de processos ajuda a encerrar processos descendentes pertencentes ao grupo, mas não é uma fronteira de segurança: um descendente pode criar outro grupo/sessão. O timeout também pode ser acionado enquanto descendentes mantêm stdout/stderr abertos.
 
-Não executar código não confiável com esta API antes de implementar e validar as camadas de isolamento.
-
-O teste usa `/bin/sh` para produzir stdout, stderr, saída grande e um processo com duração controlada; a API não usa shell automaticamente.
+Não executar código não confiável com esta API antes de implementar e validar as demais camadas de isolamento.
 
 ## Testes
 
-`make test` executa os testes do Core e do Process Manager. Os testes cobrem execução normal, captura dos dois fluxos, código de saída, truncamento e timeout. A presença dos testes não comprova sua execução em todos os sistemas ou configurações.
+`make test` executa os testes do Core, Process Manager e Resource Manager. Os testes do Process Manager cobrem execução normal, captura dos dois fluxos, código de saída, truncamento, timeout e validação de grupo inativo. A integração positiva exige um cgroup v2 delegado e ainda precisa de teste de integração no ambiente-alvo.
