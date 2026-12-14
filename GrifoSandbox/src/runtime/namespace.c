@@ -26,6 +26,7 @@ gs_namespace_status_t gs_namespace_enter(
     if (config->flags & GS_NAMESPACE_NETWORK) linux_flags |= CLONE_NEWNET;
     if (config->flags & GS_NAMESPACE_IPC) linux_flags |= CLONE_NEWIPC;
     if (config->flags & GS_NAMESPACE_UTS) linux_flags |= CLONE_NEWUTS;
+    if (config->flags & GS_NAMESPACE_PID) linux_flags |= CLONE_NEWPID;
 
     if (linux_flags == 0) return GS_NAMESPACE_OK;
     if (unshare(linux_flags) != 0) return GS_NAMESPACE_ERROR_SYSTEM;
