@@ -84,4 +84,8 @@ O exemplo exige também incluir `<stdint.h>` para `uint32_t`.
 
 `tests/test_user_namespace_integration.c` faz uma verificação prévia em processo filho. Se o kernel/política negar `CLONE_NEWUSER` com `EPERM` ou `EACCES`, o teste informa `SKIP`; se a criação for permitida, executa o fluxo completo do Process Manager, mapeia o UID/GID efetivo do host para ID 0 no namespace e confirma que `/usr/bin/id -u` retorna `0`. Falhas inesperadas no preflight ou no fluxo integrado falham o teste.
 
-O alvo `make test` executa os dois testes. O CI compila com C11 estrito (`-Wall -Wextra -Wpedantic -Werror`) e executa a suíte em Ubuntu. Um resultado `SKIP` comprova apenas que a restrição foi detectada; não comprova o caminho de sucesso do isolamento. Esse caminho ainda precisa ser observado em pelo menos um host que permita user namespaces.
+O alvo `make test` executa os dois testes. O CI compila com C11 estrito (`-Wall -Wextra -Wpedantic -Werror`) e executa a suíte em Ubuntu.
+
+**Evidência de execução:** em 14/12/2026, o workflow `Grifo Sandbox CI` executou `make clean all` e `make test` com sucesso no commit `900e548084b32fab02817f0328965d1458c50eba`. O log confirmou `test_user_namespace_integration: namespace mapping and exec passed`, ou seja, nesse runner o preflight permitiu a criação do namespace, o mapeamento UID/GID e a execução do comando dentro dele.
+
+Essa evidência cobre um ambiente Ubuntu do GitHub Actions, não uma matriz de distribuições, kernels e políticas. Um resultado `SKIP` em outro host comprova apenas que a restrição foi detectada; não comprova o caminho de sucesso do isolamento.
