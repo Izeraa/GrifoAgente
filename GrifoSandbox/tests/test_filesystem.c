@@ -21,6 +21,7 @@ int main(void)
     char directory[] = "/tmp/grifo-filesystem-test-XXXXXX";
     char real_path[512], symlink_path[512], nested_path[512];
     char intermediate_path[512], created_path[512], source_path[512];
+    char other_root_path[512];
     int directory_fd = -1, source_fd = -1;
     gs_filesystem_mount_state_t mount_state = GS_FILESYSTEM_MOUNT_STATE_INIT;
 
@@ -99,7 +100,9 @@ int main(void)
     assert(snprintf(intermediate_path, sizeof(intermediate_path), "%s/link/session", directory) > 0);
     assert(snprintf(created_path, sizeof(created_path), "%s/real/new/workspace", directory) > 0);
     assert(snprintf(source_path, sizeof(source_path), "%s/real", directory) > 0);
+    assert(snprintf(other_root_path, sizeof(other_root_path), "%s/other", directory) > 0);
     assert(mkdir(real_path, 0700) == 0);
+    assert(mkdir(other_root_path, 0700) == 0);
     assert(mkdir(nested_path, 0700) == 0);
     assert(symlink(real_path, symlink_path) == 0);
 
@@ -118,6 +121,12 @@ int main(void)
 
     /* Open and create root-relative directories without following symlinks. */
     assert(gs_filesystem_root_open(real_path, &root) == GS_FILESYSTEM_OK);
+    /* A root handle cannot be paired with a different configured path. */
+    config.rootfs_path = other_root_path;
+    assert(gs_filesystem_pivot_root(&root, &config) ==
+           GS_FILESYSTEM_ERROR_UNSAFE_PATH);
+    config.rootfs_path = "/var/lib/grifo/sessions/job-1";
+
     /* The pivot helper owns a reserved put_old directory and never reuses
        an existing path supplied by the rootfs author. */
     assert(gs_filesystem_prepare_pivot_root(&root) == GS_FILESYSTEM_OK);
@@ -168,6 +177,7 @@ int main(void)
         assert(rmdir(created_parent) == 0);
     }
     assert(rmdir(nested_path) == 0);
+    assert(rmdir(other_root_path) == 0);
     assert(rmdir(real_path) == 0);
     assert(rmdir(directory) == 0);
 
