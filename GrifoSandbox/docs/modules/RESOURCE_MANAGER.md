@@ -27,7 +27,7 @@ Para iniciar um comando já associado ao cgroup, o cliente deve:
 4. Opcionalmente coletar métricas com `gs_resource_group_get_stats`.
 5. Destruir o grupo com `gs_resource_group_destroy`.
 
-A função integrada cria um filho bloqueado, associa o PID em `cgroup.procs` e só depois libera a chamada a `execvp`. Em caso de falha na associação, o comando não é executado. O grupo continua sob responsabilidade do chamador.
+A função integrada cria um filho bloqueado, associa o PID em `cgroup.procs` e só depois libera a chamada a `execvp`. Em caso de falha na associação, o comando não é executado. Durante timeout ou falha de supervisão, o Process Manager tenta `cgroup.kill` para encerrar também descendentes que escaparam do grupo de processos; se o controle não estiver disponível, mantém o encerramento tradicional do grupo. O grupo continua sob responsabilidade do chamador.
 
 ## Limites
 
@@ -58,4 +58,4 @@ Ainda faltam isolamento de filesystem, namespaces, redução de privilégios e s
 
 ## Testes
 
-Os testes unitários atuais cobrem validação de argumentos sem exigir privilégios administrativos. Testes de integração precisam de um cgroup v2 delegado com controladores habilitados e devem verificar limites, métricas, associação prévia ao exec e remoção.
+Os testes unitários cobrem validação de argumentos sem exigir privilégios administrativos. O teste de integração de `cgroup.kill` é ativado quando `GRIFO_TEST_CGROUP_ROOT` aponta para um diretório cgroup v2 delegado e gravável; ele cria um grupo, move um processo bloqueado para ele, solicita a morte em massa e confirma que o processo terminou por `SIGKILL`. Sem essa variável, o teste informa SKIP. A validação de limites, métricas, associação prévia ao exec e remoção também exige um cgroup v2 delegado.
