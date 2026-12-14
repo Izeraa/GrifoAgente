@@ -7,6 +7,7 @@ LIB := $(BUILD_DIR)/libgrifosandbox.a
 TEST_CORE := $(BUILD_DIR)/test_core
 TEST_PROCESS := $(BUILD_DIR)/test_process
 TEST_RESOURCE := $(BUILD_DIR)/test_resource
+TEST_NAMESPACE := $(BUILD_DIR)/test_namespace
 SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c src/runtime/namespace.c
 OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o $(BUILD_DIR)/namespace.o
 
@@ -41,10 +42,14 @@ $(TEST_PROCESS): tests/test_process.c $(LIB) | $(BUILD_DIR)
 $(TEST_RESOURCE): tests/test_resource.c $(LIB) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
 
-test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_RESOURCE)
+$(TEST_NAMESPACE): tests/test_namespace.c $(LIB) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
+
+test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_RESOURCE) $(TEST_NAMESPACE)
 	./$(TEST_CORE)
 	./$(TEST_PROCESS)
 	./$(TEST_RESOURCE)
+	./$(TEST_NAMESPACE)
 
 clean:
 	rm -rf $(BUILD_DIR)
