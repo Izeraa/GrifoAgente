@@ -549,7 +549,7 @@ gs_process_status_t gs_process_run_with_filesystem_security(
         return GS_PROCESS_ERROR_SYSTEM;
 
     if (filesystem->working_directory != NULL &&
-        filesystem->working_directory[0] != '\\0') {
+        filesystem->working_directory[0] != '\0') {
         int fd = -1;
         if (gs_filesystem_root_open_directory(&root, filesystem->working_directory,
                 1, 0700, &fd) != GS_FILESYSTEM_OK) {
