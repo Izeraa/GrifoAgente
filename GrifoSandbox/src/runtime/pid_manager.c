@@ -26,12 +26,20 @@ static long long gs_pid_now_ms(void)
     return (long long)now.tv_sec * 1000LL + now.tv_nsec / 1000000LL;
 }
 
-static void gs_pid_signal_group(pid_t leader, int signo)
+static void gs_pid_signal_workload(pid_t leader, int signo)
 {
-    /* The workload owns a dedicated process group. Never fall back to a bare
-       PID after the leader may have exited: that PID could already be reused. */
-    if (leader > 0)
+    /*
+     * PID 1 can signal every other process visible in its PID namespace,
+     * including descendants that deliberately left the workload process
+     * group. Outside a PID namespace, keep the operation scoped to the
+     * dedicated process group; never signal an arbitrary host-wide set.
+     */
+    if (getpid() == 1) {
+        (void)kill(-1, signo);
+    } else if (leader > 0) {
+        /* Never fall back to a bare PID: it could already have been reused. */
         (void)kill(-leader, signo);
+    }
 }
 
 static int gs_pid_valid_argv(const char *const argv[])
@@ -120,11 +128,11 @@ gs_pid_status_t gs_pid_manager_supervise(
             int signo = (int)gs_pid_received_signal;
             shutting_down = 1;
             result->interrupted = signo;
-            gs_pid_signal_group(child, signo);
+            gs_pid_signal_workload(child, signo);
             {
                 long long now = gs_pid_now_ms();
                 if (now < 0) {
-                    gs_pid_signal_group(child, SIGKILL);
+                    gs_pid_signal_workload(child, SIGKILL);
                     sent_kill = 1;
                 } else {
                     shutdown_deadline = now + (long long)grace;
@@ -134,7 +142,7 @@ gs_pid_status_t gs_pid_manager_supervise(
 
         if (child_done && !shutting_down) {
             shutting_down = 1;
-            gs_pid_signal_group(child, SIGTERM);
+            gs_pid_signal_workload(child, SIGTERM);
             {
                 long long now = gs_pid_now_ms();
                 if (now < 0) {
