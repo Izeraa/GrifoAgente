@@ -38,97 +38,96 @@ static void run_parallel_pid_namespace_worker(void)
 }
 
 /*
- * Exercise procfs visibility from PID 1 in two independent PID namespaces.
- * The peer PID is an ancestor-namespace supervisor and must not appear in
- * either namespace's procfs view. Exit 125 is reserved for host permission
- * or kernel support restrictions; other failures remain test failures.
+ * Copy a static helper into a minimal rootfs. This avoids weakening the
+ * default noexec policy of bind mounts merely to make an integration test run.
  */
-static int procfs_has_comm(const char *expected, const char *forbidden)
+static int copy_executable(const char *source, const char *destination)
 {
-    DIR *directory = opendir("/proc");
-    struct dirent *entry;
-    int found_expected = 0;
-    int found_forbidden = 0;
-
-    if (directory == NULL) return -1;
-    while ((entry = readdir(directory)) != NULL) {
-        char path[128];
-        char comm[64];
-        char *newline;
-        FILE *file;
-
-        if (!isdigit((unsigned char)entry->d_name[0])) continue;
-        if (snprintf(path, sizeof(path), "/proc/%s/comm",
-                     entry->d_name) <= 0)
-            continue;
-        file = fopen(path, "r");
-        if (file == NULL) continue;
-        if (fgets(comm, sizeof(comm), file) != NULL) {
-            newline = strchr(comm, '\n');
-            if (newline != NULL) *newline = '\0';
-            if (strcmp(comm, expected) == 0) found_expected = 1;
-            if (strcmp(comm, forbidden) == 0) found_forbidden = 1;
+    char buffer[8192];
+    ssize_t amount;
+    int input = open(source, O_RDONLY);
+    int output;
+    if (input < 0) return 0;
+    output = open(destination, O_WRONLY | O_CREAT | O_EXCL, 0700);
+    if (output < 0) { close(input); return 0; }
+    while ((amount = read(input, buffer, sizeof(buffer))) > 0) {
+        ssize_t offset = 0;
+        while (offset < amount) {
+            ssize_t written = write(output, buffer + offset,
+                                    (size_t)(amount - offset));
+            if (written < 0 && errno == EINTR) continue;
+            if (written <= 0) { close(input); close(output); return 0; }
+            offset += written;
         }
-        fclose(file);
     }
-    closedir(directory);
-    return found_expected && !found_forbidden;
+    if (amount < 0 || fchmod(output, 0700) != 0) {
+        close(input); close(output); return 0;
+    }
+    return close(input) == 0 && close(output) == 0;
 }
 
 /*
- * Each namespace gives its PID 1 a unique comm name. Its procfs view must
- * contain its own identity and must not contain the peer namespace identity.
+ * Exercise the complete filesystem path: private mount namespace, rootfs,
+ * pivot_root, PID namespace, PID 1 procfs mount, and workload visibility.
  */
-static void run_parallel_procfs_worker(int index)
+static void run_parallel_procfs_worker(int index, const char *helper_path)
 {
     static const char *const identities[] = {
         "grifo_hive_A", "grifo_hive_B"
     };
-    const char *own_identity;
-    const char *peer_identity;
-    pid_t init_pid;
-    int status = 0;
+    char rootfs[] = "/tmp/grifo-procfs-root-XXXXXX";
+    char helper_target[512];
+    const char *argv[4];
+    const char *own = identities[index];
+    const char *peer = identities[1 - index];
+    gs_namespace_config_t namespaces = {
+        GS_NAMESPACE_MOUNT | GS_NAMESPACE_PID
+    };
+    gs_filesystem_config_t filesystem = { rootfs, NULL, NULL, 0, 1 };
+    gs_process_spec_t spec = { NULL, NULL, 5000, 0 };
+    gs_process_result_t result = {0};
+    gs_process_status_t process_status;
+    int ok = 0;
 
-    if (index < 0 || index > 1) _exit(1);
-    own_identity = identities[index];
-    peer_identity = identities[1 - index];
-
-    if (unshare(CLONE_NEWNS | CLONE_NEWPID) != 0)
-        _exit((errno == EPERM || errno == EACCES || errno == ENOSYS ||
-               errno == EINVAL) ? 125 : 1);
-    if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) != 0)
-        _exit((errno == EPERM || errno == EACCES) ? 125 : 1);
-
-    init_pid = fork();
-    if (init_pid < 0) _exit(1);
-    if (init_pid == 0) {
-        struct stat st;
-        int visible;
-
-        if (getpid() != 1) _exit(1);
-        if (prctl(PR_SET_NAME, (unsigned long)own_identity, 0, 0, 0) != 0)
-            _exit(1);
-        if (gs_filesystem_mount_proc() != GS_FILESYSTEM_OK)
-            _exit((errno == EPERM || errno == EACCES) ? 125 : 1);
-        if (stat("/proc/1", &st) != 0 || stat("/proc/self", &st) != 0)
-            _exit(1);
-
-        visible = procfs_has_comm(own_identity, peer_identity);
-        _exit(visible == 1 ? 0 : 1);
-    }
-
+    if (index < 0 || index > 1 || helper_path == NULL) _exit(1);
+    if (mkdtemp(rootfs) == NULL) _exit(1);
+    if (snprintf(helper_target, sizeof(helper_target),
+                 "%s/procfs_helper", rootfs) <= 0)
+        goto cleanup;
     {
-        pid_t waited;
-        do { waited = waitpid(init_pid, &status, 0); }
-        while (waited < 0 && errno == EINTR);
-        if (waited != init_pid) _exit(1);
+        char proc_path[512];
+        if (snprintf(proc_path, sizeof(proc_path), "%s/proc", rootfs) <= 0 ||
+            mkdir(proc_path, 0555) != 0 ||
+            !copy_executable(helper_path, helper_target))
+            goto cleanup;
     }
-    if (WIFEXITED(status)) _exit(WEXITSTATUS(status));
-    _exit(1);
+
+    argv[0] = "/procfs_helper";
+    argv[1] = own;
+    argv[2] = peer;
+    argv[3] = NULL;
+    spec.argv = argv;
+    process_status = gs_process_run_with_filesystem(
+        &spec, NULL, &namespaces, NULL, &filesystem, &result);
+    if (process_status == GS_PROCESS_OK && result.exit_code == 0)
+        ok = 1;
+    gs_process_result_free(&result);
+
+cleanup:
+    (void)unlink(helper_target);
+    {
+        char proc_path[512];
+        if (snprintf(proc_path, sizeof(proc_path), "%s/proc", rootfs) > 0)
+            (void)rmdir(proc_path);
+    }
+    (void)rmdir(rootfs);
+    _exit(ok ? 0 : (process_status == GS_PROCESS_OK &&
+                    result.exit_code == 125 ? 125 : 1));
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    const char *procfs_helper_path = argc > 1 ? argv[1] : NULL;
     gs_process_result_t result = {0};
     gs_resource_group_t inactive_group = GS_RESOURCE_GROUP_INIT;
     gs_namespace_config_t empty_ns = GS_NAMESPACE_CONFIG_INIT;
@@ -425,36 +424,34 @@ int main(void)
     }
 
     /*
-     * Run two PID + mount namespaces concurrently. Their PID 1 processes
-     * advertise distinct comm names; each private procfs must show its own
-     * identity and never the identity assigned to the peer.
+     * Exercise two complete rootfs sessions concurrently. Each static helper
+     * runs as PID 2 and checks its own procfs for its unique identity while
+     * rejecting the identity assigned to the peer session.
      */
     {
         pid_t workers[2];
         int statuses[2] = {0, 0};
         size_t i;
-
+        assert(procfs_helper_path != NULL);
         for (i = 0; i < 2; ++i) {
             workers[i] = fork();
             assert(workers[i] >= 0);
             if (workers[i] == 0)
-                run_parallel_procfs_worker((int)i);
+                run_parallel_procfs_worker((int)i, procfs_helper_path);
         }
-
         for (i = 0; i < 2; ++i) {
             pid_t waited;
             do { waited = waitpid(workers[i], &statuses[i], 0); }
             while (waited < 0 && errno == EINTR);
             assert(waited == workers[i]);
         }
-
         if ((WIFEXITED(statuses[0]) && WEXITSTATUS(statuses[0]) == 125) ||
             (WIFEXITED(statuses[1]) && WEXITSTATUS(statuses[1]) == 125)) {
-            puts("test_process: SKIP parallel procfs isolation (host denied namespace/mount)");
+            puts("test_process: SKIP full rootfs procfs isolation (namespace/mount denied)");
         } else {
             assert(WIFEXITED(statuses[0]) && WEXITSTATUS(statuses[0]) == 0);
             assert(WIFEXITED(statuses[1]) && WEXITSTATUS(statuses[1]) == 0);
-            puts("test_process: parallel procfs identity isolation passed");
+            puts("test_process: parallel full rootfs procfs isolation passed");
         }
     }
 
