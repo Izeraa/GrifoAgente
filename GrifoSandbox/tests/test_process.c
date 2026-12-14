@@ -21,9 +21,10 @@ static void run_parallel_pid_namespace_worker(void)
     gs_process_result_t result = {0};
     gs_process_status_t status = gs_process_run_with_namespaces(
         &spec, NULL, &namespaces, &result);
-    int ok = status == GS_PROCESS_OK && result.exit_code == 0;
+    int exit_code = result.exit_code;
+    int ok = status == GS_PROCESS_OK && exit_code == 0;
     gs_process_result_free(&result);
-    _exit(ok ? 0 : (status == GS_PROCESS_OK && result.exit_code == 125 ? 125 : 1));
+    _exit(ok ? 0 : (status == GS_PROCESS_OK && exit_code == 125 ? 125 : 1));
 }
 
 int main(void)
