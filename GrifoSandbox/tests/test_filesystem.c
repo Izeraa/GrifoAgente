@@ -19,7 +19,7 @@ int main(void)
     };
     gs_filesystem_root_t root = GS_FILESYSTEM_ROOT_INIT;
     char directory[] = "/tmp/grifo-filesystem-test-XXXXXX";
-    char real_path[512], symlink_path[512], nested_path[512];
+    char real_path[512], symlink_path[512], nested_path[512], intermediate_path[512];
 
     assert(gs_filesystem_config_validate(&config) == GS_FILESYSTEM_OK);
     assert(gs_filesystem_config_validate(NULL) ==
@@ -70,6 +70,7 @@ int main(void)
     assert(snprintf(real_path, sizeof(real_path), "%s/real", directory) > 0);
     assert(snprintf(symlink_path, sizeof(symlink_path), "%s/link", directory) > 0);
     assert(snprintf(nested_path, sizeof(nested_path), "%s/real/session", directory) > 0);
+    assert(snprintf(intermediate_path, sizeof(intermediate_path), "%s/link/session", directory) > 0);
     assert(mkdir(real_path, 0700) == 0);
     assert(mkdir(nested_path, 0700) == 0);
     assert(symlink(real_path, symlink_path) == 0);
@@ -81,6 +82,9 @@ int main(void)
 
     /* A symlink in any path component must not be followed. */
     assert(gs_filesystem_root_open(symlink_path, &root) ==
+           GS_FILESYSTEM_ERROR_SYSTEM);
+    assert(!root.active && root.root_fd == -1);
+    assert(gs_filesystem_root_open(intermediate_path, &root) ==
            GS_FILESYSTEM_ERROR_SYSTEM);
     assert(!root.active && root.root_fd == -1);
 
