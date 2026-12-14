@@ -14,7 +14,8 @@
 - [x] Captura separada de stdout e stderr.
 - [x] Retorno de código de saída e sinal.
 - [x] Timeout opcional e limite de captura por fluxo.
-- [x] Grupo de processos próprio e encerramento no timeout.\n- [x] Fechamento de descritores herdados do host antes de exec (FD Manager inicial).
+- [x] Grupo de processos próprio e encerramento no timeout.
+- [x] Fechamento de descritores herdados do host antes de exec (FD Manager inicial).
 - [x] CI Ubuntu com C11 estrito e suíte automatizada.
 - [ ] Revisar descendentes que escapem do grupo de processos.
 
@@ -33,7 +34,9 @@
 - [ ] Testes privilegiados de pivot, rollback, mount escape e acesso ao host.
 - [x] Integração inicial do filesystem com Process Manager; associação ao cgroup e mapeamento de user namespace ocorrem antes da preparação do filesystem e do exec.
 - [ ] Limites de CPU/memória testados em cgroup v2 delegado.
-- [ ] Redução de privilégios/capabilities e seccomp.\n- [ ] Endurecer a fase pré-exec e auditar descritores temporários herdados durante a preparação.
+- [x] Primeira redução de capabilities, no_new_privs e seccomp denylist opt-in.
+- [ ] Perfil seccomp allowlist por workload e testes de compatibilidade.
+- [ ] Endurecer a fase pré-exec e auditar descritores temporários herdados durante a preparação.
 - [ ] Testes negativos de isolamento e acesso ao host.
 
 ## Etapa 3 — API e ambientes persistentes
