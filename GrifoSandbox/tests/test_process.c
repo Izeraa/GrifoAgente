@@ -133,7 +133,7 @@ int main(void)
         };
         const char *check_caps[] = {
             "/bin/sh", "-c",
-            "grep -q '^CapEff:[[:space:]]*0*
+            "grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/self/status", NULL
         };
         const char *check_seccomp[] = {
             "/bin/sh", "-c",
