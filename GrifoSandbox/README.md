@@ -1,6 +1,6 @@
 # Grifo Sandbox
 
-**Estado:** Core, Process Manager e controles iniciais de execução implementados; Resource Manager inicial para cgroups v2 implementado; integração automática e isolamento de contêiner ainda não implementados.
+**Estado:** Core, Process Manager, controles iniciais de execução e Resource Manager cgroups v2 implementados; associação do processo ao cgroup antes de exec disponível; isolamento completo de contêiner ainda não implementado.
 
 O Grifo Sandbox é um projeto autocontido de execução controlada e, futuramente, isolada de ambientes e comandos para IAs e aplicações. Ele poderá ser utilizado pelo Grifo Agent, MuseCpp e projetos independentes.
 
@@ -20,6 +20,7 @@ Código, módulos, dependências, configurações, bancos de dados, testes e doc
 - Execução de comandos com captura de stdout, stderr e código de saída.
 - Controle inicial de timeout e limite de saída por fluxo.
 - Resource Manager para cgroups v2 em hierarquia previamente delegada.
+- Handshake pai/filho para associar o processo ao cgroup antes de executar o comando.
 - SQLite próprio para estado e pilha de execução LIFO, a ser implementado após definição do contrato.
 - Compartilhamento controlado de um ambiente entre IAs do mesmo projeto.
 - Segurança, limites de recursos e rastreabilidade desde o início.
@@ -70,7 +71,32 @@ make test
 make clean
 ```
 
-O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona, captura stdout/stderr e aplica limites opcionais de tempo e saída. O Resource Manager administra grupos cgroups v2 em uma hierarquia previamente delegada.
+O Core fornece o ciclo de vida básico do runtime. O Process Manager executa processos filhos de forma síncrona, captura stdout/stderr e aplica limites opcionais de tempo e saída. O Resource Manager administra grupos cgroups v2 em uma hierarquia previamente delegada. A função `gs_process_run_in_group` coordena a associação ao cgroup antes de liberar o filho para executar o comando.
+
+## Exemplo conceitual da API integrada
+
+```c
+gs_resource_group_t group = GS_RESOURCE_GROUP_INIT;
+gs_resource_limits_t limits = {
+    .memory_max_bytes = 256ULL * 1024 * 1024,
+    .cpu_quota_us = 50000,
+    .cpu_period_us = 100000
+};
+gs_process_spec_t spec = { argv, NULL, 10000, 1024 * 1024 };
+gs_process_result_t result = {0};
+
+/* Criar o grupo e aplicar limites antes da execução. */
+gs_resource_group_create(delegated_root, "job_001", &group);
+gs_resource_group_set_limits(&group, &limits);
+
+/* O comando só executa depois da associação ao cgroup. */
+gs_process_run_in_group(&spec, &group, &result);
+
+gs_process_result_free(&result);
+gs_resource_group_destroy(&group);
+```
+
+O exemplo é ilustrativo: código real deve verificar o retorno de cada chamada e tratar falhas antes de prosseguir.
 
 ## Estado e evidências
 
@@ -81,11 +107,13 @@ Implementado:
 - Timeout opcional e encerramento do grupo ao expirar.
 - Limite opcional de captura por fluxo, com descarte controlado do excedente.
 - Resource Manager inicial para cgroups v2: criação de grupo, configuração de `memory.max` e `cpu.max`, associação manual de PID e leitura inicial de métricas.
+- API integrada que mantém o filho bloqueado, associa seu PID ao cgroup e só então libera a execução.
 - Testes automatizados escritos para Core, Process Manager e validação de argumentos do Resource Manager.
 
 Ainda não implementado ou validado:
-- Associação automática do processo ao cgroup antes de `exec`.
-- Verificação de limites em ambiente cgroups v2 delegado.
+- Compilação e execução da suíte no ambiente-alvo.
+- Teste positivo da integração em hierarquia cgroups v2 delegada.
+- Verificação real de limites de memória/CPU e métricas.
 - Isolamento de filesystem, namespaces e seccomp.
 - Redução de privilégios e política de capacidades.
 - API IPC/HTTP para clientes.
