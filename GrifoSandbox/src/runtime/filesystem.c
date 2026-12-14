@@ -175,6 +175,8 @@ gs_filesystem_status_t gs_filesystem_config_validate(
 
     if (config == NULL || config->rootfs_path == NULL)
         return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
+    if (config->mount_proc != 0 && config->mount_proc != 1)
+        return GS_FILESYSTEM_ERROR_INVALID_ARGUMENT;
     if (!absolute_path_is_safe(config->rootfs_path) ||
         !relative_path_is_safe(config->working_directory, 1) ||
         path_uses_old_root_name(config->working_directory))
