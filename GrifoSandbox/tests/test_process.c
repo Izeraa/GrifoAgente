@@ -105,6 +105,7 @@ static void run_parallel_procfs_worker(int index)
         struct stat st;
         int visible;
 
+        if (getpid() != 1) _exit(1);
         if (prctl(PR_SET_NAME, (unsigned long)own_identity, 0, 0, 0) != 0)
             _exit(1);
         if (gs_filesystem_mount_proc() != GS_FILESYSTEM_OK)
