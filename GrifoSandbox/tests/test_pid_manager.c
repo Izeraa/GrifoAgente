@@ -54,7 +54,8 @@ static void test_signal_forwarding_and_descendant_cleanup(void)
                                      &child_result) == GS_PID_OK;
         report.interrupted = child_result.interrupted;
         report.descendants_reaped = child_result.descendants_reaped;
-        (void)write(report_pipe[1], &report, sizeof(report));
+        if (write(report_pipe[1], &report, sizeof(report)) !=
+            (ssize_t)sizeof(report)) _exit(4);
         close(report_pipe[1]);
         _exit(report.manager_ok ? 0 : 3);
     }
