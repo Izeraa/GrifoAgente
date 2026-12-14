@@ -1,6 +1,6 @@
 # Resource Manager
 
-**Estado:** primeira implementação Linux/cgroups v2; integração com o Process Manager e validação em ambiente delegado pendentes.
+**Estado:** primeira implementação Linux/cgroups v2; integração com o Process Manager disponível; validação em ambiente delegado pendente.
 
 ## Responsabilidade
 
@@ -12,11 +12,23 @@ Interface pública: `include/grifo_sandbox/resource.h`.
 
 - `gs_resource_group_create(root_path, name, group)`: verifica a presença de `cgroup.controllers` no diretório raiz, cria um subgrupo e mantém descritores abertos.
 - `gs_resource_group_set_limits`: configura `memory.max` e `cpu.max`.
-- `gs_resource_group_attach`: escreve o PID em `cgroup.procs`.
+- `gs_resource_group_attach`: associa manualmente um PID em `cgroup.procs`.
 - `gs_resource_group_get_stats`: lê `memory.current`, `cpu.stat` e contadores OOM de `memory.events`.
 - `gs_resource_group_destroy`: tenta remover o grupo. O kernel rejeita a remoção se ainda houver processos ou subgrupos.
 
-### Limites
+## Integração com Process Manager
+
+Para iniciar um comando já associado ao cgroup, o cliente deve:
+
+1. Criar o Resource Group.
+2. Aplicar os limites com `gs_resource_group_set_limits`.
+3. Executar com `gs_process_run_in_group`.
+4. Opcionalmente coletar métricas com `gs_resource_group_get_stats`.
+5. Destruir o grupo com `gs_resource_group_destroy`.
+
+A função integrada cria um filho bloqueado, associa o PID em `cgroup.procs` e só depois libera a chamada a `execvp`. Em caso de falha na associação, o comando não é executado. O grupo continua sob responsabilidade do chamador.
+
+## Limites
 
 - `memory_max_bytes = 0`: memória sem limite explícito.
 - `cpu_quota_us = 0`: quota de CPU ilimitada.
@@ -33,13 +45,12 @@ O módulo usa operações relativas a descritores de diretório e rejeita nomes 
 ## Limitações atuais
 
 - Ainda não cria nem configura uma hierarquia delegada.
-- Ainda não integra o PID do Process Manager automaticamente.
-- O processo pode começar a executar antes de ser anexado ao cgroup; portanto, esta API isolada não garante que toda a execução fique contabilizada sob os limites desde o primeiro instante.
-- Não há limite de I/O, pids.max, swap ou política de dispositivos.
+- Não há limite de I/O, `pids.max`, swap ou política de dispositivos.
+- A associação prévia ao `exec` está implementada na API integrada, mas precisa de teste de integração em cgroup v2 delegado.
 - Não é, isoladamente, uma fronteira de segurança.
 
-Não executar workloads não confiáveis até que a criação do processo seja coordenada com a associação ao cgroup antes de `exec`, e até que o isolamento de filesystem, namespaces, privilégios e seccomp seja implementado e validado.
+Ainda faltam isolamento de filesystem, namespaces, redução de privilégios e seccomp. Não executar workloads não confiáveis até que essas camadas sejam implementadas e validadas.
 
 ## Testes
 
-Os testes atuais cobrem validação de argumentos sem exigir privilégios administrativos. Testes de integração precisam de um cgroup v2 delegado com controladores habilitados e devem verificar limites, métricas, associação de processos e remoção.
+Os testes unitários atuais cobrem validação de argumentos sem exigir privilégios administrativos. Testes de integração precisam de um cgroup v2 delegado com controladores habilitados e devem verificar limites, métricas, associação prévia ao exec e remoção.
