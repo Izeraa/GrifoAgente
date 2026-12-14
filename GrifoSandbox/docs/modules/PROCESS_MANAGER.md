@@ -34,9 +34,15 @@ O Resource Group pertence ao chamador. Depois que a execução terminar, o chama
 
 `gs_process_run_with_namespaces(spec, group, config, result)` solicita que o filho entre nos namespaces configurados antes de `execvp`. O grupo de recursos pode ser NULL. Quando há grupo, a associação ao cgroup ocorre antes da liberação do filho. Consulte `NAMESPACE_MANAGER.md` para flags, permissões e limitações.
 
+## Execução com user namespace
+
+`gs_process_run_with_user_namespace(spec, group, namespaces, user_namespace, result)` cria um user namespace no filho e configura os mapas a partir do pai antes de permitir a execução.
+
+O fluxo usa um canal de controle separado do handshake de cgroup: o filho chama `unshare(CLONE_NEWUSER)`, sinaliza que está pronto e aguarda; o pai grava `setgroups=deny` quando aplicável, `uid_map` e `gid_map`, e só então libera o filho. Se a criação ou o mapeamento falhar, o filho é encerrado e o executável solicitado não é iniciado. O parâmetro `namespaces` pode ser NULL; `user_namespace` é obrigatório para essa função. O mapeamento externo é sempre validado pelo kernel.
+
 ## Limitações de segurança
 
-A integração garante a ordem de associação antes de `exec` e tenta separar os namespaces selecionados, mas **não transforma o Sandbox em um contêiner seguro**. Ainda faltam user namespace, PID namespace, root filesystem isolado, redução de privilégios/capacidades, seccomp e política de rede. A hierarquia cgroups v2 deve estar previamente delegada e configurada com os controladores necessários.
+A integração garante a ordem de associação antes de `exec` e tenta separar os namespaces selecionados, mas **não transforma o Sandbox em um contêiner seguro**. Ainda faltam PID namespace, root filesystem isolado, redução de privilégios/capacidades, seccomp e política de rede. A hierarquia cgroups v2 deve estar previamente delegada e configurada com os controladores necessários.
 
 O grupo de processos ajuda a encerrar processos descendentes pertencentes ao grupo, mas não é uma fronteira de segurança: um descendente pode criar outro grupo/sessão. O timeout também pode ser acionado enquanto descendentes mantêm stdout/stderr abertos.
 
@@ -44,4 +50,4 @@ Não executar código não confiável com esta API antes de implementar e valida
 
 ## Testes
 
-`make test` executa os testes do Core, Process Manager, Resource Manager e Namespace Manager. Os testes do Process Manager cobrem execução normal, captura dos dois fluxos, código de saída, truncamento, timeout, validação de grupo inativo e falha fechada quando a associação ao cgroup falha. Esse teste negativo usa um diretório temporário falso; não substitui um teste positivo em cgroup v2 delegado. A integração positiva exige um cgroup v2 delegado e ainda precisa de teste de integração no ambiente-alvo.
+`make test` executa os testes do Core, Process Manager, Resource Manager, Namespace Manager e validação de configuração do User Namespace Manager. Os testes do Process Manager cobrem execução normal, captura dos dois fluxos, código de saída, truncamento, timeout, validação de grupo inativo e falha fechada quando a associação ao cgroup falha. Esse teste negativo usa um diretório temporário falso; não substitui um teste positivo em cgroup v2 delegado. A integração positiva exige um cgroup v2 delegado e ainda precisa de teste de integração no ambiente-alvo.
