@@ -17,7 +17,8 @@ typedef enum gs_filesystem_status {
     GS_FILESYSTEM_ERROR_UNSAFE_PATH,
     GS_FILESYSTEM_ERROR_DUPLICATE_DESTINATION,
     GS_FILESYSTEM_ERROR_UNSUPPORTED_MOUNT,
-    GS_FILESYSTEM_ERROR_LIMIT_EXCEEDED
+    GS_FILESYSTEM_ERROR_LIMIT_EXCEEDED,
+    GS_FILESYSTEM_ERROR_SYSTEM
 } gs_filesystem_status_t;
 
 typedef enum gs_filesystem_mount_type {
@@ -50,7 +51,14 @@ typedef struct gs_filesystem_config {
     size_t mount_count;
 } gs_filesystem_config_t;
 
+/* Open directory handle pinned to a validated rootfs path. */
+typedef struct gs_filesystem_root {
+    int root_fd;
+    int active;
+} gs_filesystem_root_t;
+
 #define GS_FILESYSTEM_CONFIG_INIT { NULL, NULL, NULL, 0 }
+#define GS_FILESYSTEM_ROOT_INIT { -1, 0 }
 
 /*
  * Validate the declarative filesystem plan without touching the filesystem.
@@ -59,6 +67,18 @@ typedef struct gs_filesystem_config {
  */
 gs_filesystem_status_t gs_filesystem_config_validate(
     const gs_filesystem_config_t *config);
+
+/*
+ * Open an existing rootfs directory by walking every path component relative
+ * to directory descriptors with O_NOFOLLOW. The caller must initialize root
+ * with GS_FILESYSTEM_ROOT_INIT and close it with gs_filesystem_root_close().
+ * This pins the selected directory; it does not mount, chroot, or isolate it.
+ */
+gs_filesystem_status_t gs_filesystem_root_open(
+    const char *rootfs_path, gs_filesystem_root_t *root);
+
+/* Close a root handle and reset it to GS_FILESYSTEM_ROOT_INIT. */
+void gs_filesystem_root_close(gs_filesystem_root_t *root);
 
 const char *gs_filesystem_status_string(gs_filesystem_status_t status);
 
