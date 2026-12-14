@@ -1,7 +1,10 @@
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
 #include "grifo_sandbox/filesystem.h"
 
+#include <fcntl.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static int path_length_valid(const char *path)
 {
@@ -103,6 +106,70 @@ gs_filesystem_status_t gs_filesystem_config_validate(
     return GS_FILESYSTEM_OK;
 }
 
+gs_filesystem_status_t gs_filesystem_root_open(
+    const char *rootfs_path, gs_filesystem_root_t *root)
+{
+#ifdef __linux__
+    char *path_copy;
+    char *component;
+    int current_fd;
+
+    if (root == NULL || !absolute_path_is_safe(rootfs_path))
+        return rootfs_path == NULL || root == NULL
+                   ? GS_FILESYSTEM_ERROR_INVALID_ARGUMENT
+                   : GS_FILESYSTEM_ERROR_UNSAFE_PATH;
+
+    root->root_fd = -1;
+    root->active = 0;
+
+    path_copy = strdup(rootfs_path + 1);
+    if (path_copy == NULL) return GS_FILESYSTEM_ERROR_SYSTEM;
+
+    current_fd = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (current_fd < 0) {
+        free(path_copy);
+        return GS_FILESYSTEM_ERROR_SYSTEM;
+    }
+
+    component = path_copy;
+    while (component != NULL) {
+        char *next = strchr(component, '/');
+        int next_fd;
+
+        if (next != NULL) *next = '\0';
+        next_fd = openat(current_fd, component,
+                         O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next_fd < 0) {
+            (void)close(current_fd);
+            free(path_copy);
+            return GS_FILESYSTEM_ERROR_SYSTEM;
+        }
+
+        (void)close(current_fd);
+        current_fd = next_fd;
+        component = next == NULL ? NULL : next + 1;
+    }
+
+    free(path_copy);
+    root->root_fd = current_fd;
+    root->active = 1;
+    return GS_FILESYSTEM_OK;
+#else
+    (void)rootfs_path;
+    (void)root;
+    return GS_FILESYSTEM_ERROR_SYSTEM;
+#endif
+}
+
+void gs_filesystem_root_close(gs_filesystem_root_t *root)
+{
+    if (root == NULL) return;
+    if (root->active && root->root_fd >= 0)
+        (void)close(root->root_fd);
+    root->root_fd = -1;
+    root->active = 0;
+}
+
 const char *gs_filesystem_status_string(gs_filesystem_status_t status)
 {
     switch (status) {
@@ -115,6 +182,8 @@ const char *gs_filesystem_status_string(gs_filesystem_status_t status)
         return "unsupported mount type or flags";
     case GS_FILESYSTEM_ERROR_LIMIT_EXCEEDED:
         return "filesystem plan limit exceeded";
+    case GS_FILESYSTEM_ERROR_SYSTEM:
+        return "filesystem system call failed";
     default: return "unknown filesystem status";
     }
 }
