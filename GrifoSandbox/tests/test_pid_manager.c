@@ -400,6 +400,91 @@ static void test_pid_namespace_kills_escaped_descendant(const char *self_path)
     assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 
+
+/*
+ * Linux kills every remaining process in a PID namespace when its PID 1 exits.
+ * The child announces readiness, then keeps a pipe open and would write a
+ * delayed byte if it survived. PID 1 waits for readiness and exits immediately.
+ * The host must observe EOF, not the child's delayed byte.
+ */
+static void test_unexpected_pid1_exit_kills_namespace(void)
+{
+    int report_pipe[2];
+    int ready_pipe[2];
+    pid_t init_pid;
+    int status = 0;
+    struct pollfd descriptor;
+    char value = 0;
+    char ready = 0;
+    ssize_t amount;
+    int poll_status;
+
+    assert(pipe(report_pipe) == 0);
+    assert(pipe(ready_pipe) == 0);
+
+    if (unshare(CLONE_NEWPID) != 0) {
+        int denied = errno == EPERM || errno == EACCES || errno == ENOSYS ||
+                     errno == EINVAL;
+        close(report_pipe[0]); close(report_pipe[1]);
+        close(ready_pipe[0]); close(ready_pipe[1]);
+        if (denied) {
+            puts("SKIP unexpected PID 1 exit (host denied PID namespace)");
+            return;
+        }
+        assert(!"unshare(CLONE_NEWPID) failed unexpectedly");
+    }
+
+    init_pid = fork();
+    assert(init_pid >= 0);
+    if (init_pid == 0) {
+        pid_t child;
+        close(report_pipe[0]);
+        close(ready_pipe[1]);
+        child = fork();
+        if (child < 0) _exit(40);
+        if (child == 0) {
+            struct timespec delay = {0, 700000000L};
+            close(ready_pipe[0]);
+            ready = 'R';
+            if (write(ready_pipe[1], &ready, 1) != 1) _exit(41);
+            close(ready_pipe[1]);
+            while (nanosleep(&delay, &delay) != 0 && errno == EINTR) { }
+            ready = 'L';
+            if (write(report_pipe[1], &ready, 1) != 1) _exit(42);
+            _exit(0);
+        }
+
+        close(report_pipe[1]);
+        do { amount = read(ready_pipe[0], &ready, 1); }
+        while (amount < 0 && errno == EINTR);
+        close(ready_pipe[0]);
+        _exit(amount == 1 && ready == 'R' ? 0 : 43);
+    }
+
+    close(report_pipe[1]);
+    close(ready_pipe[0]);
+    close(ready_pipe[1]);
+    {
+        pid_t waited;
+        do { waited = waitpid(init_pid, &status, 0); }
+        while (waited < 0 && errno == EINTR);
+        assert(waited == init_pid);
+    }
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+
+    descriptor.fd = report_pipe[0];
+    descriptor.events = POLLIN | POLLHUP;
+    descriptor.revents = 0;
+    do { poll_status = poll(&descriptor, 1, 2000); }
+    while (poll_status < 0 && errno == EINTR);
+    assert(poll_status == 1);
+    assert(descriptor.revents & (POLLIN | POLLHUP));
+    do { amount = read(report_pipe[0], &value, 1); }
+    while (amount < 0 && errno == EINTR);
+    close(report_pipe[0]);
+    assert(amount == 0);
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 4 && strcmp(argv[1], "--namespace-hold") == 0) {
@@ -452,6 +537,7 @@ int main(int argc, char **argv)
     test_signal_forwarding_and_descendant_cleanup();
     test_sigkill_after_grace_for_ignoring_descendant();
     test_pid_namespace_kills_escaped_descendant(argv[0]);
+    test_unexpected_pid1_exit_kills_namespace();
     test_parallel_pid_namespace_independence(argv[0]);
 
     puts("test_pid_manager: all tests passed");
