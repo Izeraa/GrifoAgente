@@ -1,6 +1,6 @@
 # Filesystem Manager
 
-**Estado:** [ NÃO IMPLEMENTADO ] — contrato arquitetural e sequência de implementação definidos; nenhuma montagem ou troca de root filesystem é executada por este documento.
+**Estado:** [ PARCIAL ] — contrato C11 e validação lexical do plano implementados. Nenhuma montagem, resolução segura de symlinks ou troca de root filesystem é executada ainda.
 
 ## 1. Responsabilidade
 
@@ -18,7 +18,7 @@ O módulo não será responsável por executar comandos, administrar cgroups, es
 
 A implementação operacional depende de recursos que ainda não existem:
 
-- User Namespace Manager com criação de user namespace e mapeamento controlado de UID/GID;
+- User Namespace Manager com criação de user namespace e mapeamento controlado de UID/GID — implementação integrada e caminho de sucesso exercitado no CI Ubuntu;
 - integração de user namespace antes de mount namespace, respeitando a ordem exigida pelo Linux;
 - mount namespace privado (o Namespace Manager atual já oferece a flag de mount e define propagação private);
 - política explícita de privilégios e capabilities durante a preparação;
@@ -97,17 +97,29 @@ Preparação de filesystem é uma operação transacional no sentido operacional
 - Não marcar o ambiente como pronto antes de completar `pivot_root` e as verificações finais.
 - Limpeza do rootfs da sessão não pode remover a origem ou volumes persistentes do operador.
 
-## 7. API pública — proposta, ainda não implementada
+## 7. API pública — contrato inicial implementado
 
-Os nomes e tipos abaixo são uma proposta de contrato e podem ser ajustados antes da implementação:
+Header: `include/grifo_sandbox/filesystem.h`
 
-- `gs_filesystem_config_t`: rootfs de origem, diretório de trabalho e plano de mounts;
-- `gs_filesystem_config_validate()`: validação sem efeitos colaterais;
-- `gs_filesystem_prepare()`: preparação dentro do processo filho e do namespace apropriado;
-- `gs_filesystem_cleanup()`: desmontagem e limpeza controlada;
-- `gs_filesystem_status_t`: estados distintos para argumento inválido, caminho inseguro, permissão negada, mount falhou, troca de raiz falhou e limpeza falhou.
+Implementação: `src/runtime/filesystem.c`
 
-A API de execução integrada deverá receber uma configuração de filesystem opcional. A execução normal atual deverá continuar disponível sem filesystem isolado, mas a documentação deverá deixar claro que esse caminho não é apropriado para código não confiável.
+- `gs_filesystem_config_t`: caminho absoluto do rootfs de sessão, diretório de trabalho relativo e plano de mounts;
+- `gs_filesystem_mount_t`: tipo bind/tmpfs, origem quando aplicável, destino relativo, limite de bytes e flags explícitas;
+- `gs_filesystem_config_validate()`: validação lexical sem efeitos colaterais;
+- `gs_filesystem_status_t`: estados para argumento inválido, caminho inseguro, destino duplicado, tipo/flags não suportados e limite excedido.
+
+Regras atuais do contrato:
+
+- `rootfs_path` deve ser absoluto, não pode ser `/` e não pode conter componentes vazios, `.` ou `..`;
+- `working_directory` é relativo ao rootfs; `NULL` ou vazio significa a raiz;
+- destinos de mount são relativos e rejeitam `.` e `..`;
+- bind exige origem absoluta; por padrão é somente leitura e só aceita escrita com `GS_FILESYSTEM_MOUNT_READ_WRITE`;
+- tmpfs exige limite de tamanho não zero e não aceita origem nem flags de bind;
+- no máximo 64 mounts e nenhum destino duplicado.
+
+A validação é lexical: ela não abre os caminhos, não detecta symlinks, não elimina TOCTOU e não comprova que o rootfs existe ou pertence a uma sessão exclusiva. Não usar esse validador como substituto da futura resolução segura baseada em descritores.
+
+Ainda não existem `gs_filesystem_prepare()` ou `gs_filesystem_cleanup()`, e a API de execução ainda não recebe configuração de filesystem. A execução sem filesystem continua sem isolamento de arquivos.
 
 ## 8. Decisões ainda abertas
 
@@ -121,9 +133,9 @@ A API de execução integrada deverá receber uma configuração de filesystem o
 
 ## 9. Etapas de implementação
 
-1. User Namespace Manager: criar user namespace, configurar UID/GID maps e testar a ordem de entrada.
-2. Contrato de filesystem em C: estruturas, validação de argumentos e testes sem privilégios.
-3. Preparação de rootfs: diretórios e resolução segura de caminhos.
+1. [x] User Namespace Manager: criar user namespace, configurar UID/GID maps e validar o caminho de sucesso em CI Ubuntu.
+2. [x] Contrato de filesystem em C: estruturas, validação lexical de argumentos e testes sem privilégios.
+3. Preparação de rootfs: diretórios e resolução segura de caminhos por descritores.
 4. Montagens controladas: bind read-only e tmpfs com limites.
 5. `pivot_root`, desmontagem da raiz antiga e rollback.
 6. Integração com Process Manager e Resource Manager.
