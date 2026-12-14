@@ -21,7 +21,10 @@
 
 ## Etapa 2 — Isolamento
 - [ ] Namespaces e filesystem isolado.
-- [ ] Limites de recursos por cgroups.
+- [x] API inicial para limites de memória e CPU via cgroups v2 em hierarquia delegada.
+- [x] Leitura inicial de métricas de memória, CPU e eventos OOM.
+- [ ] Integração do Resource Manager ao ciclo de criação do processo antes de exec.
+- [ ] Testes de integração dos limites em cgroup v2 delegado.
 - [ ] Redução de privilégios e capacidades.
 - [ ] Política seccomp.
 - [ ] Testes negativos de isolamento e acesso ao hospedeiro.
