@@ -38,6 +38,7 @@
 - [x] Ampliar denylist seccomp para APIs modernas de montagem, io_uring, userfaultfd, perf e acesso a processos.
 - [x] Verificar CapAmb=0 no teste de remoção de capabilities.
 - [x] Perfil seccomp allowlist mínimo experimental (ELF dinâmico básico) com política default-deny e teste de /bin/true.
+- [x] Profile Manager inicial: resolução de CUSTOM/MINIMAL e recusa segura dos perfis ainda não implementados.
 - [ ] Perfis allowlist próprios para shell, compilação, rede e workloads reais; matriz de compatibilidade.
 - [ ] Endurecer a fase pré-exec e auditar descritores temporários herdados durante a preparação.
 - [ ] Testes negativos de isolamento e acesso ao host.
