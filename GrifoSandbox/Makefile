@@ -20,7 +20,7 @@ $(BUILD_DIR):
 $(BUILD_DIR)/runtime.o: src/core/runtime.c include/grifo_sandbox/core.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/process.o: src/runtime/process.c include/grifo_sandbox/process.h | $(BUILD_DIR)
+$(BUILD_DIR)/process.o: src/runtime/process.c include/grifo_sandbox/process.h include/grifo_sandbox/resource.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/resource.o: src/runtime/resource.c include/grifo_sandbox/resource.h | $(BUILD_DIR)
