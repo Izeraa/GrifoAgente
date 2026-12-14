@@ -156,7 +156,7 @@ A montagem depende de mount namespace, permissões e preparação do rootfs. O c
 - [ ] Limpar a árvore e o cgroup após timeout ou falha.
 - [x] Testar término forçado de descendente que ignora SIGTERM após o prazo de graça.
 - [x] Adicionar teste de integração para descendente que escapa do grupo com `setsid()` e ignora `SIGTERM`; execução depende de host que permita PID namespace.
-- [ ] Testar encerramento concorrente de uma colmeia sem afetar a vizinha.
+- [x] Adicionar teste de integração de encerramento independente entre duas colmeias concorrentes; execução depende de host que permita PID namespaces.
 
 ### Fase D — integração completa
 - [x] Encadear a preparação existente de Filesystem Manager, Security Manager e FD Manager antes de criar o init PID 1.
@@ -242,3 +242,12 @@ Foi adicionado um teste de integração que solicita um PID namespace real com `
 O processo principal do helper termina. O PID 1 deve então iniciar o encerramento da colmeia usando a visão completa do PID namespace, aguardar o prazo de graça e aplicar `SIGKILL` ao descendente resistente. O pipe externo funciona como testemunha: se o descendente sobreviver tempo suficiente para escrever sua mensagem tardia, o teste falha.
 
 Quando o host não permite `CLONE_NEWPID`, o caso é reportado como SKIP. Esse teste cobre a contenção de um descendente que escapou do grupo de processos, mas continua dentro do PID namespace. Não prova contenção de processos que escapem também do PID namespace (o que não é permitido por esse mecanismo).
+
+
+### Teste de independência entre duas colmeias concorrentes
+
+O teste de integração cria dois PID namespaces independentes no mesmo processo de teste. Cada namespace recebe seu próprio PID 1 e executa uma missão que anuncia prontidão por pipe, aguarda e depois emite um heartbeat.
+
+O teste envia `SIGTERM` somente ao PID 1 da colmeia A e aguarda sua saída completa. Em seguida, exige receber o heartbeat da colmeia B e confirma que o PID 1 de B continua vivo. Só então encerra B separadamente.
+
+Esse cenário verifica que o encerramento iniciado pelo PID 1 de A, inclusive o uso de `kill(-1, ...)` dentro do namespace, não alcança processos da colmeia B. Se o host negar a criação de qualquer um dos PID namespaces, o caso é reportado como SKIP e não conta como prova de isolamento em runtime.
