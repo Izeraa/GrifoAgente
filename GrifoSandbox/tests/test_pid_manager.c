@@ -182,7 +182,7 @@ static int run_escaped_descendant_helper(int report_fd)
         close(ready_pipe[1]);
         while (nanosleep(&delay, &delay) != 0 && errno == EINTR) { }
         ready = 'S';
-        (void)write(report_fd, &ready, 1);
+        if (write(report_fd, &ready, 1) != 1) _exit(8);
         _exit(0);
     }
     close(ready_pipe[1]);
