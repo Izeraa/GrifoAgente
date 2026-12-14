@@ -60,6 +60,38 @@ int main(void)
         assert(rmdir(directory) == 0);
     }
 
+    /* Filesystem pipeline: unsupported namespace policy must fail closed. */
+    {
+        char rootfs[] = "/tmp/grifo-process-fs-XXXXXX";
+        const char *touch_cmd[] = {"/bin/sh", "-c", "printf ready > marker", NULL};
+        gs_namespace_config_t mount_ns = { GS_NAMESPACE_MOUNT };
+        gs_user_namespace_config_t user_ns = {
+            0, (unsigned int)geteuid(), 1,
+            0, (unsigned int)getegid(), 1
+        };
+        gs_filesystem_config_t fs = { rootfs, NULL, NULL, 0 };
+        char marker[256];
+
+        assert(mkdtemp(rootfs) != NULL);
+        assert(snprintf(marker, sizeof(marker), "%s/marker", rootfs) > 0);
+        spec.argv = touch_cmd;
+        spec.working_directory = NULL;
+        assert(gs_process_run_with_filesystem(&spec, NULL, &mount_ns,
+                                               &user_ns, &fs, &result) ==
+               GS_PROCESS_OK);
+        /* A host that denies namespaces exits before exec (125). */
+        assert(result.exit_code == 0 || result.exit_code == 125);
+        if (result.exit_code == 0) {
+            assert(access(marker, F_OK) == 0);
+            assert(unlink(marker) == 0);
+        } else {
+            assert(access(marker, F_OK) != 0);
+        }
+        gs_process_result_free(&result);
+        assert(rmdir(rootfs) == 0);
+        spec.working_directory = NULL;
+    }
+
     spec.argv = echo;
     assert(gs_process_run(&spec, &result) == GS_PROCESS_OK);
     assert(result.exit_code == 0 && result.term_signal == 0);
