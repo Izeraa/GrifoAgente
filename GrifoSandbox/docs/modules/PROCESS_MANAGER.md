@@ -80,3 +80,31 @@ no pai e verifica que ele não existe no processo executado.
 **Limite:** esta etapa protege a fronteira de `exec`; ela não é uma política de
 permissões para arquivos nem substitui capabilities, seccomp ou isolamento de
 namespace. Os descritores 0, 1 e 2 são preservados intencionalmente.
+
+## Security Manager
+
+O Security Manager é opt-in por meio de `gs_process_run_with_security()` ou
+`gs_process_run_with_filesystem_security()`. As APIs anteriores mantêm o
+comportamento existente.
+
+A configuração combina:
+
+- `GS_SECURITY_NO_NEW_PRIVS`: aplica `PR_SET_NO_NEW_PRIVS`.
+- `GS_SECURITY_DROP_CAPABILITIES`: remove capabilities efetivas, permitidas,
+  herdáveis, ambient e da bounding set. Se o kernel não permitir remover uma
+  capability ainda presente na bounding set, a preparação falha.
+- `GS_SECURITY_RESTRICT_SYSCALLS`: instala um filtro seccomp BPF que retorna
+  `EPERM` para operações sensíveis (mount/umount/pivot_root, ptrace, bpf,
+  carregamento de módulos, reboot, swap, setns/unshare e keyctl). O filtro
+  valida a arquitetura e encerra o processo se ela não corresponder.
+
+Seccomp exige explicitamente `GS_SECURITY_NO_NEW_PRIVS`. A ordem no filho é:
+preparar namespaces e filesystem, reduzir capabilities, ativar no_new_privs,
+instalar seccomp, limpar descritores herdados e executar.
+
+**Importante:** o perfil seccomp atual é uma denylist de defesa em profundidade,
+com política padrão ALLOW. Não é uma allowlist completa, não prova isolamento
+contra código hostil e não substitui PID namespace, política de rede, testes
+privilegiados ou revisão de kernel. O cliente deve escolher o perfil
+conscientemente. Se qualquer etapa solicitada falhar, o filho termina antes
+de executar o programa.
