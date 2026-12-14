@@ -118,6 +118,57 @@ int main(void)
         close(host_fd);
     }
 
+    /* Profile Manager resolves implemented profiles and rejects future ones. */
+    {
+        gs_security_config_t resolved = { 0x80000000u };
+        gs_security_config_t custom = { GS_SECURITY_NO_NEW_PRIVS };
+        gs_security_config_t before = resolved;
+
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_CUSTOM,
+                                           &custom, &resolved) == GS_SECURITY_OK);
+        assert(resolved.flags == custom.flags);
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_MINIMAL,
+                                           NULL, &resolved) == GS_SECURITY_OK);
+        assert(resolved.flags == (GS_SECURITY_NO_NEW_PRIVS |
+                                  GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL));
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_SHELL,
+                                           NULL, &resolved) ==
+               GS_SECURITY_ERROR_UNSUPPORTED_PROFILE);
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_DEVELOPMENT,
+                                           NULL, &resolved) ==
+               GS_SECURITY_ERROR_UNSUPPORTED_PROFILE);
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_NETWORK,
+                                           NULL, &resolved) ==
+               GS_SECURITY_ERROR_UNSUPPORTED_PROFILE);
+        assert(gs_security_profile_resolve((gs_security_profile_t)99,
+                                           NULL, &resolved) ==
+               GS_SECURITY_ERROR_INVALID_ARGUMENT);
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_CUSTOM,
+                                           NULL, &resolved) ==
+               GS_SECURITY_ERROR_INVALID_ARGUMENT);
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_MINIMAL,
+                                           &custom, &resolved) ==
+               GS_SECURITY_ERROR_INVALID_ARGUMENT);
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_MINIMAL,
+                                           NULL, NULL) ==
+               GS_SECURITY_ERROR_INVALID_ARGUMENT);
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_CUSTOM,
+                                           &(gs_security_config_t){GS_SECURITY_RESTRICT_SYSCALLS},
+                                           &resolved) ==
+               GS_SECURITY_ERROR_INVALID_ARGUMENT);
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_SHELL,
+                                           NULL, &resolved) ==
+               GS_SECURITY_ERROR_UNSUPPORTED_PROFILE);
+        /* Unsupported profile resolution must not mutate the output. */
+        resolved = before;
+        assert(gs_security_profile_resolve(GS_SECURITY_PROFILE_NETWORK,
+                                           NULL, &resolved) ==
+               GS_SECURITY_ERROR_UNSUPPORTED_PROFILE);
+        assert(resolved.flags == before.flags);
+        assert(strcmp(gs_security_profile_string(GS_SECURITY_PROFILE_MINIMAL),
+                      "minimal") == 0);
+    }
+
     /* The minimal allowlist is default-deny and remains opt-in. */
     {
         gs_security_config_t allowlist = {
