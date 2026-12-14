@@ -30,8 +30,10 @@ NO_NEW_PRIVS e zera os conjuntos de capabilities do processo antes do exec.
 
 ## Seccomp
 O filtro valida arquitetura (x86_64/aarch64) e retorna EPERM para syscalls
-sensíveis como mount, umount, pivot_root, ptrace, bpf, carregamento de módulos,
-reboot, swap, setns, unshare e keyctl. Demais syscalls são permitidas.
+sensíveis como mount, umount, pivot_root, ptrace, bpf, carregamento de módulos, reboot, swap, setns, unshare e keyctl.
+Também bloqueia interfaces modernas de montagem (open_tree, move_mount, fsopen,
+fsconfig, fsmount, fspick e mount_setattr), perf_event_open, userfaultfd,
+io_uring, process_vm_readv/writev e pidfd_getfd. Demais syscalls são permitidas.
 
 **Limitação crítica:** este é um perfil denylist com política padrão ALLOW, não
 uma allowlist. Reduz superfície de ataque, mas não é uma barreira completa para
@@ -39,5 +41,7 @@ código hostil. Faltam perfis allowlist por workload, PID namespace, política d
 rede, testes privilegiados e revisão por arquitetura/kernel.
 
 ## Testes
-O teste inicia um shell com as três opções e verifica em `/proc/self/status`
-NoNewPrivs=1, Seccomp=2 e CapEff=0. Depende do suporte do kernel.
+Os testes verificam em /proc/self/status NoNewPrivs=1, Seccomp=2, CapEff=0
+e CapAmb=0 nos perfis correspondentes. A denylist é compilada apenas com
+syscalls disponíveis nos headers da plataforma. Depende do suporte do kernel
+e não substitui testes de exploração ou auditoria independente.
