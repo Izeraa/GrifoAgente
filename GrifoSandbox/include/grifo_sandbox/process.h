@@ -2,6 +2,7 @@
 #define GRIFO_SANDBOX_PROCESS_H
 
 #include <stddef.h>
+#include "grifo_sandbox/resource.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -37,7 +38,17 @@ typedef struct gs_process_result {
 /* argv is NULL-terminated; execution is direct (no implicit shell).
  * Each invocation runs in its own process group.
  */
-gs_process_status_t gs_process_run(const gs_process_spec_t *spec, gs_process_result_t *result);
+gs_process_status_t gs_process_run(const gs_process_spec_t *spec,
+                                   gs_process_result_t *result);
+
+/* Like gs_process_run, but the child is held before exec until its PID has
+ * been attached to the supplied cgroups-v2 resource group. The caller owns
+ * the group and remains responsible for destroying it after the run.
+ */
+gs_process_status_t gs_process_run_in_group(const gs_process_spec_t *spec,
+                                            gs_resource_group_t *group,
+                                            gs_process_result_t *result);
+
 void gs_process_result_free(gs_process_result_t *result);
 const char *gs_process_status_string(gs_process_status_t status);
 
