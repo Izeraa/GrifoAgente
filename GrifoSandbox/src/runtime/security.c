@@ -356,6 +356,55 @@ static int install_minimal_allowlist(void)
     return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0 ? 0 : -1;
 }
 
+gs_security_status_t gs_security_profile_resolve(
+    gs_security_profile_t profile,
+    const gs_security_config_t *custom_config,
+    gs_security_config_t *resolved_config)
+{
+    gs_security_config_t candidate;
+
+    if (resolved_config == NULL)
+        return GS_SECURITY_ERROR_INVALID_ARGUMENT;
+
+    switch (profile) {
+    case GS_SECURITY_PROFILE_CUSTOM:
+        if (custom_config == NULL)
+            return GS_SECURITY_ERROR_INVALID_ARGUMENT;
+        candidate = *custom_config;
+        break;
+    case GS_SECURITY_PROFILE_MINIMAL:
+        if (custom_config != NULL)
+            return GS_SECURITY_ERROR_INVALID_ARGUMENT;
+        candidate.flags = GS_SECURITY_NO_NEW_PRIVS |
+                          GS_SECURITY_SECCOMP_ALLOWLIST_MINIMAL;
+        break;
+    case GS_SECURITY_PROFILE_SHELL:
+    case GS_SECURITY_PROFILE_DEVELOPMENT:
+    case GS_SECURITY_PROFILE_NETWORK:
+        return GS_SECURITY_ERROR_UNSUPPORTED_PROFILE;
+    default:
+        return GS_SECURITY_ERROR_INVALID_ARGUMENT;
+    }
+
+    if (gs_security_config_validate(&candidate) != GS_SECURITY_OK)
+        return GS_SECURITY_ERROR_INVALID_ARGUMENT;
+
+    *resolved_config = candidate;
+    return GS_SECURITY_OK;
+}
+
+const char *gs_security_profile_string(gs_security_profile_t profile)
+{
+    switch (profile) {
+    case GS_SECURITY_PROFILE_CUSTOM: return "custom";
+    case GS_SECURITY_PROFILE_MINIMAL: return "minimal";
+    case GS_SECURITY_PROFILE_SHELL: return "shell";
+    case GS_SECURITY_PROFILE_DEVELOPMENT: return "development";
+    case GS_SECURITY_PROFILE_NETWORK: return "network";
+    default: return "unknown";
+    }
+}
+
 gs_security_status_t gs_security_config_validate(const gs_security_config_t *config)
 {
     if (config==NULL || (config->flags & ~GS_SECURITY_SUPPORTED_MASK)!=0)
@@ -395,6 +444,7 @@ const char *gs_security_status_string(gs_security_status_t status)
     case GS_SECURITY_OK: return "success";
     case GS_SECURITY_ERROR_INVALID_ARGUMENT: return "invalid argument";
     case GS_SECURITY_ERROR_SYSTEM: return "system call failed";
+    case GS_SECURITY_ERROR_UNSUPPORTED_PROFILE: return "unsupported security profile";
     default: return "unknown security status";
     }
 }
