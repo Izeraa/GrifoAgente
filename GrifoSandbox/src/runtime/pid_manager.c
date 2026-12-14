@@ -146,7 +146,7 @@ gs_pid_status_t gs_pid_manager_supervise(
             {
                 long long now = gs_pid_now_ms();
                 if (now < 0) {
-                    gs_pid_signal_group(child, SIGKILL);
+                    gs_pid_signal_workload(child, SIGKILL);
                     sent_kill = 1;
                 } else {
                     shutdown_deadline = now + (long long)grace;
@@ -157,7 +157,7 @@ gs_pid_status_t gs_pid_manager_supervise(
         if (shutting_down && !sent_kill) {
             long long now = gs_pid_now_ms();
             if (now < 0 || now >= shutdown_deadline) {
-                gs_pid_signal_group(child, SIGKILL);
+                gs_pid_signal_workload(child, SIGKILL);
                 sent_kill = 1;
             }
         }
@@ -179,7 +179,7 @@ gs_pid_status_t gs_pid_manager_supervise(
                 no_children = 1;
                 break;
             }
-            (void)kill(-child, SIGKILL);
+            gs_pid_signal_workload(child, SIGKILL);
             (void)sigaction(SIGQUIT, &old_quit, NULL);
             (void)sigaction(SIGHUP, &old_hup, NULL);
             (void)sigaction(SIGINT, &old_int, NULL);
