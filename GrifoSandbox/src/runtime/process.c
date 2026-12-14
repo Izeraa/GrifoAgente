@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "grifo_sandbox/process.h"
-#include "grifo_sandbox/filesystem.h"\n#include "grifo_sandbox/fd_manager.h"
+#include "grifo_sandbox/filesystem.h"
+#include "grifo_sandbox/fd_manager.h"
 
 #include <errno.h>
 #include <poll.h>
