@@ -79,14 +79,10 @@ int main(void)
         assert(gs_process_run_with_filesystem(&spec, NULL, &mount_ns,
                                                &user_ns, &fs, &result) ==
                GS_PROCESS_OK);
-        /* A host that denies namespaces exits before exec (125). */
-        assert(result.exit_code == 0 || result.exit_code == 125);
-        if (result.exit_code == 0) {
-            assert(access(marker, F_OK) == 0);
-            assert(unlink(marker) == 0);
-        } else {
-            assert(access(marker, F_OK) != 0);
-        }
+        /* Namespace/pivot denial exits before exec (125); a successful pivot
+           into this intentionally empty rootfs cannot find /bin/sh (127). */
+        assert(result.exit_code == 125 || result.exit_code == 127);
+        assert(access(marker, F_OK) != 0);
         gs_process_result_free(&result);
         assert(rmdir(rootfs) == 0);
         spec.working_directory = NULL;
