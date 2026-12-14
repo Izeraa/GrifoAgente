@@ -80,6 +80,8 @@ O exemplo exige também incluir `<stdint.h>` para `uint32_t`.
 
 ## Testes
 
-`tests/test_user_namespace.c` valida configurações válidas, ponteiros nulos, contagens zero e overflow de intervalos. Não tenta criar namespaces reais, pois isso depende da configuração do kernel e do ambiente de execução.
+`tests/test_user_namespace.c` valida configurações válidas, ponteiros nulos, contagens zero e overflow de intervalos.
 
-A implementação ainda precisa de compilação e testes em Linux com user namespaces habilitados, incluindo testes de sucesso e de negação de mapeamento.
+`tests/test_user_namespace_integration.c` faz uma verificação prévia em processo filho. Se o kernel/política negar `CLONE_NEWUSER` com `EPERM` ou `EACCES`, o teste informa `SKIP`; se a criação for permitida, executa o fluxo completo do Process Manager, mapeia o UID/GID efetivo do host para ID 0 no namespace e confirma que `/usr/bin/id -u` retorna `0`. Falhas inesperadas no preflight ou no fluxo integrado falham o teste.
+
+O alvo `make test` executa os dois testes. O CI compila com C11 estrito (`-Wall -Wextra -Wpedantic -Werror`) e executa a suíte em Ubuntu. Um resultado `SKIP` comprova apenas que a restrição foi detectada; não comprova o caminho de sucesso do isolamento. Esse caminho ainda precisa ser observado em pelo menos um host que permita user namespaces.
