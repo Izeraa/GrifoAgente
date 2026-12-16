@@ -819,6 +819,270 @@ fail:
 }
 
 
+
+#define GS_DEP_MAX_EXTRA_SEARCH_PATHS 128U
+
+static int gs_dep_validate_library_file(const char *path)
+{
+    int fd;
+    Elf64_Ehdr header;
+    struct stat st;
+    int valid = 0;
+
+    fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        return 0;
+    }
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_size < (off_t)sizeof(header) ||
+        gs_dep_read_at(fd, &header, sizeof(header), 0) != 0) {
+        close(fd);
+        return 0;
+    }
+    if (memcmp(header.e_ident, ELFMAG, SELFMAG) == 0 &&
+        header.e_ident[EI_CLASS] == ELFCLASS64 &&
+        header.e_ident[EI_DATA] == ELFDATA2LSB &&
+        header.e_ident[EI_VERSION] == EV_CURRENT &&
+        header.e_machine == EM_X86_64 &&
+        header.e_type == ET_DYN) {
+        valid = 1;
+    }
+    close(fd);
+    return valid ? 1 : -1;
+}
+
+/* Returns 1 for a compatible ELF candidate, -1 for a wrong ELF candidate,
+ * and 0 when no regular candidate was found in the directory. */
+static int gs_dep_probe_library_directory(const char *directory,
+                                         const char *name,
+                                         char *resolved_path,
+                                         size_t resolved_path_size)
+{
+    char candidate[PATH_MAX];
+    struct stat st;
+    int length;
+    int validation;
+
+    if (directory == NULL || directory[0] != '/' ||
+        name == NULL || name[0] == '\0' || strchr(name, '/') != NULL) {
+        return 0;
+    }
+    length = snprintf(candidate, sizeof(candidate), "%s/%s", directory, name);
+    if (length < 0 || (size_t)length >= sizeof(candidate) ||
+        stat(candidate, &st) != 0 || !S_ISREG(st.st_mode)) {
+        return 0;
+    }
+    validation = gs_dep_validate_library_file(candidate);
+    if (validation == 1 && resolved_path != NULL && resolved_path_size > 0) {
+        (void)snprintf(resolved_path, resolved_path_size, "%s", candidate);
+    }
+    return validation;
+}
+
+int gs_dependency_resolve_libraries(
+    gs_dependency_manager_t *manager,
+    const char *consumer_kind,
+    const char *consumer_id,
+    const char *program_path,
+    const char *const *search_paths,
+    size_t search_path_count,
+    gs_dependency_library_resolution_result_t *result)
+{
+    static const char *default_paths[] = {
+        "/lib/x86_64-linux-gnu",
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/local/lib/x86_64-linux-gnu",
+        "/lib64",
+        "/usr/lib64",
+        "/usr/local/lib64",
+        "/lib",
+        "/usr/lib",
+        "/usr/local/lib"
+    };
+    sqlite3 *db;
+    sqlite3_stmt *query = NULL;
+    sqlite3_stmt *check_insert = NULL;
+    sqlite3_stmt *item_insert = NULL;
+    sqlite3_int64 check_id;
+    int rc;
+    size_t i;
+
+    if (manager == NULL || manager->database == NULL ||
+        consumer_kind == NULL || consumer_kind[0] == '\0' ||
+        consumer_id == NULL || consumer_id[0] == '\0' ||
+        program_path == NULL || program_path[0] == '\0' ||
+        result == NULL || search_path_count > GS_DEP_MAX_EXTRA_SEARCH_PATHS ||
+        (search_path_count > 0 && search_paths == NULL)) {
+        return -1;
+    }
+    for (i = 0; i < search_path_count; ++i) {
+        if (search_paths[i] == NULL || search_paths[i][0] != '/') {
+            return -1;
+        }
+    }
+
+    memset(result, 0, sizeof(*result));
+    result->status = GS_DEP_UNKNOWN;
+    db = (sqlite3 *)manager->database;
+    if (gs_dep_exec_sql(db, "BEGIN IMMEDIATE;") != 0) {
+        return -1;
+    }
+
+    rc = sqlite3_prepare_v2(db,
+        "INSERT INTO dependency_checks"
+        "(consumer_kind,consumer_id,program_path,status)"
+        " VALUES(?1,?2,?3,'UNKNOWN');",
+        -1, &check_insert, NULL);
+    if (rc != SQLITE_OK) {
+        goto resolver_fail;
+    }
+    sqlite3_bind_text(check_insert, 1, consumer_kind, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(check_insert, 2, consumer_id, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(check_insert, 3, program_path, -1, SQLITE_TRANSIENT);
+    rc = sqlite3_step(check_insert);
+    sqlite3_finalize(check_insert);
+    check_insert = NULL;
+    if (rc != SQLITE_DONE) {
+        goto resolver_fail;
+    }
+    check_id = sqlite3_last_insert_rowid(db);
+
+    rc = sqlite3_prepare_v2(db,
+        "SELECT d.id,d.name FROM dependency_requirements r"
+        " JOIN dependencies d ON d.id=r.dependency_id"
+        " WHERE r.consumer_kind=?1 AND r.consumer_id=?2"
+        " AND d.category='HOST' AND r.required=1 ORDER BY d.name;",
+        -1, &query, NULL);
+    if (rc != SQLITE_OK) {
+        goto resolver_fail;
+    }
+    sqlite3_bind_text(query, 1, consumer_kind, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(query, 2, consumer_id, -1, SQLITE_TRANSIENT);
+
+    rc = sqlite3_prepare_v2(db,
+        "INSERT INTO dependency_check_items(check_id,dependency_id,status,detail)"
+        " VALUES(?1,?2,?3,?4);",
+        -1, &item_insert, NULL);
+    if (rc != SQLITE_OK) {
+        goto resolver_fail;
+    }
+
+    while ((rc = sqlite3_step(query)) == SQLITE_ROW) {
+        sqlite3_int64 dependency_id = sqlite3_column_int64(query, 0);
+        const unsigned char *raw_name = sqlite3_column_text(query, 1);
+        const char *name = raw_name != NULL ? (const char *)raw_name : "";
+        char resolved[PATH_MAX] = "";
+        int found = 0;
+        int incompatible = 0;
+        const char *item_status;
+        char detail[PATH_MAX + 160];
+        size_t path_index;
+
+        /* Absolute PT_INTERP entries are checked by gs_dependency_check_host. */
+        if (name[0] == '/') {
+            continue;
+        }
+        result->checked_count++;
+        for (path_index = 0;
+             path_index < sizeof(default_paths) / sizeof(default_paths[0]);
+             ++path_index) {
+            int probe = gs_dep_probe_library_directory(default_paths[path_index],
+                                                        name, resolved,
+                                                        sizeof(resolved));
+            if (probe == 1) {
+                found = 1;
+                break;
+            }
+            if (probe < 0) {
+                incompatible = 1;
+            }
+        }
+        if (!found) {
+            for (path_index = 0; path_index < search_path_count; ++path_index) {
+                int probe = gs_dep_probe_library_directory(search_paths[path_index],
+                                                            name, resolved,
+                                                            sizeof(resolved));
+                if (probe == 1) {
+                    found = 1;
+                    break;
+                }
+                if (probe < 0) {
+                    incompatible = 1;
+                }
+            }
+        }
+
+        if (found) {
+            result->resolved_count++;
+            item_status = "RESOLVED";
+            (void)snprintf(detail, sizeof(detail),
+                           "Found ELF64 little-endian x86_64 ET_DYN candidate at %s; ABI and loader compatibility remain unverified.",
+                           resolved);
+        } else if (incompatible) {
+            result->incompatible_count++;
+            item_status = "INCOMPATIBLE";
+            (void)snprintf(detail, sizeof(detail),
+                           "A file with this SONAME was found, but it is not a valid ELF64 little-endian x86_64 shared object.");
+        } else {
+            result->unresolved_count++;
+            item_status = "UNKNOWN";
+            (void)snprintf(detail, sizeof(detail),
+                           "SONAME not found in configured probe paths; loader cache, RPATH/RUNPATH and other paths were not resolved.");
+        }
+
+        sqlite3_reset(item_insert);
+        sqlite3_clear_bindings(item_insert);
+        sqlite3_bind_int64(item_insert, 1, check_id);
+        sqlite3_bind_int64(item_insert, 2, dependency_id);
+        sqlite3_bind_text(item_insert, 3, item_status, -1, SQLITE_STATIC);
+        sqlite3_bind_text(item_insert, 4, detail, -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(item_insert) != SQLITE_DONE) {
+            goto resolver_fail;
+        }
+    }
+    if (rc != SQLITE_DONE) {
+        goto resolver_fail;
+    }
+    sqlite3_finalize(query);
+    query = NULL;
+    sqlite3_finalize(item_insert);
+    item_insert = NULL;
+
+    result->status = result->incompatible_count > 0 ?
+                     GS_DEP_INCOMPATIBLE : GS_DEP_UNKNOWN;
+    rc = sqlite3_prepare_v2(db,
+        "UPDATE dependency_checks SET status=?1 WHERE id=?2;",
+        -1, &check_insert, NULL);
+    if (rc != SQLITE_OK) {
+        goto resolver_fail;
+    }
+    sqlite3_bind_text(check_insert, 1,
+                      gs_dependency_status_string(result->status),
+                      -1, SQLITE_STATIC);
+    sqlite3_bind_int64(check_insert, 2, check_id);
+    rc = sqlite3_step(check_insert);
+    sqlite3_finalize(check_insert);
+    check_insert = NULL;
+    if (rc != SQLITE_DONE || gs_dep_exec_sql(db, "COMMIT;") != 0) {
+        goto resolver_fail;
+    }
+    return 0;
+
+resolver_fail:
+    if (query != NULL) {
+        sqlite3_finalize(query);
+    }
+    if (check_insert != NULL) {
+        sqlite3_finalize(check_insert);
+    }
+    if (item_insert != NULL) {
+        sqlite3_finalize(item_insert);
+    }
+    (void)gs_dep_exec_sql(db, "ROLLBACK;");
+    return -1;
+}
+
+
 int gs_dependency_evidence_count(gs_dependency_manager_t *manager,
                                  int64_t *count)
 {
