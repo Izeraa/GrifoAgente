@@ -84,7 +84,7 @@
 
 ## Etapa 8 — Dependency Manager
 
-**Progresso parcial:** API C11 inicial, schema SQLite v1, registro transacional de requisitos declarados e scanner ELF64 x86_64 foram adicionados. A compilação C11 estrita e a suíte completa passaram no GitHub Actions Ubuntu (run 49840894614). Permanecem abertas as capacidades não implementadas; o scanner atual retorna UNKNOWN e não libera execução.
+**Progresso parcial:** API C11 inicial, schema SQLite v1, registro transacional de requisitos declarados e scanner ELF64 x86_64 foram adicionados. A compilação C11 estrita e a suíte completa passaram no GitHub Actions Ubuntu (run 49841204300). Permanecem abertas as capacidades não implementadas; o scanner atual retorna UNKNOWN e não libera execução.
 - [x] Definir modelo híbrido de declaração e descoberta.
 - [x] Definir categorias INTERNAL, HOST e OPTIONAL e escopos de requisitos.
 - [x] Definir estados de evidência e resultados READY, MISSING, INCOMPATIBLE, NEEDS_ACTION e UNKNOWN.
