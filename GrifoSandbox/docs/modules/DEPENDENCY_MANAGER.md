@@ -1,6 +1,6 @@
 # Dependency Manager
 
-**Estado:** primeira implementação parcial em C11; catálogo SQLite, registro de requisitos declarados e scanner ELF inicial adicionados. Build C11 estrito e suíte completa passaram no GitHub Actions Ubuntu (run 49841204300). Compatibility Checker inicial de presença no host adicionado; resolução completa de loader/ABI, provedores, autorização de alterações no host e gate do Core ainda não implementados.
+**Estado:** implementação parcial em C11; catálogo SQLite, registro de requisitos declarados, scanner ELF inicial, sondagem de presença no host e resolução direta inicial de bibliotecas adicionados. A resolução ainda não verifica ABI, versões de símbolos, cache/ordem do loader ou dependências transitivas. Provedores, autorização de alterações no host e gate do Core ainda não implementados.
 
 **Plataforma de referência inicial:** Linux x86_64 (64 bits).
 
@@ -185,6 +185,23 @@ Comportamento atual:
 **Limitações deliberadas:** esta etapa não reproduz a ordem de busca do dynamic loader, não consulta `ld.so.cache`, RPATH/RUNPATH ou `LD_LIBRARY_PATH`, não resolve dependências transitivas, não verifica versões de símbolos, libc ou ABI e não prova que o processo conseguirá carregar as bibliotecas no contexto real. Por isso, nunca emite READY. O resultado não pode liberar execução.
 
 A API verifica apenas requisitos HOST obrigatórios do consumidor informado. Requisitos INTERNAL, opcionais e recursos como FUSE ainda exigem verificadores/provedores próprios.
+
+## 8.3 Library Resolver inicial (implementação parcial)
+
+A API `gs_dependency_resolve_libraries()` resolve candidatos para requisitos obrigatórios HOST cujo nome é um SONAME (não caminho absoluto).
+
+Comportamento atual:
+
+- Pesquisa primeiro em diretórios x86_64 convencionais, incluindo diretórios multiarch e locais.
+- Aceita diretórios absolutos adicionais fornecidos explicitamente pelo chamador, com limite de 128 entradas.
+- Não usa shell, não executa o programa analisado, não carrega bibliotecas e não altera o host.
+- Um candidato precisa ser arquivo regular e apresentar cabeçalho ELF64, little-endian, máquina x86_64 e tipo ET_DYN.
+- Cada resultado é registrado em `dependency_check_items`, com o caminho encontrado ou a razão de não resolução.
+- Candidatos encontrados são classificados como RESOLVED; arquivos de nome correspondente com formato/arquitetura/tipo ELF incompatível são classificados como INCOMPATIBLE; ausência nos caminhos sondados permanece UNKNOWN.
+
+**Limitações deliberadas:** a busca ainda não lê `/etc/ld.so.cache`, não reproduz a ordem de busca do dynamic loader, não interpreta RPATH/RUNPATH ou `LD_LIBRARY_PATH`, não consulta hwcaps, não verifica versões de símbolos nem ABI e não resolve dependências transitivas. O resultado geral permanece UNKNOWN mesmo quando todos os SONAMEs diretos são encontrados. Um arquivo ELF x86_64 ET_DYN com nome correspondente não é prova suficiente de compatibilidade.
+
+Os diretórios extras são dados de busca explícitos e precisam vir de uma fonte confiável do chamador. Caminhos relativos são recusados para evitar dependência acidental do diretório de trabalho. Esta API não é um gate de execução.
 
 ## 9. Contrato com o Core
 
