@@ -16,7 +16,17 @@ As primeiras distribuições prioritárias são:
 
 Os arquivos de cada distribuição ficam armazenados localmente dentro do Grifo Sandbox. O funcionamento normal não deve depender de baixar ou instalar essas ferramentas no sistema hospedeiro.
 
-## 2. Responsabilidades
+## 2. Plataforma de referência inicial
+
+**Plataforma inicial aprovada: Linux x86_64 (64 bits).**
+
+As primeiras versões das distribuições Rust, Python e GCC serão preparadas e validadas para Linux na arquitetura x86_64.
+
+ARM64 e outras arquiteturas ficam fora do primeiro ciclo de implementação. O modelo de catálogo já deverá registrar plataforma e arquitetura para permitir expansões futuras sem confundir ambientes incompatíveis.
+
+A escolha de Linux x86_64 define a primeira plataforma de referência; não significa que todo host Linux x86_64 seja binariamente idêntico. Compatibilidade com ABI, libc, loader dinâmico e bibliotecas do sistema deverá ser verificada para cada distribuição.
+
+## 3. Responsabilidades
 
 O Distribution Manager será responsável por:
 
@@ -31,7 +41,7 @@ O Distribution Manager será responsável por:
 
 Ele não será um agente de IA, instalador genérico do sistema hospedeiro, gerenciador de projetos do usuário nem substituto do Filesystem Manager.
 
-## 3. Distribuição, ambiente de trabalho e backup
+## 4. Distribuição, ambiente de trabalho e backup
 
 Cada distribuição terá uma pasta própria. A estrutura inicial proposta é:
 
@@ -65,9 +75,25 @@ O backup é tratado como imutável durante o uso normal do ambiente. Alteraçõe
 
 O ZIP guarda os arquivos; o SQLite guarda os metadados e os caminhos. O banco não substitui o filesystem nem armazena o conteúdo integral das ferramentas.
 
-## 4. Ciclo de vida
+## 5. Conteúdo e dependências dos ambientes
 
-### 4.1 Preparação
+Cada distribuição deverá conter os executáveis, bibliotecas, arquivos de suporte e demais componentes necessários para cumprir sua função.
+
+Não basta copiar apenas o executável principal. Por exemplo, compiladores e interpretadores podem depender de bibliotecas compartilhadas, arquivos de configuração, componentes de runtime, cabeçalhos ou ferramentas auxiliares.
+
+A preparação deverá identificar essas dependências e decidir explicitamente quais serão:
+
+- incluídas dentro da própria distribuição;
+- compartilhadas por um mecanismo controlado e documentado;
+- fornecidas pela base Linux do ambiente, quando isso fizer parte do contrato da distribuição.
+
+O objetivo é evitar dependências acidentais do host. Um ambiente não deve funcionar apenas porque encontrou, por acaso, uma biblioteca instalada no computador hospedeiro.
+
+As listas definitivas de arquivos e dependências de Rust, Python e GCC ainda serão especificadas separadamente. Não presumir que os três ambientes tenham a mesma estrutura interna ou o mesmo conjunto de dependências.
+
+## 6. Ciclo de vida
+
+### 6.1 Preparação
 
 1. Os arquivos da distribuição são colocados dentro da pasta correspondente no Sandbox.
 2. A estrutura necessária para o ambiente é preparada.
@@ -77,13 +103,13 @@ O ZIP guarda os arquivos; o SQLite guarda os metadados e os caminhos. O banco n�
 
 A preparação é explícita. O Sandbox não deve iniciar downloads ou instalações ocultas para preencher uma distribuição.
 
-### 4.2 Utilização
+### 6.2 Utilização
 
 O ambiente de trabalho é disponibilizado aos componentes de execução do Sandbox. As ferramentas podem produzir alterações dentro de seu próprio diretório.
 
 O diretório do projeto do usuário deve permanecer separado do diretório gerenciado da distribuição. A restauração de uma distribuição nunca pode apagar ou substituir arquivos do projeto.
 
-### 4.3 Restauração
+### 6.3 Restauração
 
 Quando o ambiente estiver alterado ou precisar ser recuperado:
 
@@ -98,7 +124,7 @@ A implementação deverá evitar deixar o ambiente parcialmente restaurado. Uma 
 
 Se o backup estiver ausente, corrompido ou incompatível, a restauração deve falhar de forma explícita. Não deve apagar o ambiente existente antes de saber que há uma cópia válida para recuperação.
 
-## 5. Versionamento independente
+## 7. Versionamento independente
 
 Cada distribuição possui seu próprio ciclo de versão.
 
@@ -116,7 +142,7 @@ O registro deve permitir identificar, no mínimo:
 
 A política de retenção de backups antigos e a possibilidade de manter várias versões instaladas ainda precisam ser definidas. Não presumir que atualizar uma distribuição autoriza apagar imediatamente todas as versões anteriores.
 
-## 6. SQLite
+## 8. SQLite
 
 Banco proposto: `Database/distributions.sqlite`.
 
@@ -132,7 +158,7 @@ O schema deverá contemplar entidades equivalentes a:
 
 Esses nomes são uma proposta conceitual, não um schema SQL já aprovado ou implementado. O desenho definitivo deverá evitar duplicação desnecessária e documentar as relações entre tabelas.
 
-## 7. Relação com outros componentes
+## 9. Relação com outros componentes
 
 ### Filesystem Manager
 
@@ -148,7 +174,7 @@ O Process Manager executa os comandos e processos dentro do ambiente preparado, 
 
 O Core coordena o ciclo de vida geral do Sandbox. A integração deverá ocorrer por contratos explícitos, sem concentrar a lógica específica de distribuições no Core.
 
-## 8. Segurança e integridade
+## 10. Segurança e integridade
 
 A implementação deverá:
 
@@ -163,7 +189,7 @@ A implementação deverá:
 
 O ZIP é uma forma prática de guardar e recuperar o estado limpo, mas a extração precisa ser validada. Não se deve tratar qualquer arquivo ZIP como seguro apenas por estar dentro da pasta do Sandbox.
 
-## 9. Dependências e implementação
+## 11. Dependências e implementação
 
 O runtime principal do Grifo Sandbox permanece em C11. O Distribution Manager deverá seguir essa direção e integrar-se ao runtime por interfaces próprias.
 
@@ -171,13 +197,13 @@ SQLite será usado para o catálogo. A biblioteca ou estratégia de compactaçã
 
 Não é necessário um agente de IA para catalogar, verificar ou restaurar distribuições. Essas operações são responsabilidades determinísticas do próprio Sandbox.
 
-## 10. Estado e próximos passos
+## 12. Estado e próximos passos
 
 Tudo neste documento descreve a arquitetura proposta. Nenhuma distribuição Rust, Python ou GCC, backup ZIP, tabela SQLite ou rotina de restauração é considerada implementada apenas por estar documentada.
 
 Sequência sugerida:
 
-1. [ ] Definir a estrutura real de arquivos de Rust, Python e GCC.
+1. [ ] Definir a estrutura real de arquivos de Rust, Python e GCC para Linux x86_64.
 2. [ ] Definir o contrato público do Distribution Manager.
 3. [ ] Escolher e documentar a estratégia segura de ZIP.
 4. [ ] Definir o schema SQLite e suas relações.
@@ -186,6 +212,6 @@ Sequência sugerida:
 7. [ ] Implementar preparação e restauração segura.
 8. [ ] Testar restauração sem afetar arquivos de projetos.
 9. [ ] Integrar com Filesystem Manager e Process Manager por contratos explícitos.
-10. [ ] Validar cada distribuição e versão na plataforma e arquitetura suportadas.
+10. [ ] Validar cada distribuição e versão em Linux x86_64.
 
 Consulte também [Filesystem Manager](FILESYSTEM_MANAGER.md), que mantém a responsabilidade pelas operações de filesystem dos ambientes de execução.
