@@ -1251,7 +1251,55 @@ static int gs_dep_tree_add_edge(gs_dep_tree_context_t *context,
     return -1;
 }
 
+static int gs_dep_tree_has_search_tag(gs_dep_tree_context_t *context,
+                                       int64_t node_id, const char *tag)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(context->db,
+        "SELECT 1 FROM dependency_graph_search_paths WHERE graph_id=?1 AND node_id=?2 AND tag=?3 LIMIT 1;",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) return -1;
+    sqlite3_bind_int64(stmt, 1, context->graph_id);
+    sqlite3_bind_int64(stmt, 2, node_id);
+    sqlite3_bind_text(stmt, 3, tag, -1, SQLITE_STATIC);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_ROW ? 1 : (rc == SQLITE_DONE ? 0 : -1);
+}
+
+static int gs_dep_tree_probe_recorded_paths(gs_dep_tree_context_t *context,
+                                             int64_t node_id, const char *tag,
+                                             const char *name, char *resolved,
+                                             size_t resolved_size,
+                                             int *incompatible)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(context->db,
+        "SELECT expanded_path FROM dependency_graph_search_paths "
+        "WHERE graph_id=?1 AND node_id=?2 AND tag=?3 AND state='PROBE_PATH' "
+        "ORDER BY id;",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) return -1;
+    sqlite3_bind_int64(stmt, 1, context->graph_id);
+    sqlite3_bind_int64(stmt, 2, node_id);
+    sqlite3_bind_text(stmt, 3, tag, -1, SQLITE_STATIC);
+    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+        const unsigned char *raw = sqlite3_column_text(stmt, 0);
+        const char *directory = raw != NULL ? (const char *)raw : "";
+        int probe = gs_dep_probe_library_directory(directory, name,
+                                                    resolved, resolved_size);
+        if (probe == 1) {
+            sqlite3_finalize(stmt);
+            return 1;
+        }
+        if (probe < 0) *incompatible = 1;
+    }
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
 static int gs_dep_tree_resolve_name(gs_dep_tree_context_t *context,
+                                    int64_t node_id,
                                     const char *name,
                                     char *resolved,
                                     size_t resolved_size,
@@ -1275,19 +1323,36 @@ static int gs_dep_tree_resolve_name(gs_dep_tree_context_t *context,
     if (name == NULL || name[0] == '\0' || strchr(name, '/') != NULL) {
         return 0;
     }
+    {
+        int has_runpath = gs_dep_tree_has_search_tag(context, node_id, "DT_RUNPATH");
+        int probe;
+        if (has_runpath < 0) return 0;
+
+        /* glibc ignores DT_RPATH when DT_RUNPATH is present. In this bounded
+         * resolver, RPATH is searched before caller paths; RUNPATH after them.
+         * RPATH inheritance is intentionally not modeled yet. */
+        if (has_runpath == 0) {
+            probe = gs_dep_tree_probe_recorded_paths(context, node_id, "DT_RPATH",
+                                                     name, resolved, resolved_size,
+                                                     incompatible);
+            if (probe != 0) return probe;
+        }
+        for (i = 0; i < context->search_path_count; ++i) {
+            probe = gs_dep_probe_library_directory(context->search_paths[i],
+                                                    name, resolved, resolved_size);
+            if (probe == 1) return 1;
+            if (probe < 0) *incompatible = 1;
+        }
+        if (has_runpath == 1) {
+            probe = gs_dep_tree_probe_recorded_paths(context, node_id, "DT_RUNPATH",
+                                                     name, resolved, resolved_size,
+                                                     incompatible);
+            if (probe != 0) return probe;
+        }
+    }
     for (i = 0; i < sizeof(default_paths) / sizeof(default_paths[0]); ++i) {
         int probe = gs_dep_probe_library_directory(default_paths[i], name,
                                                     resolved, resolved_size);
-        if (probe == 1) {
-            return 1;
-        }
-        if (probe < 0) {
-            *incompatible = 1;
-        }
-    }
-    for (i = 0; i < context->search_path_count; ++i) {
-        int probe = gs_dep_probe_library_directory(context->search_paths[i],
-                                                    name, resolved, resolved_size);
         if (probe == 1) {
             return 1;
         }
@@ -1395,7 +1460,7 @@ static int gs_dep_tree_visit(gs_dep_tree_context_t *context,
         int64_t child_id = 0;
         int created = 0;
 
-        found = gs_dep_tree_resolve_name(context, name, resolved,
+        found = gs_dep_tree_resolve_name(context, node_id, name, resolved,
                                          sizeof(resolved), &incompatible);
         if (found == 1) {
             if (strcmp(path, resolved) == 0) {
