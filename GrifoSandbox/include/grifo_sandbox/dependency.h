@@ -73,6 +73,29 @@ int gs_dependency_scan_elf(gs_dependency_manager_t *manager,
                            const char *consumer_id,
                            gs_dependency_scan_result_t *result);
 
+
+typedef struct gs_dependency_compatibility_result {
+    gs_dependency_status_t status;
+    size_t checked_count;
+    size_t present_count;
+    size_t missing_count;
+    size_t unresolved_count;
+} gs_dependency_compatibility_result_t;
+
+/*
+ * Conservatively check mandatory HOST requirements for a previously scanned
+ * consumer against the current host. Absolute paths (including PT_INTERP)
+ * are checked exactly. SONAMEs are probed in common x86_64 library directories.
+ * This is a presence probe only: it does not prove loader search-order,
+ * symbol-version, libc, or ABI compatibility, and therefore never returns READY.
+ * The check and its item results are persisted in the catalog.
+ */
+int gs_dependency_check_host(gs_dependency_manager_t *manager,
+                             const char *consumer_kind,
+                             const char *consumer_id,
+                             const char *program_path,
+                             gs_dependency_compatibility_result_t *result);
+
 /* Count evidence records; useful for diagnostics and tests. */
 int gs_dependency_evidence_count(gs_dependency_manager_t *manager,
                                  int64_t *count);
