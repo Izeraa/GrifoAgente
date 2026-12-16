@@ -73,6 +73,28 @@ int main(int argc, char **argv)
         assert(resolution.unresolved_count >= 1);
         assert(resolution.incompatible_count == 0);
     }
+    {
+        const char *tree_paths[] = {
+            "/lib/x86_64-linux-gnu",
+            "/usr/lib/x86_64-linux-gnu",
+            "/lib64",
+            "/usr/lib64"
+        };
+        gs_dependency_tree_result_t tree;
+        int64_t persisted_nodes = 0;
+        int64_t persisted_edges = 0;
+        assert(gs_dependency_build_tree(&manager, "PROGRAM", "tree-test",
+                                        argv[0], tree_paths, 4, &tree) == 0);
+        assert(tree.graph_id > 0);
+        assert(tree.status == GS_DEP_UNKNOWN);
+        assert(tree.node_count >= 2);
+        assert(tree.edge_count >= 1);
+        assert(gs_dependency_tree_get_counts(&manager, tree.graph_id,
+                                             &persisted_nodes,
+                                             &persisted_edges) == 0);
+        assert(persisted_nodes == (int64_t)tree.node_count);
+        assert(persisted_edges == (int64_t)tree.edge_count);
+    }
     assert(gs_dependency_evidence_count(&manager, &evidence_count) == 0);
     assert(evidence_count >= (int64_t)scan.discovered_count + 2);
 
