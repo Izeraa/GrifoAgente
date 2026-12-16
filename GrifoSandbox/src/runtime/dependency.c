@@ -1,0 +1,651 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include "grifo_sandbox/dependency.h"
+
+#include <elf.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <sqlite3.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+#define GS_DEP_MAX_FILE_SIZE (512ULL * 1024ULL * 1024ULL)
+#define GS_DEP_MAX_PHDRS 4096U
+#define GS_DEP_MAX_DYNAMIC_SIZE (16U * 1024U * 1024U)
+#define GS_DEP_MAX_NEEDED 4096U
+#define GS_DEP_MAX_STRING 4096U
+
+static int gs_dep_read_at(int fd, void *buffer, size_t size, uint64_t offset)
+{
+    size_t done = 0;
+
+    if (offset > (uint64_t)INT64_MAX ||
+        size > (uint64_t)INT64_MAX - offset) {
+        return -1;
+    }
+
+    while (done < size) {
+        ssize_t amount = pread(fd, (char *)buffer + done, size - done,
+                               (off_t)(offset + done));
+        if (amount < 0 && errno == EINTR) {
+            continue;
+        }
+        if (amount <= 0) {
+            return -1;
+        }
+        done += (size_t)amount;
+    }
+    return 0;
+}
+
+static int gs_dep_range_valid(uint64_t offset, uint64_t length,
+                              uint64_t file_size)
+{
+    return offset <= file_size && length <= file_size - offset;
+}
+
+static int gs_dep_exec_sql(sqlite3 *db, const char *sql)
+{
+    char *error = NULL;
+    int rc = sqlite3_exec(db, sql, NULL, NULL, &error);
+    sqlite3_free(error);
+    return rc == SQLITE_OK ? 0 : -1;
+}
+
+static const char *gs_dep_schema =
+    "PRAGMA foreign_keys=ON;"
+    "CREATE TABLE IF NOT EXISTS dependencies ("
+    " id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,"
+    " UNIQUE(name, category));"
+    "CREATE TABLE IF NOT EXISTS dependency_versions ("
+    " id INTEGER PRIMARY KEY, dependency_id INTEGER NOT NULL REFERENCES dependencies(id),"
+    " version TEXT, architecture TEXT, platform TEXT, compatibility TEXT);"
+    "CREATE TABLE IF NOT EXISTS dependency_sources ("
+    " id INTEGER PRIMARY KEY, source_key TEXT NOT NULL UNIQUE,"
+    " source_type TEXT NOT NULL, method_version TEXT);"
+    "CREATE TABLE IF NOT EXISTS dependency_requirements ("
+    " id INTEGER PRIMARY KEY, consumer_kind TEXT NOT NULL, consumer_id TEXT NOT NULL,"
+    " dependency_id INTEGER NOT NULL REFERENCES dependencies(id),"
+    " version_constraint TEXT, required INTEGER NOT NULL CHECK(required IN (0,1)),"
+    " feature TEXT, source_id INTEGER REFERENCES dependency_sources(id),"
+    " UNIQUE(consumer_kind, consumer_id, dependency_id, feature));"
+    "CREATE TABLE IF NOT EXISTS dependency_evidence ("
+    " id INTEGER PRIMARY KEY, dependency_id INTEGER NOT NULL REFERENCES dependencies(id),"
+    " source_id INTEGER NOT NULL REFERENCES dependency_sources(id),"
+    " evidence_state TEXT NOT NULL, detail TEXT NOT NULL, artifact_path TEXT,"
+    " created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));"
+    "CREATE TABLE IF NOT EXISTS dependency_checks ("
+    " id INTEGER PRIMARY KEY, consumer_kind TEXT NOT NULL, consumer_id TEXT NOT NULL,"
+    " program_path TEXT NOT NULL, status TEXT NOT NULL,"
+    " created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));"
+    "CREATE TABLE IF NOT EXISTS dependency_check_items ("
+    " id INTEGER PRIMARY KEY, check_id INTEGER NOT NULL REFERENCES dependency_checks(id),"
+    " dependency_id INTEGER REFERENCES dependencies(id), status TEXT NOT NULL,"
+    " detail TEXT NOT NULL);"
+    "CREATE TABLE IF NOT EXISTS dependency_providers ("
+    " id INTEGER PRIMARY KEY, provider_key TEXT NOT NULL UNIQUE,"
+    " provider_type TEXT NOT NULL, available INTEGER NOT NULL DEFAULT 0);"
+    "CREATE TABLE IF NOT EXISTS dependency_resolutions ("
+    " id INTEGER PRIMARY KEY, check_id INTEGER REFERENCES dependency_checks(id),"
+    " provider_id INTEGER REFERENCES dependency_providers(id), action TEXT NOT NULL,"
+    " authorization_state TEXT NOT NULL, attempt_state TEXT NOT NULL,"
+    " verification_state TEXT NOT NULL, detail TEXT);"
+    "CREATE INDEX IF NOT EXISTS idx_dep_requirements_consumer"
+    " ON dependency_requirements(consumer_kind, consumer_id);"
+    "CREATE INDEX IF NOT EXISTS idx_dep_evidence_dependency"
+    " ON dependency_evidence(dependency_id);"
+    "PRAGMA user_version=1;";
+
+static int gs_dep_get_source(sqlite3 *db, const char *key,
+                             const char *type, int64_t *source_id)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(
+        db, "INSERT OR IGNORE INTO dependency_sources(source_key,source_type,method_version)"
+            " VALUES(?1,?2,'1');", -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, type, -1, SQLITE_TRANSIENT);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    if (rc != SQLITE_DONE) {
+        return -1;
+    }
+
+    stmt = NULL;
+    rc = sqlite3_prepare_v2(db,
+        "SELECT id FROM dependency_sources WHERE source_key=?1;",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
+    rc = sqlite3_step(stmt);
+    if (rc == SQLITE_ROW) {
+        *source_id = sqlite3_column_int64(stmt, 0);
+        sqlite3_finalize(stmt);
+        return 0;
+    }
+    sqlite3_finalize(stmt);
+    return -1;
+}
+
+static int gs_dep_get_dependency(sqlite3 *db, const char *name,
+                                 const char *category, int64_t *dependency_id)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(db,
+        "INSERT OR IGNORE INTO dependencies(name,category) VALUES(?1,?2);",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_text(stmt, 1, name, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, category, -1, SQLITE_TRANSIENT);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    if (rc != SQLITE_DONE) {
+        return -1;
+    }
+
+    stmt = NULL;
+    rc = sqlite3_prepare_v2(db,
+        "SELECT id FROM dependencies WHERE name=?1 AND category=?2;",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_text(stmt, 1, name, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, category, -1, SQLITE_TRANSIENT);
+    rc = sqlite3_step(stmt);
+    if (rc == SQLITE_ROW) {
+        *dependency_id = sqlite3_column_int64(stmt, 0);
+        sqlite3_finalize(stmt);
+        return 0;
+    }
+    sqlite3_finalize(stmt);
+    return -1;
+}
+
+static int gs_dep_record_evidence(sqlite3 *db, int64_t dependency_id,
+                                  int64_t source_id, const char *state,
+                                  const char *detail, const char *path)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(db,
+        "INSERT INTO dependency_evidence"
+        "(dependency_id,source_id,evidence_state,detail,artifact_path)"
+        " VALUES(?1,?2,?3,?4,?5);", -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_int64(stmt, 1, dependency_id);
+    sqlite3_bind_int64(stmt, 2, source_id);
+    sqlite3_bind_text(stmt, 3, state, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 4, detail, -1, SQLITE_TRANSIENT);
+    if (path != NULL) {
+        sqlite3_bind_text(stmt, 5, path, -1, SQLITE_TRANSIENT);
+    } else {
+        sqlite3_bind_null(stmt, 5);
+    }
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+static int gs_dep_record_requirement(sqlite3 *db, const char *consumer_kind,
+                                     const char *consumer_id,
+                                     int64_t dependency_id,
+                                     int64_t source_id)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(db,
+        "INSERT OR IGNORE INTO dependency_requirements"
+        "(consumer_kind,consumer_id,dependency_id,version_constraint,required,feature,source_id)"
+        " VALUES(?1,?2,?3,NULL,1,NULL,?4);", -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_text(stmt, 1, consumer_kind, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, consumer_id, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 3, dependency_id);
+    sqlite3_bind_int64(stmt, 4, source_id);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+static int gs_dep_record_discovery(sqlite3 *db, const char *name,
+                                   const char *consumer_kind,
+                                   const char *consumer_id,
+                                   const char *detail, const char *path)
+{
+    int64_t source_id = 0;
+    int64_t dependency_id = 0;
+
+    if (gs_dep_get_source(db, "elf-scanner", "SCANNER", &source_id) != 0 ||
+        gs_dep_get_dependency(db, name, "HOST", &dependency_id) != 0 ||
+        gs_dep_record_evidence(db, dependency_id, source_id, "INFERRED",
+                               detail, path) != 0 ||
+        gs_dep_record_requirement(db, consumer_kind, consumer_id,
+                                  dependency_id, source_id) != 0) {
+        return -1;
+    }
+    return 0;
+}
+
+int gs_dependency_manager_open(gs_dependency_manager_t *manager,
+                               const char *database_path)
+{
+    sqlite3 *db = NULL;
+
+    if (manager == NULL || database_path == NULL || database_path[0] == '\0') {
+        return -1;
+    }
+    manager->database = NULL;
+    if (sqlite3_open_v2(database_path, &db,
+                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE |
+                        SQLITE_OPEN_FULLMUTEX, NULL) != SQLITE_OK) {
+        if (db != NULL) {
+            sqlite3_close(db);
+        }
+        return -1;
+    }
+    sqlite3_busy_timeout(db, 3000);
+    if (gs_dep_exec_sql(db, gs_dep_schema) != 0) {
+        sqlite3_close(db);
+        return -1;
+    }
+    manager->database = db;
+    return 0;
+}
+
+void gs_dependency_manager_close(gs_dependency_manager_t *manager)
+{
+    if (manager == NULL) {
+        return;
+    }
+    if (manager->database != NULL) {
+        sqlite3_close((sqlite3 *)manager->database);
+        manager->database = NULL;
+    }
+}
+
+int gs_dependency_add_requirement(gs_dependency_manager_t *manager,
+                                  const char *consumer_kind,
+                                  const char *consumer_id,
+                                  const char *name,
+                                  const char *version_constraint,
+                                  const char *category,
+                                  int required)
+{
+    sqlite3 *db;
+    sqlite3_stmt *stmt = NULL;
+    int64_t dependency_id = 0;
+    int64_t source_id = 0;
+    int rc = -1;
+
+    if (manager == NULL || manager->database == NULL ||
+        consumer_kind == NULL || consumer_kind[0] == '\0' ||
+        consumer_id == NULL || consumer_id[0] == '\0' ||
+        name == NULL || name[0] == '\0' ||
+        category == NULL ||
+        (strcmp(category, "INTERNAL") != 0 &&
+         strcmp(category, "HOST") != 0 &&
+         strcmp(category, "OPTIONAL") != 0)) {
+        return -1;
+    }
+
+    db = (sqlite3 *)manager->database;
+    if (gs_dep_exec_sql(db, "BEGIN IMMEDIATE;") != 0) {
+        return -1;
+    }
+    if (gs_dep_get_dependency(db, name, category, &dependency_id) != 0 ||
+        gs_dep_get_source(db, "client-declaration", "DECLARATION", &source_id) != 0) {
+        goto rollback;
+    }
+
+    rc = sqlite3_prepare_v2(db,
+        "INSERT INTO dependency_requirements"
+        "(consumer_kind,consumer_id,dependency_id,version_constraint,required,feature,source_id)"
+        " VALUES(?1,?2,?3,?4,?5,NULL,?6)"
+        " ON CONFLICT(consumer_kind,consumer_id,dependency_id,feature)"
+        " DO UPDATE SET version_constraint=excluded.version_constraint,"
+        " required=excluded.required,source_id=excluded.source_id;",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        goto rollback;
+    }
+    sqlite3_bind_text(stmt, 1, consumer_kind, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, consumer_id, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 3, dependency_id);
+    if (version_constraint != NULL) {
+        sqlite3_bind_text(stmt, 4, version_constraint, -1, SQLITE_TRANSIENT);
+    } else {
+        sqlite3_bind_null(stmt, 4);
+    }
+    sqlite3_bind_int(stmt, 5, required != 0);
+    sqlite3_bind_int64(stmt, 6, source_id);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    stmt = NULL;
+    if (rc != SQLITE_DONE ||
+        gs_dep_record_evidence(db, dependency_id, source_id, "DECLARED",
+                               "Requirement supplied by caller", NULL) != 0 ||
+        gs_dep_exec_sql(db, "COMMIT;") != 0) {
+        goto rollback;
+    }
+    return 0;
+
+rollback:
+    if (stmt != NULL) {
+        sqlite3_finalize(stmt);
+    }
+    (void)gs_dep_exec_sql(db, "ROLLBACK;");
+    return -1;
+}
+
+static int gs_dep_vaddr_to_offset(const Elf64_Phdr *phdrs, size_t phnum,
+                                  uint64_t address, uint64_t length,
+                                  uint64_t file_size, uint64_t *offset)
+{
+    size_t i;
+    for (i = 0; i < phnum; ++i) {
+        uint64_t start;
+        uint64_t end;
+        if (phdrs[i].p_type != PT_LOAD) {
+            continue;
+        }
+        start = phdrs[i].p_vaddr;
+        if (phdrs[i].p_memsz > UINT64_MAX - start) {
+            continue;
+        }
+        end = start + phdrs[i].p_memsz;
+        if (address >= start && address <= end &&
+            length <= end - address) {
+            uint64_t delta = address - start;
+            if (delta > phdrs[i].p_filesz ||
+                length > phdrs[i].p_filesz - delta ||
+                phdrs[i].p_offset > UINT64_MAX - delta) {
+                continue;
+            }
+            *offset = phdrs[i].p_offset + delta;
+            return gs_dep_range_valid(*offset, length, file_size) ? 0 : -1;
+        }
+    }
+    return -1;
+}
+
+static int gs_dep_valid_string(const char *table, size_t table_size,
+                               uint64_t index, char *out, size_t out_size)
+{
+    const char *start;
+    const char *end;
+    size_t length;
+
+    if (index >= table_size || out_size == 0) {
+        return -1;
+    }
+    start = table + index;
+    end = memchr(start, '\0', table_size - (size_t)index);
+    if (end == NULL) {
+        return -1;
+    }
+    length = (size_t)(end - start);
+    if (length == 0 || length >= out_size || length > GS_DEP_MAX_STRING) {
+        return -1;
+    }
+    memcpy(out, start, length);
+    out[length] = '\0';
+    return 0;
+}
+
+int gs_dependency_scan_elf(gs_dependency_manager_t *manager,
+                           const char *program_path,
+                           const char *consumer_kind,
+                           const char *consumer_id,
+                           gs_dependency_scan_result_t *result)
+{
+    int fd = -1;
+    struct stat st;
+    Elf64_Ehdr ehdr;
+    Elf64_Phdr *phdrs = NULL;
+    size_t phnum;
+    size_t i;
+    uint64_t file_size;
+    uint64_t dynamic_offset = 0;
+    uint64_t dynamic_size = 0;
+    uint64_t strtab_address = 0;
+    uint64_t strtab_size = 0;
+    uint64_t strtab_offset = 0;
+    uint64_t needed[GS_DEP_MAX_NEEDED];
+    size_t needed_count = 0;
+    char interpreter[GS_DEP_MAX_STRING + 1];
+    int has_interpreter = 0;
+    unsigned char *dynamic_data = NULL;
+    char *string_table = NULL;
+    int status = -1;
+    sqlite3 *db;
+
+    if (manager == NULL || manager->database == NULL ||
+        program_path == NULL || program_path[0] == '\0' ||
+        consumer_kind == NULL || consumer_kind[0] == '\0' ||
+        consumer_id == NULL || consumer_id[0] == '\0' ||
+        result == NULL) {
+        return -1;
+    }
+    memset(result, 0, sizeof(*result));
+    result->status = GS_DEP_UNKNOWN;
+    db = (sqlite3 *)manager->database;
+
+    fd = open(program_path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_size < (off_t)sizeof(ehdr) ||
+        (uint64_t)st.st_size > GS_DEP_MAX_FILE_SIZE) {
+        goto done;
+    }
+    file_size = (uint64_t)st.st_size;
+    if (gs_dep_read_at(fd, &ehdr, sizeof(ehdr), 0) != 0 ||
+        memcmp(ehdr.e_ident, ELFMAG, SELFMAG) != 0 ||
+        ehdr.e_ident[EI_CLASS] != ELFCLASS64 ||
+        ehdr.e_ident[EI_DATA] != ELFDATA2LSB ||
+        ehdr.e_ident[EI_VERSION] != EV_CURRENT ||
+        ehdr.e_machine != EM_X86_64 ||
+        ehdr.e_version != EV_CURRENT ||
+        ehdr.e_phentsize != sizeof(Elf64_Phdr) ||
+        ehdr.e_phnum == 0 || ehdr.e_phnum > GS_DEP_MAX_PHDRS) {
+        goto done;
+    }
+    phnum = ehdr.e_phnum;
+    if (!gs_dep_range_valid(ehdr.e_phoff,
+                            (uint64_t)phnum * sizeof(Elf64_Phdr), file_size)) {
+        goto done;
+    }
+    phdrs = calloc(phnum, sizeof(*phdrs));
+    if (phdrs == NULL ||
+        gs_dep_read_at(fd, phdrs, phnum * sizeof(*phdrs), ehdr.e_phoff) != 0) {
+        goto done;
+    }
+
+    for (i = 0; i < phnum; ++i) {
+        if (!gs_dep_range_valid(phdrs[i].p_offset, phdrs[i].p_filesz, file_size)) {
+            goto done;
+        }
+        if (phdrs[i].p_type == PT_INTERP) {
+            size_t length;
+            if (phdrs[i].p_filesz == 0 ||
+                phdrs[i].p_filesz > sizeof(interpreter) ||
+                gs_dep_read_at(fd, interpreter, (size_t)phdrs[i].p_filesz,
+                              phdrs[i].p_offset) != 0) {
+                goto done;
+            }
+            length = strnlen(interpreter, (size_t)phdrs[i].p_filesz);
+            if (length == 0 || length >= sizeof(interpreter) ||
+                length + 1 != phdrs[i].p_filesz) {
+                goto done;
+            }
+            has_interpreter = 1;
+        } else if (phdrs[i].p_type == PT_DYNAMIC) {
+            if (dynamic_offset != 0 || phdrs[i].p_filesz > GS_DEP_MAX_DYNAMIC_SIZE ||
+                phdrs[i].p_filesz % sizeof(Elf64_Dyn) != 0) {
+                goto done;
+            }
+            dynamic_offset = phdrs[i].p_offset;
+            dynamic_size = phdrs[i].p_filesz;
+        }
+    }
+
+    if (dynamic_size != 0) {
+        size_t entries = (size_t)(dynamic_size / sizeof(Elf64_Dyn));
+        size_t j;
+        dynamic_data = malloc((size_t)dynamic_size);
+        if (dynamic_data == NULL ||
+            gs_dep_read_at(fd, dynamic_data, (size_t)dynamic_size,
+                           dynamic_offset) != 0) {
+            goto done;
+        }
+        for (j = 0; j < entries; ++j) {
+            Elf64_Dyn item;
+            memcpy(&item, dynamic_data + j * sizeof(item), sizeof(item));
+            if (item.d_tag == DT_NULL) {
+                break;
+            }
+            if (item.d_tag == DT_STRTAB) {
+                strtab_address = item.d_un.d_ptr;
+            } else if (item.d_tag == DT_STRSZ) {
+                strtab_size = item.d_un.d_val;
+            } else if (item.d_tag == DT_NEEDED) {
+                if (needed_count >= GS_DEP_MAX_NEEDED) {
+                    goto done;
+                }
+                needed[needed_count++] = item.d_un.d_val;
+            }
+        }
+        if (needed_count > 0) {
+            if (strtab_address == 0 || strtab_size == 0 ||
+                strtab_size > GS_DEP_MAX_DYNAMIC_SIZE ||
+                gs_dep_vaddr_to_offset(phdrs, phnum, strtab_address,
+                                       strtab_size, file_size,
+                                       &strtab_offset) != 0) {
+                goto done;
+            }
+            string_table = malloc((size_t)strtab_size);
+            if (string_table == NULL ||
+                gs_dep_read_at(fd, string_table, (size_t)strtab_size,
+                               strtab_offset) != 0) {
+                goto done;
+            }
+        }
+    }
+
+    if (gs_dep_exec_sql(db, "BEGIN IMMEDIATE;") != 0) {
+        goto done;
+    }
+    {
+        sqlite3_stmt *stmt = NULL;
+        int rc = sqlite3_prepare_v2(db,
+            "INSERT INTO dependency_checks"
+            "(consumer_kind,consumer_id,program_path,status)"
+            " VALUES(?1,?2,?3,'UNKNOWN');", -1, &stmt, NULL);
+        if (rc != SQLITE_OK) {
+            (void)gs_dep_exec_sql(db, "ROLLBACK;");
+            goto done;
+        }
+        sqlite3_bind_text(stmt, 1, consumer_kind, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 2, consumer_id, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 3, program_path, -1, SQLITE_TRANSIENT);
+        rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        if (rc != SQLITE_DONE) {
+            (void)gs_dep_exec_sql(db, "ROLLBACK;");
+            goto done;
+        }
+    }
+
+    if (has_interpreter) {
+        if (gs_dep_record_discovery(db, interpreter, consumer_kind, consumer_id,
+                                    "ELF PT_INTERP interpreter declaration",
+                                    program_path) != 0) {
+            (void)gs_dep_exec_sql(db, "ROLLBACK;");
+            goto done;
+        }
+        result->interpreter_count = 1;
+        result->discovered_count++;
+    }
+    for (i = 0; i < needed_count; ++i) {
+        char name[GS_DEP_MAX_STRING + 1];
+        if (gs_dep_valid_string(string_table, (size_t)strtab_size,
+                                needed[i], name, sizeof(name)) != 0 ||
+            gs_dep_record_discovery(db, name, consumer_kind, consumer_id,
+                                    "ELF DT_NEEDED entry", program_path) != 0) {
+            (void)gs_dep_exec_sql(db, "ROLLBACK;");
+            goto done;
+        }
+        result->discovered_count++;
+    }
+    if (gs_dep_exec_sql(db, "COMMIT;") != 0) {
+        (void)gs_dep_exec_sql(db, "ROLLBACK;");
+        goto done;
+    }
+    result->status = GS_DEP_UNKNOWN;
+    status = 0;
+
+done:
+    if (fd >= 0) {
+        close(fd);
+    }
+    free(phdrs);
+    free(dynamic_data);
+    free(string_table);
+    return status;
+}
+
+int gs_dependency_evidence_count(gs_dependency_manager_t *manager,
+                                 int64_t *count)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc;
+
+    if (manager == NULL || manager->database == NULL || count == NULL) {
+        return -1;
+    }
+    rc = sqlite3_prepare_v2((sqlite3 *)manager->database,
+                            "SELECT COUNT(*) FROM dependency_evidence;",
+                            -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    rc = sqlite3_step(stmt);
+    if (rc == SQLITE_ROW) {
+        *count = sqlite3_column_int64(stmt, 0);
+        sqlite3_finalize(stmt);
+        return 0;
+    }
+    sqlite3_finalize(stmt);
+    return -1;
+}
+
+const char *gs_dependency_status_string(gs_dependency_status_t status)
+{
+    switch (status) {
+    case GS_DEP_READY:
+        return "READY";
+    case GS_DEP_MISSING:
+        return "MISSING";
+    case GS_DEP_INCOMPATIBLE:
+        return "INCOMPATIBLE";
+    case GS_DEP_NEEDS_ACTION:
+        return "NEEDS_ACTION";
+    case GS_DEP_UNKNOWN:
+    default:
+        return "UNKNOWN";
+    }
+}
