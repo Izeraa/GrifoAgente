@@ -1,6 +1,6 @@
 # Dependency Manager
 
-**Estado:** primeira implementação parcial em C11; catálogo SQLite, registro de requisitos declarados e scanner ELF inicial adicionados. Compatibilidade completa, provedores, autorização de alterações no host e gate do Core ainda não implementados. Testes adicionados, aguardando execução em ambiente de build.
+**Estado:** primeira implementação parcial em C11; catálogo SQLite, registro de requisitos declarados e scanner ELF inicial adicionados. Build C11 estrito e suíte completa passaram no GitHub Actions Ubuntu (run 49840894614). Compatibilidade completa, provedores, autorização de alterações no host e gate do Core ainda não implementados.
 
 **Plataforma de referência inicial:** Linux x86_64 (64 bits).
 
@@ -340,7 +340,7 @@ O scanner atual valida cabeçalho ELF, arquitetura x86_64, tabela de segmentos, 
 
 O banco é criado no caminho informado à API; o diretório pai precisa existir. O diretório padrão previsto pelo projeto é `Database/dependencies.sqlite`. A compilação requer os cabeçalhos de SQLite 3 e a aplicação que utilizar as funções do módulo deve vincular `-lsqlite3`.
 
-A API atual ainda não implementa migrações além do schema inicial, relatórios completos por requisito, provedor de pacotes, provedor de recursos do sistema, validação pós-resolução nem integração com o Core.
+A API atual ainda não implementa migrações além do schema inicial, relatórios completos por requisito, provedor de pacotes, provedor de recursos do sistema, validação pós-resolução nem integração com o Core. O teste inicial passou no CI Ubuntu; isso não substitui testes específicos de compatibilidade, execução em rootfs isolado ou validação em outros hosts.
 
 ## 16.2 Estado real
 
