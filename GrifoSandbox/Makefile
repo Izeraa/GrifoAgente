@@ -13,8 +13,9 @@ TEST_USER_NAMESPACE := $(BUILD_DIR)/test_user_namespace
 TEST_USER_NAMESPACE_INTEGRATION := $(BUILD_DIR)/test_user_namespace_integration
 TEST_FILESYSTEM := $(BUILD_DIR)/test_filesystem
 TEST_PID_MANAGER := $(BUILD_DIR)/test_pid_manager
-SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c src/runtime/namespace.c src/runtime/user_namespace.c src/runtime/filesystem.c src/runtime/fd_manager.c src/runtime/security.c src/runtime/pid_manager.c
-OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o $(BUILD_DIR)/namespace.o $(BUILD_DIR)/user_namespace.o $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/fd_manager.o $(BUILD_DIR)/security.o $(BUILD_DIR)/pid_manager.o
+TEST_DEPENDENCY := $(BUILD_DIR)/test_dependency
+SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c src/runtime/namespace.c src/runtime/user_namespace.c src/runtime/filesystem.c src/runtime/fd_manager.c src/runtime/security.c src/runtime/pid_manager.c src/runtime/dependency.c
+OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o $(BUILD_DIR)/namespace.o $(BUILD_DIR)/user_namespace.o $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/fd_manager.o $(BUILD_DIR)/security.o $(BUILD_DIR)/pid_manager.o $(BUILD_DIR)/dependency.o
 
 .PHONY: all clean test
 
@@ -50,6 +51,9 @@ $(BUILD_DIR)/filesystem.o: src/runtime/filesystem.c include/grifo_sandbox/filesy
 $(BUILD_DIR)/pid_manager.o: src/runtime/pid_manager.c include/grifo_sandbox/pid_manager.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
+$(BUILD_DIR)/dependency.o: src/runtime/dependency.c include/grifo_sandbox/dependency.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
 $(LIB): $(OBJECTS)
 	$(AR) rcs $@ $^
 
@@ -80,7 +84,10 @@ $(TEST_FILESYSTEM): tests/test_filesystem.c $(LIB) | $(BUILD_DIR)
 $(TEST_PID_MANAGER): tests/test_pid_manager.c $(LIB) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
 
-test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_PROCFS_HELPER) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USER_NAMESPACE) $(TEST_USER_NAMESPACE_INTEGRATION) $(TEST_FILESYSTEM) $(TEST_PID_MANAGER)
+$(TEST_DEPENDENCY): tests/test_dependency.c $(LIB) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -lsqlite3 -o $@
+
+test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_PROCFS_HELPER) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USER_NAMESPACE) $(TEST_USER_NAMESPACE_INTEGRATION) $(TEST_FILESYSTEM) $(TEST_PID_MANAGER) $(TEST_DEPENDENCY)
 	./$(TEST_CORE)
 	./$(TEST_PROCESS) ./$(TEST_PROCFS_HELPER)
 	./$(TEST_RESOURCE)
@@ -89,6 +96,7 @@ test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_PROCFS_HELPER) $(TEST_RESOURCE) $(TEST
 	./$(TEST_USER_NAMESPACE_INTEGRATION)
 	./$(TEST_FILESYSTEM)
 	./$(TEST_PID_MANAGER)
+	./$(TEST_DEPENDENCY)
 
 clean:
 	rm -rf $(BUILD_DIR)
