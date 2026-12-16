@@ -70,7 +70,8 @@
 - [ ] Não exigir compiladores no host para compilar dentro dos ambientes.
 
 ## Etapa 7 — Distribution Manager
-- [ ] Definir estrutura local das distribuições Rust, Python e GCC.
+- [x] Definir Linux x86_64 como primeira plataforma de referência.
+- [ ] Definir estrutura local das distribuições Rust, Python e GCC para Linux x86_64.
 - [ ] Definir contrato e responsabilidades do Distribution Manager.
 - [ ] Escolher estratégia ZIP segura e documentar dependências.
 - [ ] Definir schema SQLite para catálogo, versões, caminhos, backups e operações.
