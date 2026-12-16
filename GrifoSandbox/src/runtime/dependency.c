@@ -639,6 +639,186 @@ done:
     return status;
 }
 
+
+static int gs_dep_host_file_exists(const char *name)
+{
+    static const char *directories[] = {
+        "/lib/x86_64-linux-gnu",
+        "/usr/lib/x86_64-linux-gnu",
+        "/lib64",
+        "/usr/lib64",
+        "/lib",
+        "/usr/lib",
+        "/usr/local/lib"
+    };
+    struct stat st;
+    size_t i;
+    char candidate[PATH_MAX];
+
+    if (name == NULL || name[0] == '\0') {
+        return 0;
+    }
+    if (name[0] == '/') {
+        return stat(name, &st) == 0 && S_ISREG(st.st_mode);
+    }
+    if (strchr(name, '/') != NULL) {
+        return 0;
+    }
+    for (i = 0; i < sizeof(directories) / sizeof(directories[0]); ++i) {
+        int length = snprintf(candidate, sizeof(candidate), "%s/%s",
+                              directories[i], name);
+        if (length < 0 || (size_t)length >= sizeof(candidate)) {
+            continue;
+        }
+        if (stat(candidate, &st) == 0 && S_ISREG(st.st_mode)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int gs_dependency_check_host(gs_dependency_manager_t *manager,
+                             const char *consumer_kind,
+                             const char *consumer_id,
+                             const char *program_path,
+                             gs_dependency_compatibility_result_t *result)
+{
+    sqlite3 *db;
+    sqlite3_stmt *query = NULL;
+    sqlite3_stmt *check_insert = NULL;
+    sqlite3_stmt *item_insert = NULL;
+    sqlite3_int64 check_id;
+    int rc;
+    int absolute_missing = 0;
+
+    if (manager == NULL || manager->database == NULL ||
+        consumer_kind == NULL || consumer_kind[0] == '\0' ||
+        consumer_id == NULL || consumer_id[0] == '\0' ||
+        program_path == NULL || program_path[0] == '\0' ||
+        result == NULL) {
+        return -1;
+    }
+    memset(result, 0, sizeof(*result));
+    result->status = GS_DEP_UNKNOWN;
+    db = (sqlite3 *)manager->database;
+
+    if (gs_dep_exec_sql(db, "BEGIN IMMEDIATE;") != 0) {
+        return -1;
+    }
+    rc = sqlite3_prepare_v2(db,
+        "INSERT INTO dependency_checks"
+        "(consumer_kind,consumer_id,program_path,status)"
+        " VALUES(?1,?2,?3,'UNKNOWN');",
+        -1, &check_insert, NULL);
+    if (rc != SQLITE_OK) {
+        goto fail;
+    }
+    sqlite3_bind_text(check_insert, 1, consumer_kind, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(check_insert, 2, consumer_id, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(check_insert, 3, program_path, -1, SQLITE_TRANSIENT);
+    rc = sqlite3_step(check_insert);
+    sqlite3_finalize(check_insert);
+    check_insert = NULL;
+    if (rc != SQLITE_DONE) {
+        goto fail;
+    }
+    check_id = sqlite3_last_insert_rowid(db);
+
+    rc = sqlite3_prepare_v2(db,
+        "SELECT d.name FROM dependency_requirements r"
+        " JOIN dependencies d ON d.id=r.dependency_id"
+        " WHERE r.consumer_kind=?1 AND r.consumer_id=?2"
+        " AND d.category='HOST' AND r.required=1 ORDER BY d.name;",
+        -1, &query, NULL);
+    if (rc != SQLITE_OK) {
+        goto fail;
+    }
+    sqlite3_bind_text(query, 1, consumer_kind, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(query, 2, consumer_id, -1, SQLITE_TRANSIENT);
+
+    rc = sqlite3_prepare_v2(db,
+        "INSERT INTO dependency_check_items(check_id,dependency_id,status,detail)"
+        " SELECT ?1,d.id,?2,?3 FROM dependencies d WHERE d.name=?4 AND d.category='HOST';",
+        -1, &item_insert, NULL);
+    if (rc != SQLITE_OK) {
+        goto fail;
+    }
+
+    while ((rc = sqlite3_step(query)) == SQLITE_ROW) {
+        const unsigned char *raw_name = sqlite3_column_text(query, 0);
+        const char *name = raw_name != NULL ? (const char *)raw_name : "";
+        int present = gs_dep_host_file_exists(name);
+        const char *item_status;
+        const char *detail;
+
+        result->checked_count++;
+        if (present) {
+            result->present_count++;
+            item_status = "PRESENT";
+            detail = "A regular file with this name was found in the host probe paths; ABI remains unverified.";
+        } else if (name[0] == '/') {
+            result->missing_count++;
+            absolute_missing = 1;
+            item_status = "MISSING";
+            detail = "The exact absolute host path does not exist or is not a regular file.";
+        } else {
+            result->unresolved_count++;
+            item_status = "UNKNOWN";
+            detail = "Not found in the limited standard search paths; loader search paths and caches were not resolved.";
+        }
+
+        sqlite3_reset(item_insert);
+        sqlite3_clear_bindings(item_insert);
+        sqlite3_bind_int64(item_insert, 1, check_id);
+        sqlite3_bind_text(item_insert, 2, item_status, -1, SQLITE_STATIC);
+        sqlite3_bind_text(item_insert, 3, detail, -1, SQLITE_STATIC);
+        sqlite3_bind_text(item_insert, 4, name, -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(item_insert) != SQLITE_DONE) {
+            goto fail;
+        }
+    }
+    if (rc != SQLITE_DONE) {
+        goto fail;
+    }
+    sqlite3_finalize(query);
+    query = NULL;
+    sqlite3_finalize(item_insert);
+    item_insert = NULL;
+
+    result->status = absolute_missing ? GS_DEP_MISSING : GS_DEP_UNKNOWN;
+    rc = sqlite3_prepare_v2(db,
+        "UPDATE dependency_checks SET status=?1 WHERE id=?2;",
+        -1, &check_insert, NULL);
+    if (rc != SQLITE_OK) {
+        goto fail;
+    }
+    sqlite3_bind_text(check_insert, 1,
+                      gs_dependency_status_string(result->status),
+                      -1, SQLITE_STATIC);
+    sqlite3_bind_int64(check_insert, 2, check_id);
+    rc = sqlite3_step(check_insert);
+    sqlite3_finalize(check_insert);
+    check_insert = NULL;
+    if (rc != SQLITE_DONE || gs_dep_exec_sql(db, "COMMIT;") != 0) {
+        goto fail;
+    }
+    return 0;
+
+fail:
+    if (query != NULL) {
+        sqlite3_finalize(query);
+    }
+    if (check_insert != NULL) {
+        sqlite3_finalize(check_insert);
+    }
+    if (item_insert != NULL) {
+        sqlite3_finalize(item_insert);
+    }
+    (void)gs_dep_exec_sql(db, "ROLLBACK;");
+    return -1;
+}
+
+
 int gs_dependency_evidence_count(gs_dependency_manager_t *manager,
                                  int64_t *count)
 {
