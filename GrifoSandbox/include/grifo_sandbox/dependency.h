@@ -96,6 +96,32 @@ int gs_dependency_check_host(gs_dependency_manager_t *manager,
                              const char *program_path,
                              gs_dependency_compatibility_result_t *result);
 
+typedef struct gs_dependency_library_resolution_result {
+    gs_dependency_status_t status;
+    size_t checked_count;
+    size_t resolved_count;
+    size_t unresolved_count;
+    size_t incompatible_count;
+} gs_dependency_library_resolution_result_t;
+
+/*
+ * Resolve direct HOST SONAME requirements for a consumer.
+ * The resolver probes standard x86_64 directories plus caller-supplied
+ * absolute directories. A candidate must be a regular ELF64 little-endian
+ * x86_64 ET_DYN file. It does not inspect loader cache/search order,
+ * RPATH/RUNPATH, symbol versions, ABI compatibility, or transitive needs.
+ * Even if every direct library is found, status remains UNKNOWN and must
+ * never be used as permission to execute.
+ */
+int gs_dependency_resolve_libraries(
+    gs_dependency_manager_t *manager,
+    const char *consumer_kind,
+    const char *consumer_id,
+    const char *program_path,
+    const char *const *search_paths,
+    size_t search_path_count,
+    gs_dependency_library_resolution_result_t *result);
+
 /* Count evidence records; useful for diagnostics and tests. */
 int gs_dependency_evidence_count(gs_dependency_manager_t *manager,
                                  int64_t *count);
