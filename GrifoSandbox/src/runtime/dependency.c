@@ -314,12 +314,9 @@ int gs_dependency_add_requirement(gs_dependency_manager_t *manager,
     }
 
     rc = sqlite3_prepare_v2(db,
-        "INSERT INTO dependency_requirements"
+        "INSERT OR IGNORE INTO dependency_requirements"
         "(consumer_kind,consumer_id,dependency_id,version_constraint,required,feature,source_id)"
-        " VALUES(?1,?2,?3,?4,?5,'',?6)"
-        " ON CONFLICT(consumer_kind,consumer_id,dependency_id,feature)"
-        " DO UPDATE SET version_constraint=excluded.version_constraint,"
-        " required=excluded.required,source_id=excluded.source_id;",
+        " VALUES(?1,?2,?3,?4,?5,'',?6);",
         -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
         goto rollback;
@@ -334,6 +331,31 @@ int gs_dependency_add_requirement(gs_dependency_manager_t *manager,
     }
     sqlite3_bind_int(stmt, 5, required != 0);
     sqlite3_bind_int64(stmt, 6, source_id);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    stmt = NULL;
+    if (rc != SQLITE_DONE) {
+        goto rollback;
+    }
+
+    rc = sqlite3_prepare_v2(db,
+        "UPDATE dependency_requirements SET version_constraint=?1,"
+        " required=?2,source_id=?3 WHERE consumer_kind=?4 AND consumer_id=?5"
+        " AND dependency_id=?6 AND feature='';",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        goto rollback;
+    }
+    if (version_constraint != NULL) {
+        sqlite3_bind_text(stmt, 1, version_constraint, -1, SQLITE_TRANSIENT);
+    } else {
+        sqlite3_bind_null(stmt, 1);
+    }
+    sqlite3_bind_int(stmt, 2, required != 0);
+    sqlite3_bind_int64(stmt, 3, source_id);
+    sqlite3_bind_text(stmt, 4, consumer_kind, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 5, consumer_id, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 6, dependency_id);
     rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);
     stmt = NULL;
