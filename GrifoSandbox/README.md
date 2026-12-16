@@ -14,6 +14,8 @@ O Sandbox usa diretórios reais para rootfs, sessões, temporários e volumes pe
 
 O modelo proposto pelo **Distribution Manager** acrescenta distribuições artificiais locais, compostas por arquivos de ferramentas já presentes dentro do Sandbox. Cada distribuição terá um diretório de trabalho e um backup ZIP limpo e independente por versão. O SQLite catalogará os caminhos, versões, plataforma, arquitetura e integridade dos backups. Essa funcionalidade ainda não está implementada; consulte [Distribution Manager](docs/modules/DISTRIBUTION_MANAGER.md).
 
+O **Dependency Manager** terá responsabilidade transversal: combinar dependências declaradas e descobertas, registrar evidências, verificar compatibilidade e coordenar provedores de resolução. Ele distinguirá dependências internas, do host e opcionais. Alterações no sistema hospedeiro exigirão autorização explícita. O contrato está documentado em [Dependency Manager](docs/modules/DEPENDENCY_MANAGER.md); o módulo ainda não está implementado.
+
 ## Direção técnica
 
 - Runtime principal em C11; Python apenas como ferramenta auxiliar opcional.
@@ -26,7 +28,7 @@ O modelo proposto pelo **Distribution Manager** acrescenta distribuições artif
 - Security Manager inicial opt-in: no_new_privs, remoção de capabilities, seccomp denylist ampliado e allowlist mínimo experimental para ELF dinâmico simples.
 - FD Manager inicial: fecha descritores herdados acima de stderr antes de exec, usando close_range com fallback por RLIMIT_NOFILE.
 - Filesystem Manager parcial: validação e resolução por descritores; bind mounts read-only por padrão, read-write explícito e tmpfs limitado com rollback inicial. `gs_process_run_with_filesystem()` integra a preparação dos mounts e cwd no filho antes de exec; `pivot_root` e desmontagem da raiz antiga possuem implementação inicial, ainda sem validação privilegiada abrangente.
-- SQLite próprio planejado para estado e pilha LIFO; banco específico do Distribution Manager também está apenas em proposta.
+- SQLite próprio planejado para estado e pilha LIFO; bancos específicos de Distribution Manager e Dependency Manager também estão apenas em proposta.
 - Compartilhamento de ambiente entre IAs com permissões e auditoria.
 
 ## Estrutura atual
@@ -106,7 +108,8 @@ Ainda não implementado ou validado:
 - Teste positivo de cgroup v2 delegado e matriz ampla de kernels/políticas.
 - Validação local no ambiente-alvo do usuário.
 - Distribution Manager, distribuições Rust/Python/GCC, backups ZIP e catálogo SQLite.
+- Dependency Manager, scanners, catálogo de dependências, provedores, verificações de compatibilidade e gate pré-execução.
 
 A abertura e resolução de diretórios por descritores não equivale a isolamento de filesystem. Não executar código não confiável até que as camadas de isolamento restantes sejam implementadas e testadas.
 
-Consulte [FD Manager](docs/modules/FD_MANAGER.md), [Core](docs/modules/CORE.md), [Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [User Namespace Manager](docs/modules/USER_NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md), [Distribution Manager](docs/modules/DISTRIBUTION_MANAGER.md) e [Roadmap](docs/roadmap/ROADMAP.md).
+Consulte [FD Manager](docs/modules/FD_MANAGER.md), [Core](docs/modules/CORE.md), [Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [User Namespace Manager](docs/modules/USER_NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md), [Distribution Manager](docs/modules/DISTRIBUTION_MANAGER.md), [Dependency Manager](docs/modules/DEPENDENCY_MANAGER.md) e [Roadmap](docs/roadmap/ROADMAP.md).
