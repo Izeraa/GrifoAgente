@@ -1,6 +1,6 @@
 # Dependency Manager
 
-**Estado:** contrato arquitetural documentado; ainda não implementado.
+**Estado:** primeira implementação parcial em C11; catálogo SQLite, registro de requisitos declarados e scanner ELF inicial adicionados. Compatibilidade completa, provedores, autorização de alterações no host e gate do Core ainda não implementados. Testes adicionados, aguardando execução em ambiente de build.
 
 **Plataforma de referência inicial:** Linux x86_64 (64 bits).
 
@@ -324,8 +324,26 @@ Não assumir que todos os hosts Linux x86_64 compartilham a mesma libc, ABI, loa
 11. [ ] Criar testes unitários, de integração e negativos.
 12. [ ] Validar em Linux x86_64 e documentar limitações observadas.
 
-## 16. Estado real
+## 16.1 Implementação inicial existente
 
-Este documento define o contrato arquitetural. Não significa que o Dependency Manager, seu banco, scanners, provedores, gate ou integrações estejam implementados. Só marcar uma etapa como concluída após código, testes e evidências correspondentes.
+Arquivos adicionados:
+
+- `include/grifo_sandbox/dependency.h`: API pública inicial e tipos de estado/categoria.
+- `src/runtime/dependency.c`: abertura/criação do catálogo SQLite, schema inicial v1, registro transacional de requisitos declarados, registro de evidências e scanner ELF64 little-endian x86_64.
+- `tests/test_dependency.c`: teste inicial de abertura do catálogo, declaração, inspeção ELF e persistência de evidências.
+- `Database/.gitkeep`: mantém o diretório destinado aos bancos runtime no repositório.
+- `Makefile`: compila o novo objeto na biblioteca e adiciona o alvo de teste, com link explícito a SQLite.
+
+O scanner atual valida cabeçalho ELF, arquitetura x86_64, tabela de segmentos, PT_INTERP e DT_NEEDED com limites de tamanho e leitura por descritores. Ele não executa nem carrega o artefato analisado. As descobertas são registradas como evidências INFERRED e requisitos HOST.
+
+**Limitação deliberada:** o scanner ainda não resolve a busca completa do dynamic loader, RPATH/RUNPATH, cache ld.so, versões de símbolos, dependências carregadas por dlopen, plugins ou recursos de runtime. Por isso, o resultado da inspeção é sempre UNKNOWN. Ele não pode liberar execução.
+
+O banco é criado no caminho informado à API; o diretório pai precisa existir. O diretório padrão previsto pelo projeto é `Database/dependencies.sqlite`. A compilação requer os cabeçalhos de SQLite 3 e a aplicação que utilizar as funções do módulo deve vincular `-lsqlite3`.
+
+A API atual ainda não implementa migrações além do schema inicial, relatórios completos por requisito, provedor de pacotes, provedor de recursos do sistema, validação pós-resolução nem integração com o Core.
+
+## 16.2 Estado real
+
+Existe uma implementação parcial descrita na seção 16.1. Ela não significa que o Dependency Manager esteja funcionalmente completo nem que o gate de execução esteja ativo. Só marcar uma etapa como concluída após código, testes executados e evidências correspondentes.
 
 Consulte também Core, Process Manager, Filesystem Manager, Distribution Manager e Roadmap.
