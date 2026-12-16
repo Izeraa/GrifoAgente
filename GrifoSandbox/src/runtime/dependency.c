@@ -1259,7 +1259,7 @@ static int gs_dep_tree_expand_origin(const char *raw, const char *origin,
     if (raw == NULL || origin == NULL || expanded == NULL || expanded_size == 0) return -1;
     while (*cursor != '\0') {
         size_t token_length = 0;
-        if (strncmp(cursor, "\${ORIGIN}", 9) == 0) token_length = 9;
+        if (strncmp(cursor, "${ORIGIN}", 9) == 0) token_length = 9;
         else if (strncmp(cursor, "$ORIGIN", 7) == 0) token_length = 7;
         if (token_length != 0) {
             if (origin_length >= expanded_size - used) return -1;
@@ -1768,7 +1768,7 @@ static int gs_dep_tree_record_search_paths(gs_dep_tree_context_t *context,
             int usable = 0;
             const char *state = "UNSUPPORTED";
             if (part[0] != '\0') {
-                if (strstr(part, "$ORIGIN") != NULL || strstr(part, "\${ORIGIN}") != NULL)
+                if (strstr(part, "$ORIGIN") != NULL || strstr(part, "${ORIGIN}") != NULL)
                     usable = gs_dep_tree_expand_origin(part, origin, expanded, sizeof(expanded)) == 0;
                 else if (part[0] == '/' && strchr(part, '
                                     const char *name,
