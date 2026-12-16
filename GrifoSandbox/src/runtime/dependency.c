@@ -120,7 +120,12 @@ static const char *gs_dep_schema =
     " ON dependency_graph_nodes(graph_id,depth);"
     "CREATE INDEX IF NOT EXISTS idx_dep_graph_edges_graph"
     " ON dependency_graph_edges(graph_id);"
-    "PRAGMA user_version=2;";
+        "CREATE TABLE IF NOT EXISTS dependency_graph_search_paths ("
+    " id INTEGER PRIMARY KEY, graph_id INTEGER NOT NULL REFERENCES dependency_graphs(id) ON DELETE CASCADE,"
+    " node_id INTEGER NOT NULL REFERENCES dependency_graph_nodes(id),"
+    " tag TEXT NOT NULL, raw_path TEXT NOT NULL, expanded_path TEXT, state TEXT NOT NULL);"
+    "CREATE INDEX IF NOT EXISTS idx_dep_graph_search_paths_node ON dependency_graph_search_paths(graph_id,node_id);"
+    "PRAGMA user_version=3;";
 
 static int gs_dep_get_source(sqlite3 *db, const char *key,
                              const char *type, int64_t *source_id)
@@ -1294,6 +1299,9 @@ static int gs_dep_tree_resolve_name(gs_dep_tree_context_t *context,
 }
 
 
+static int gs_dep_tree_record_search_paths(gs_dep_tree_context_t *context,
+                                           const char *path, int64_t node_id);
+
 static int gs_dep_tree_visit(gs_dep_tree_context_t *context,
                              const char *path,
                              size_t depth,
@@ -1331,6 +1339,10 @@ static int gs_dep_tree_visit(gs_dep_tree_context_t *context,
             context->result->unresolved_count++;
             return 0;
         }
+    }
+
+    if (gs_dep_tree_record_search_paths(context, path, node_id) != 0) {
+        context->result->unresolved_count++;
     }
 
     names = calloc(GS_DEP_MAX_NEEDED, sizeof(*names));
@@ -1660,4 +1672,126 @@ const char *gs_dependency_status_string(gs_dependency_status_t status)
     default:
         return "UNKNOWN";
     }
+}
+
+
+static int gs_dep_tree_expand_origin_component(const char *raw, const char *origin,
+                                               char *out, size_t out_size)
+{
+    size_t used = 0, origin_len = strlen(origin);
+    const char *p = raw;
+    while (*p != '\0') {
+        size_t token = 0;
+        if (strncmp(p, "${ORIGIN}", 9) == 0) token = 9;
+        else if (strncmp(p, "$ORIGIN", 7) == 0) token = 7;
+        if (token != 0) {
+            if (origin_len >= out_size - used) return -1;
+            memcpy(out + used, origin, origin_len); used += origin_len; p += token;
+        } else {
+            if (*p == '$' || used + 1 >= out_size) return -1;
+            out[used++] = *p++;
+        }
+    }
+    out[used] = '\0';
+    return used > 0 && out[0] == '/' ? 0 : -1;
+}
+
+static int gs_dep_tree_record_search_paths(gs_dep_tree_context_t *context,
+                                           const char *path, int64_t node_id)
+{
+    int fd = -1, result = -1, terminated = 0;
+    struct stat st;
+    Elf64_Ehdr eh;
+    Elf64_Phdr *ph = NULL;
+    unsigned char *dyn = NULL;
+    char *strtab = NULL;
+    uint64_t dyn_off = 0, dyn_size = 0, str_addr = 0, str_size = 0, str_off = 0;
+    uint64_t offsets[64];
+    const char *tags[64];
+    size_t count = 0, nph, i;
+    char origin[PATH_MAX];
+    char *slash;
+    sqlite3_stmt *ins = NULL;
+    if (path == NULL || strlen(path) >= sizeof(origin)) return -1;
+    (void)snprintf(origin, sizeof(origin), "%s", path);
+    slash = strrchr(origin, '/');
+    if (slash == NULL) return -1;
+    if (slash == origin) slash[1] = '\0'; else *slash = '\0';
+    fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_size < (off_t)sizeof(eh) || (uint64_t)st.st_size > GS_DEP_MAX_FILE_SIZE ||
+        gs_dep_read_at(fd, &eh, sizeof(eh), 0) != 0 ||
+        memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0 ||
+        eh.e_ident[EI_CLASS] != ELFCLASS64 || eh.e_ident[EI_DATA] != ELFDATA2LSB ||
+        eh.e_machine != EM_X86_64 || eh.e_phentsize != sizeof(Elf64_Phdr) ||
+        eh.e_phnum == 0 || eh.e_phnum > GS_DEP_MAX_PHDRS) goto done;
+    nph = eh.e_phnum;
+    if (!gs_dep_range_valid(eh.e_phoff, (uint64_t)nph * sizeof(Elf64_Phdr), (uint64_t)st.st_size)) goto done;
+    ph = calloc(nph, sizeof(*ph));
+    if (ph == NULL || gs_dep_read_at(fd, ph, nph * sizeof(*ph), eh.e_phoff) != 0) goto done;
+    for (i = 0; i < nph; ++i) if (ph[i].p_type == PT_DYNAMIC) {
+        if (dyn_size != 0 || ph[i].p_filesz > GS_DEP_MAX_DYNAMIC_SIZE || ph[i].p_filesz % sizeof(Elf64_Dyn) != 0) goto done;
+        dyn_off = ph[i].p_offset; dyn_size = ph[i].p_filesz;
+    }
+    if (dyn_size == 0) { result = 0; goto done; }
+    dyn = malloc((size_t)dyn_size);
+    if (dyn == NULL || gs_dep_read_at(fd, dyn, (size_t)dyn_size, dyn_off) != 0) goto done;
+    for (i = 0; i < (size_t)(dyn_size / sizeof(Elf64_Dyn)); ++i) {
+        Elf64_Dyn item; memcpy(&item, dyn + i * sizeof(item), sizeof(item));
+        if (item.d_tag == DT_NULL) { terminated = 1; break; }
+        if (item.d_tag == DT_STRTAB) str_addr = item.d_un.d_ptr;
+        else if (item.d_tag == DT_STRSZ) str_size = item.d_un.d_val;
+        else if (item.d_tag == DT_RPATH || item.d_tag == DT_RUNPATH) {
+            if (count >= 64) goto done;
+            offsets[count] = item.d_un.d_val;
+            tags[count++] = item.d_tag == DT_RPATH ? "DT_RPATH" : "DT_RUNPATH";
+        }
+    }
+    if (!terminated) goto done;
+    if (count == 0) { result = 0; goto done; }
+    if (str_addr == 0 || str_size == 0 || str_size > GS_DEP_MAX_DYNAMIC_SIZE ||
+        gs_dep_vaddr_to_offset(ph, nph, str_addr, str_size, (uint64_t)st.st_size, &str_off) != 0) goto done;
+    strtab = malloc((size_t)str_size);
+    if (strtab == NULL || gs_dep_read_at(fd, strtab, (size_t)str_size, str_off) != 0) goto done;
+    if (sqlite3_prepare_v2(context->db,
+        "INSERT INTO dependency_graph_search_paths(graph_id,node_id,tag,raw_path,expanded_path,state) VALUES(?1,?2,?3,?4,?5,?6);",
+        -1, &ins, NULL) != SQLITE_OK) goto done;
+    for (i = 0; i < count; ++i) {
+        char raw[GS_DEP_MAX_STRING + 1];
+        const char *p, *end;
+        if (gs_dep_valid_string(strtab, (size_t)str_size, offsets[i], raw, sizeof(raw)) != 0) goto done;
+        p = raw;
+        do {
+            char component[GS_DEP_MAX_STRING + 1], expanded[PATH_MAX];
+            size_t len;
+            int usable = 0;
+            const char *state = "UNSUPPORTED";
+            end = strchr(p, ':'); len = end != NULL ? (size_t)(end - p) : strlen(p);
+            if (len >= sizeof(component)) goto done;
+            memcpy(component, p, len); component[len] = '\0';
+            if (component[0] != '\0') {
+                if (strstr(component, "$ORIGIN") != NULL)
+                    usable = gs_dep_tree_expand_origin_component(component, origin, expanded, sizeof(expanded)) == 0;
+                else if (component[0] == '/' && strchr(component, '$') == NULL) {
+                    (void)snprintf(expanded, sizeof(expanded), "%s", component); usable = 1;
+                }
+            }
+            if (usable) state = "PROBE_PATH";
+            sqlite3_reset(ins); sqlite3_clear_bindings(ins);
+            sqlite3_bind_int64(ins, 1, context->graph_id); sqlite3_bind_int64(ins, 2, node_id);
+            sqlite3_bind_text(ins, 3, tags[i], -1, SQLITE_STATIC);
+            sqlite3_bind_text(ins, 4, component, -1, SQLITE_TRANSIENT);
+            if (usable) sqlite3_bind_text(ins, 5, expanded, -1, SQLITE_TRANSIENT); else sqlite3_bind_null(ins, 5);
+            sqlite3_bind_text(ins, 6, state, -1, SQLITE_STATIC);
+            if (sqlite3_step(ins) != SQLITE_DONE) goto done;
+            if (end == NULL) break;
+            p = end + 1;
+        } while (1);
+    }
+    result = 0;
+done:
+    sqlite3_finalize(ins);
+    if (fd >= 0) close(fd);
+    free(ph); free(dyn); free(strtab);
+    return result;
 }
