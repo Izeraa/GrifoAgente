@@ -44,7 +44,8 @@ GrifoSandbox/
 │   ├── resource.h
 │   ├── namespace.h
 │   ├── user_namespace.h
-│   └── filesystem.h
+│   ├── filesystem.h
+│   └── dependency.h
 ├── src/
 │   ├── core/runtime.c
 │   └── runtime/
