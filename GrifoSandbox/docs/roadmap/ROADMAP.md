@@ -69,6 +69,18 @@
 - [ ] Cache configurável.
 - [ ] Não exigir compiladores no host para compilar dentro dos ambientes.
 
+## Etapa 7 — Distribution Manager
+- [ ] Definir estrutura local das distribuições Rust, Python e GCC.
+- [ ] Definir contrato e responsabilidades do Distribution Manager.
+- [ ] Escolher estratégia ZIP segura e documentar dependências.
+- [ ] Definir schema SQLite para catálogo, versões, caminhos, backups e operações.
+- [ ] Implementar cadastro e consulta de distribuições.
+- [ ] Implementar verificação de integridade dos backups.
+- [ ] Implementar preparação e restauração segura do ambiente de trabalho.
+- [ ] Garantir que restauração não afete arquivos dos projetos do usuário.
+- [ ] Integrar com Filesystem Manager e Process Manager por contratos explícitos.
+- [ ] Testar cada distribuição por plataforma, arquitetura e versão.
+
 ## Etapas futuras
 - [ ] Snapshots e restauração.
 - [ ] Ambientes paralelos.
@@ -79,4 +91,4 @@
 
 Uma etapa só poderá ser marcada como concluída quando houver implementação, testes apropriados e evidências documentadas. O user namespace passou no CI Ubuntu, mas ainda requer validação no ambiente-alvo e em mais kernels/políticas. A integração positiva com cgroup v2 delegado também permanece pendente. Abertura de um diretório por descritor não equivale a isolamento de filesystem.
 
-Consulte [Filesystem Manager](../modules/FILESYSTEM_MANAGER.md) para o estado real da preparação do rootfs.
+Consulte [Filesystem Manager](../modules/FILESYSTEM_MANAGER.md) para o estado real da preparação do rootfs e [Distribution Manager](../modules/DISTRIBUTION_MANAGER.md) para a proposta de ambientes restauráveis.
