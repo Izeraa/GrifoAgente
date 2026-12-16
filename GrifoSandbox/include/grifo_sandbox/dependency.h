@@ -122,6 +122,39 @@ int gs_dependency_resolve_libraries(
     size_t search_path_count,
     gs_dependency_library_resolution_result_t *result);
 
+typedef struct gs_dependency_tree_result {
+    int64_t graph_id;
+    gs_dependency_status_t status;
+    size_t node_count;
+    size_t edge_count;
+    size_t unresolved_count;
+    size_t incompatible_count;
+    size_t cycle_count;
+    size_t max_depth;
+} gs_dependency_tree_result_t;
+
+/*
+ * Build and persist a bounded direct/transitive dependency graph for an ELF
+ * root. Only absolute caller-supplied search directories are accepted.
+ * The scanner never executes or loads inspected files. This initial tree
+ * follows DT_NEEDED only; loader search semantics, ABI and symbol versions
+ * remain unverified, so the graph status never becomes READY.
+ */
+int gs_dependency_build_tree(
+    gs_dependency_manager_t *manager,
+    const char *consumer_kind,
+    const char *consumer_id,
+    const char *root_path,
+    const char *const *search_paths,
+    size_t search_path_count,
+    gs_dependency_tree_result_t *result);
+
+/* Read persisted node and edge counts for a dependency graph. */
+int gs_dependency_tree_get_counts(gs_dependency_manager_t *manager,
+                                  int64_t graph_id,
+                                  int64_t *node_count,
+                                  int64_t *edge_count);
+
 /* Count evidence records; useful for diagnostics and tests. */
 int gs_dependency_evidence_count(gs_dependency_manager_t *manager,
                                  int64_t *count);
