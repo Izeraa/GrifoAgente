@@ -84,7 +84,7 @@
 
 ## Etapa 8 — Dependency Manager
 
-**Progresso parcial:** API C11 inicial, schema SQLite v1, registro de requisitos declarados e scanner ELF64 x86_64 foram adicionados ao código. O teste dedicado e a dependência de desenvolvimento SQLite foram incluídos no Makefile/CI. As tarefas abaixo permanecem abertas até a execução dos testes e a validação das respectivas capacidades; o scanner atual retorna UNKNOWN e não libera execução.
+**Progresso parcial:** API C11 inicial, schema SQLite v1, registro transacional de requisitos declarados e scanner ELF64 x86_64 foram adicionados. A compilação C11 estrita e a suíte completa passaram no GitHub Actions Ubuntu (run 49840894614). Permanecem abertas as capacidades não implementadas; o scanner atual retorna UNKNOWN e não libera execução.
 - [x] Definir modelo híbrido de declaração e descoberta.
 - [x] Definir categorias INTERNAL, HOST e OPTIONAL e escopos de requisitos.
 - [x] Definir estados de evidência e resultados READY, MISSING, INCOMPATIBLE, NEEDS_ACTION e UNKNOWN.
@@ -94,8 +94,8 @@
 - [x] Documentar modelo lógico inicial do catálogo SQLite.
 - [ ] Implementar schema SQLite, chaves estrangeiras e migrações.
 - [ ] Implementar estruturas C11 de requisitos, evidências e relatórios.
-- [ ] Implementar ingestão de declarações e catálogo transacional.
-- [ ] Implementar scanner ELF inicial sem executar o artefato analisado.
+- [x] Implementar ingestão inicial de declarações e catálogo transacional.
+- [x] Implementar scanner ELF64 x86_64 inicial sem executar o artefato analisado.
 - [ ] Implementar verificações de bibliotecas, loader, arquitetura e ABI.
 - [ ] Implementar verificações de recursos do sistema e permissões.
 - [ ] Implementar interface de provedores e consultas ao host sem alterações implícitas.
