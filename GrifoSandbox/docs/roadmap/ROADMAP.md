@@ -96,7 +96,7 @@
 - [ ] Implementar estruturas C11 de requisitos, evidências e relatórios.
 - [x] Implementar ingestão inicial de declarações e catálogo transacional.
 - [x] Implementar scanner ELF64 x86_64 inicial sem executar o artefato analisado.
-- [x] Implementar sondagem conservadora de presença de requisitos HOST em caminhos absolutos e diretórios x86_64 convencionais (sem validação de ABI).\n- [ ] Implementar resolução completa de bibliotecas, loader, arquitetura e ABI.
+- [x] Implementar sondagem conservadora de presença de requisitos HOST em caminhos absolutos e diretórios x86_64 convencionais (sem validação de ABI).\n- [x] Extrair e persistir metadados ELF DT_RPATH/DT_RUNPATH e expansão inicial de $ORIGIN (sem integração ainda na busca de SONAMEs).\n- [ ] Integrar RPATH/RUNPATH à resolução respeitando a precedência do dynamic loader.\n- [ ] Implementar resolução completa de bibliotecas, loader, arquitetura e ABI.
 - [ ] Implementar verificações de recursos do sistema e permissões.
 - [ ] Implementar interface de provedores e consultas ao host sem alterações implícitas.
 - [ ] Implementar autorização explícita para ações que alterem o host.
