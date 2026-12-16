@@ -112,7 +112,7 @@ Ainda não implementado ou validado:
 - Teste positivo de cgroup v2 delegado e matriz ampla de kernels/políticas.
 - Validação local no ambiente-alvo do usuário.
 - Distribution Manager, distribuições Rust/Python/GCC, backups ZIP e catálogo SQLite.
-- Dependency Manager: scanner ELF inicial e catálogo/declaradores adicionados; verificação completa de bibliotecas/ABI, provedores, autorização de alterações do host, gate pré-execução e integração AppImage/FUSE ainda pendentes. Os novos testes foram adicionados, mas ainda precisam ser executados em ambiente de build.
+- Dependency Manager: catálogo SQLite inicial, declarações e scanner ELF64 x86_64 adicionados e validados no CI Ubuntu. Verificação completa de bibliotecas/ABI, provedores, autorização de alterações do host, gate pré-execução e integração AppImage/FUSE ainda pendentes.
 
 A abertura e resolução de diretórios por descritores não equivale a isolamento de filesystem. Não executar código não confiável até que as camadas de isolamento restantes sejam implementadas e testadas.
 
