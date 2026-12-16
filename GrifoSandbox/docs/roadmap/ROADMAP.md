@@ -83,6 +83,8 @@
 - [ ] Testar cada distribuição por plataforma, arquitetura e versão.
 
 ## Etapa 8 — Dependency Manager
+
+**Progresso parcial:** API C11 inicial, schema SQLite v1, registro de requisitos declarados e scanner ELF64 x86_64 foram adicionados ao código. O teste dedicado e a dependência de desenvolvimento SQLite foram incluídos no Makefile/CI. As tarefas abaixo permanecem abertas até a execução dos testes e a validação das respectivas capacidades; o scanner atual retorna UNKNOWN e não libera execução.
 - [x] Definir modelo híbrido de declaração e descoberta.
 - [x] Definir categorias INTERNAL, HOST e OPTIONAL e escopos de requisitos.
 - [x] Definir estados de evidência e resultados READY, MISSING, INCOMPATIBLE, NEEDS_ACTION e UNKNOWN.
