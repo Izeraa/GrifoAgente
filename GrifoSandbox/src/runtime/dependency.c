@@ -1309,6 +1309,7 @@ static int gs_dep_tree_visit(gs_dep_tree_context_t *context,
     size_t name_count = 0;
     size_t i;
     int rc;
+    int processing_failed;
 
     (void)soname;
     if (depth > GS_DEP_TREE_MAX_DEPTH ||
@@ -1471,11 +1472,12 @@ static int gs_dep_tree_visit(gs_dep_tree_context_t *context,
             }
         }
     }
+    processing_failed = (i < name_count);
     for (i = 0; i < name_count; ++i) {
         free(names[i]);
     }
     free(names);
-    if (i != name_count) {
+    if (processing_failed) {
         return -1;
     }
     {
