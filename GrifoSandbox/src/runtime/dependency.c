@@ -1296,7 +1296,6 @@ static int gs_dep_tree_resolve_name(gs_dep_tree_context_t *context,
 
 static int gs_dep_tree_visit(gs_dep_tree_context_t *context,
                              const char *path,
-                             const char *soname,
                              size_t depth,
                              int64_t node_id,
                              const char **ancestors,
@@ -1311,13 +1310,15 @@ static int gs_dep_tree_visit(gs_dep_tree_context_t *context,
     int rc;
     int processing_failed;
 
-    (void)soname;
     if (depth > GS_DEP_TREE_MAX_DEPTH ||
         gs_dep_tree_evidence_cursor(context->db, &evidence_cursor) != 0) {
         return -1;
     }
-    if (gs_dependency_scan_elf((gs_dependency_manager_t){context->db},
-                               path, "TREE", context->graph_key, &scan) != 0) {
+    {
+        gs_dependency_manager_t manager;
+        manager.database = context->db;
+        if (gs_dependency_scan_elf(&manager, path, "TREE",
+                                   context->graph_key, &scan) != 0) {
         sqlite3_stmt *update = NULL;
         rc = sqlite3_prepare_v2(context->db,
             "UPDATE dependency_graph_nodes SET state='SCAN_FAILED' WHERE id=?1;",
@@ -1327,8 +1328,9 @@ static int gs_dep_tree_visit(gs_dep_tree_context_t *context,
             (void)sqlite3_step(update);
         }
         sqlite3_finalize(update);
-        context->result->unresolved_count++;
-        return 0;
+            context->result->unresolved_count++;
+            return 0;
+        }
     }
 
     names = calloc(GS_DEP_MAX_NEEDED, sizeof(*names));
@@ -1447,7 +1449,7 @@ static int gs_dep_tree_visit(gs_dep_tree_context_t *context,
                     next_ancestors[ancestor_index] = ancestors[ancestor_index];
                 }
                 next_ancestors[ancestor_count] = path;
-                if (gs_dep_tree_visit(context, resolved, name, depth + 1,
+                if (gs_dep_tree_visit(context, resolved, depth + 1,
                                       child_id, next_ancestors,
                                       ancestor_count + 1) != 0) {
                     rc = SQLITE_ERROR;
@@ -1565,7 +1567,7 @@ int gs_dependency_build_tree(
     }
     {
         const char *ancestors[1];
-        if (gs_dep_tree_visit(&context, root_path, NULL, 0, root_node_id,
+        if (gs_dep_tree_visit(&context, root_path, 0, root_node_id,
                               ancestors, 0) != 0) {
             result->status = GS_DEP_UNKNOWN;
             return -1;
