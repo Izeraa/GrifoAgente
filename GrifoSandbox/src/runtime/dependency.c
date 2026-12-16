@@ -431,6 +431,7 @@ int gs_dependency_scan_elf(gs_dependency_manager_t *manager,
     char interpreter[GS_DEP_MAX_STRING + 1];
     int has_interpreter = 0;
     int has_dynamic = 0;
+    int dynamic_terminated = 0;
     unsigned char *dynamic_data = NULL;
     char *string_table = NULL;
     int status = -1;
@@ -462,6 +463,7 @@ int gs_dependency_scan_elf(gs_dependency_manager_t *manager,
         ehdr.e_machine != EM_X86_64 ||
         (ehdr.e_type != ET_EXEC && ehdr.e_type != ET_DYN) ||
         ehdr.e_version != EV_CURRENT ||
+        ehdr.e_ehsize != sizeof(Elf64_Ehdr) ||
         ehdr.e_phentsize != sizeof(Elf64_Phdr) ||
         ehdr.e_phnum == 0 || ehdr.e_phnum > GS_DEP_MAX_PHDRS) {
         goto done;
@@ -519,6 +521,7 @@ int gs_dependency_scan_elf(gs_dependency_manager_t *manager,
             Elf64_Dyn item;
             memcpy(&item, dynamic_data + j * sizeof(item), sizeof(item));
             if (item.d_tag == DT_NULL) {
+                dynamic_terminated = 1;
                 break;
             }
             if (item.d_tag == DT_STRTAB) {
@@ -531,6 +534,9 @@ int gs_dependency_scan_elf(gs_dependency_manager_t *manager,
                 }
                 needed[needed_count++] = item.d_un.d_val;
             }
+        }
+        if (!dynamic_terminated) {
+            goto done;
         }
         if (needed_count > 0) {
             if (strtab_address == 0 || strtab_size == 0 ||
