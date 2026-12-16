@@ -1772,8 +1772,33 @@ static int gs_dep_tree_record_search_paths(gs_dep_tree_context_t *context,
             if (component[0] != '\0') {
                 if (strstr(component, "$ORIGIN") != NULL)
                     usable = gs_dep_tree_expand_origin_component(component, origin, expanded, sizeof(expanded)) == 0;
-                else if (component[0] == '/' && strchr(component, '$') == NULL) {
-                    (void)snprintf(expanded, sizeof(expanded), "%s", component); usable = 1;
+                else if (component[0] == '/' && strchr(component, '
+            }
+            if (usable) state = "PROBE_PATH";
+            sqlite3_reset(ins); sqlite3_clear_bindings(ins);
+            sqlite3_bind_int64(ins, 1, context->graph_id); sqlite3_bind_int64(ins, 2, node_id);
+            sqlite3_bind_text(ins, 3, tags[i], -1, SQLITE_STATIC);
+            sqlite3_bind_text(ins, 4, component, -1, SQLITE_TRANSIENT);
+            if (usable) sqlite3_bind_text(ins, 5, expanded, -1, SQLITE_TRANSIENT); else sqlite3_bind_null(ins, 5);
+            sqlite3_bind_text(ins, 6, state, -1, SQLITE_STATIC);
+            if (sqlite3_step(ins) != SQLITE_DONE) goto done;
+            if (end == NULL) break;
+            p = end + 1;
+        } while (1);
+    }
+    result = 0;
+done:
+    sqlite3_finalize(ins);
+    if (fd >= 0) close(fd);
+    free(ph); free(dyn); free(strtab);
+    return result;
+}
+) == NULL) {
+                    size_t component_len = strlen(component);
+                    if (component_len < sizeof(expanded)) {
+                        memcpy(expanded, component, component_len + 1);
+                        usable = 1;
+                    }
                 }
             }
             if (usable) state = "PROBE_PATH";
