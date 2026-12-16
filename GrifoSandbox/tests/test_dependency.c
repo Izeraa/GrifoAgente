@@ -3,6 +3,9 @@
 #include "grifo_sandbox/dependency.h"
 
 #include <assert.h>
+#include <sqlite3.h>
+
+int grifo_dependency_fixture_value(void);
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -16,6 +19,7 @@ int main(int argc, char **argv)
     int64_t evidence_count = 0;
 
     assert(argc == 1);
+    assert(grifo_dependency_fixture_value() == 42);
     temporary_fd = mkstemp(database_path);
     assert(temporary_fd >= 0);
     close(temporary_fd);
@@ -94,6 +98,29 @@ int main(int argc, char **argv)
                                              &persisted_edges) == 0);
         assert(persisted_nodes == (int64_t)tree.node_count);
         assert(persisted_edges == (int64_t)tree.edge_count);
+        {
+            sqlite3_stmt *stmt = NULL;
+            sqlite3 *db = (sqlite3 *)manager.database;
+            assert(sqlite3_prepare_v2(db,
+                "SELECT COUNT(*) FROM dependency_graph_search_paths "
+                "WHERE graph_id=?1 AND tag='DT_RUNPATH' AND raw_path='$ORIGIN' "
+                "AND expanded_path IS NOT NULL AND state='PROBE_PATH';",
+                -1, &stmt, NULL) == SQLITE_OK);
+            sqlite3_bind_int64(stmt, 1, tree.graph_id);
+            assert(sqlite3_step(stmt) == SQLITE_ROW);
+            assert(sqlite3_column_int64(stmt, 0) >= 1);
+            sqlite3_finalize(stmt);
+            stmt = NULL;
+            assert(sqlite3_prepare_v2(db,
+                "SELECT COUNT(*) FROM dependency_graph_edges "
+                "WHERE graph_id=?1 AND dependency_name='libgrifo_dependency_fixture.so' "
+                "AND state='RESOLVED';",
+                -1, &stmt, NULL) == SQLITE_OK);
+            sqlite3_bind_int64(stmt, 1, tree.graph_id);
+            assert(sqlite3_step(stmt) == SQLITE_ROW);
+            assert(sqlite3_column_int64(stmt, 0) == 1);
+            sqlite3_finalize(stmt);
+        }
     }
     assert(gs_dependency_evidence_count(&manager, &evidence_count) == 0);
     assert(evidence_count >= (int64_t)scan.discovered_count + 2);
