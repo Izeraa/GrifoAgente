@@ -414,8 +414,14 @@ A função nunca retorna READY: presença de arquivo não comprova compatibilida
 
 A API `gs_dependency_build_tree()` persiste grafos em `dependency_graphs`, `dependency_graph_nodes` e `dependency_graph_edges`. A travessia segue `DT_NEEDED`, deduplica caminhos compartilhados, registra ciclos na pilha ativa e limita a análise a 4096 nós e 64 níveis. `gs_dependency_tree_get_counts()` consulta os totais persistidos. A análise usa o scanner ELF existente e não executa nem carrega bibliotecas. O estado geral permanece UNKNOWN (ou INCOMPATIBLE quando há candidato de nome correspondente com formato/arquitetura ELF incompatível); encontrar candidatos não comprova ABI nem comportamento do loader.
 
-## 16.4 Estado real
+## 16.4 ELF Search Path Analyzer inicial
 
-Existem as implementações parciais descritas nas seções 16.1, 16.2 e 16.3. Elas não significam que o Dependency Manager esteja funcionalmente completo nem que o gate de execução esteja ativo. Só marcar uma etapa como concluída após código, testes executados e evidências correspondentes.
+A árvore agora inspeciona `DT_RPATH` e `DT_RUNPATH` de cada ELF analisado e persiste os componentes em `dependency_graph_search_paths`, associados ao nó e ao grafo. O schema SQLite passa a `user_version=3`. Cada componente guarda a tag original, o texto declarado, a expansão e um estado (`PROBE_PATH` ou `UNSUPPORTED`). A expansão cobre `$ORIGIN` e `${ORIGIN}`; caminhos absolutos sem tokens também são registrados como candidatos de sondagem. Componentes vazios, relativos e tokens dinâmicos não reconhecidos permanecem registrados como não suportados.
+
+**Limitação importante:** esta etapa coleta e persiste metadados; ainda não usa esses caminhos na resolução de SONAMEs nem implementa a precedência completa do dynamic loader. Não interpreta `$LIB`, `$PLATFORM`, `DF_ORIGIN`, `LD_LIBRARY_PATH`, cache do loader, secure-execution ou as diferenças semânticas completas entre RPATH e RUNPATH. `PROBE_PATH` significa apenas caminho sintaticamente utilizável, não biblioteca encontrada ou compatibilidade comprovada. O resultado permanece UNKNOWN.
+
+## 16.5 Estado real
+
+Existem as implementações parciais descritas nas seções 16.1 a 16.4. Elas não significam que o Dependency Manager esteja funcionalmente completo nem que o gate de execução esteja ativo. Só marcar uma etapa como concluída após código, testes executados e evidências correspondentes.
 
 Consulte também Core, Process Manager, Filesystem Manager, Distribution Manager e Roadmap.
