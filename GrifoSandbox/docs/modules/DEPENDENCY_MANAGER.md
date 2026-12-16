@@ -1,6 +1,6 @@
 # Dependency Manager
 
-**Estado:** primeira implementação parcial em C11; catálogo SQLite, registro de requisitos declarados e scanner ELF inicial adicionados. Build C11 estrito e suíte completa passaram no GitHub Actions Ubuntu (run 49841204300). Compatibilidade completa, provedores, autorização de alterações no host e gate do Core ainda não implementados.
+**Estado:** primeira implementação parcial em C11; catálogo SQLite, registro de requisitos declarados e scanner ELF inicial adicionados. Build C11 estrito e suíte completa passaram no GitHub Actions Ubuntu (run 49841204300). Compatibility Checker inicial de presença no host adicionado; resolução completa de loader/ABI, provedores, autorização de alterações no host e gate do Core ainda não implementados.
 
 **Plataforma de referência inicial:** Linux x86_64 (64 bits).
 
@@ -168,6 +168,24 @@ A verificação deve distinguir, conforme a versão e o formato do AppImage:
 
 FUSE 2 e FUSE 3 não devem ser tratados automaticamente como intercambiáveis. A solução depende do AppImage, da versão do sistema e da integração disponível. O Dependency Manager deve identificar o requisito concreto antes de recomendar uma alteração.
 
+## 8.2 Compatibility Checker inicial (implementação parcial)
+
+A API `gs_dependency_check_host()` consulta os requisitos obrigatórios da categoria HOST previamente registrados para um consumidor e grava uma verificação e seus itens no catálogo.
+
+Comportamento atual:
+
+- Caminhos absolutos, incluindo o caminho declarado por PT_INTERP, são verificados exatamente com `stat()` e precisam apontar para arquivo regular.
+- SONAMEs são procurados somente em diretórios convencionais x86_64: `/lib/x86_64-linux-gnu`, `/usr/lib/x86_64-linux-gnu`, `/lib64`, `/usr/lib64`, `/lib`, `/usr/lib` e `/usr/local/lib`.
+- O resultado informa quantidade verificada, encontrada, ausente em caminho absoluto e não resolvida.
+- A verificação é somente leitura: não executa binários, não carrega bibliotecas e não altera o host.
+- Um caminho absoluto obrigatório ausente produz MISSING.
+- SONAME não encontrado nos diretórios limitados produz UNKNOWN, não MISSING.
+- Mesmo quando todos os arquivos são encontrados, o resultado permanece UNKNOWN.
+
+**Limitações deliberadas:** esta etapa não reproduz a ordem de busca do dynamic loader, não consulta `ld.so.cache`, RPATH/RUNPATH ou `LD_LIBRARY_PATH`, não resolve dependências transitivas, não verifica versões de símbolos, libc ou ABI e não prova que o processo conseguirá carregar as bibliotecas no contexto real. Por isso, nunca emite READY. O resultado não pode liberar execução.
+
+A API verifica apenas requisitos HOST obrigatórios do consumidor informado. Requisitos INTERNAL, opcionais e recursos como FUSE ainda exigem verificadores/provedores próprios.
+
 ## 9. Contrato com o Core
 
 O Core coordena o fluxo. O Dependency Manager recebe um pedido de verificação e devolve um relatório estruturado. O módulo não executa o programa.
@@ -296,7 +314,7 @@ Não assumir que todos os hosts Linux x86_64 compartilham a mesma libc, ABI, loa
 - [ ] Categorias INTERNAL, HOST e OPTIONAL implementadas.
 - [ ] Escopos de consumidor implementados.
 - [ ] Scanner inicial para metadados ELF implementado com limites e sem executar o alvo.
-- [ ] Verificação de bibliotecas, loader, arquitetura e ABI implementada.
+- [x] Implementar sondagem inicial e conservadora de presença de requisitos HOST no Compatibility Checker (sem afirmar ABI/loader compatíveis).\n- [ ] Verificação completa de bibliotecas, loader, arquitetura e ABI implementada.
 - [ ] Verificações específicas de recursos do sistema implementadas.
 - [ ] Estados READY, MISSING, INCOMPATIBLE, NEEDS_ACTION e UNKNOWN testados.
 - [ ] SQLite, chaves estrangeiras, transações e migrações implementados.
@@ -342,8 +360,18 @@ O banco é criado no caminho informado à API; o diretório pai precisa existir.
 
 A API atual ainda não implementa migrações além do schema inicial, relatórios completos por requisito, provedor de pacotes, provedor de recursos do sistema, validação pós-resolução nem integração com o Core. O teste inicial passou no CI Ubuntu; isso não substitui testes específicos de compatibilidade, execução em rootfs isolado ou validação em outros hosts.
 
-## 16.2 Estado real
+## 16.2 Compatibility Checker inicial
 
-Existe uma implementação parcial descrita na seção 16.1. Ela não significa que o Dependency Manager esteja funcionalmente completo nem que o gate de execução esteja ativo. Só marcar uma etapa como concluída após código, testes executados e evidências correspondentes.
+Arquivos e API:
+
+- `include/grifo_sandbox/dependency.h`: estrutura `gs_dependency_compatibility_result_t` e função `gs_dependency_check_host()`.
+- `src/runtime/dependency.c`: consulta requisitos HOST obrigatórios, verifica caminhos absolutos e procura SONAMEs em diretórios x86_64 convencionais; registra `dependency_checks` e `dependency_check_items` em uma transação.
+- `tests/test_dependency.c`: valida dependências encontradas e um caminho absoluto de loader deliberadamente ausente.
+
+A função nunca retorna READY: presença de arquivo não comprova compatibilidade de símbolos, libc, ABI ou comportamento do dynamic loader. SONAMEs não encontrados geram UNKNOWN, pois a busca implementada não cobre RPATH/RUNPATH, cache do loader nem todos os diretórios possíveis. Um caminho absoluto obrigatório ausente gera MISSING. Esta implementação é um primeiro diagnóstico, não um gate de execução.
+
+## 16.3 Estado real
+
+Existem as implementações parciais descritas nas seções 16.1 e 16.2. Elas não significam que o Dependency Manager esteja funcionalmente completo nem que o gate de execução esteja ativo. Só marcar uma etapa como concluída após código, testes executados e evidências correspondentes.
 
 Consulte também Core, Process Manager, Filesystem Manager, Distribution Manager e Roadmap.
