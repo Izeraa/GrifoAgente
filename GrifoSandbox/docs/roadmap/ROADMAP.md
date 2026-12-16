@@ -82,6 +82,27 @@
 - [ ] Integrar com Filesystem Manager e Process Manager por contratos explícitos.
 - [ ] Testar cada distribuição por plataforma, arquitetura e versão.
 
+## Etapa 8 — Dependency Manager
+- [x] Definir modelo híbrido de declaração e descoberta.
+- [x] Definir categorias INTERNAL, HOST e OPTIONAL e escopos de requisitos.
+- [x] Definir estados de evidência e resultados READY, MISSING, INCOMPATIBLE, NEEDS_ACTION e UNKNOWN.
+- [x] Definir responsabilidades de Scanner, Catalog, Compatibility Checker, Resolver e Validator.
+- [x] Definir arquitetura de provedores e autorização explícita para alterações no host.
+- [x] Documentar contrato de integração com Core, Distribution Manager, Filesystem Manager e Process Manager.
+- [x] Documentar modelo lógico inicial do catálogo SQLite.
+- [ ] Implementar schema SQLite, chaves estrangeiras e migrações.
+- [ ] Implementar estruturas C11 de requisitos, evidências e relatórios.
+- [ ] Implementar ingestão de declarações e catálogo transacional.
+- [ ] Implementar scanner ELF inicial sem executar o artefato analisado.
+- [ ] Implementar verificações de bibliotecas, loader, arquitetura e ABI.
+- [ ] Implementar verificações de recursos do sistema e permissões.
+- [ ] Implementar interface de provedores e consultas ao host sem alterações implícitas.
+- [ ] Implementar autorização explícita para ações que alterem o host.
+- [ ] Integrar gate READY no Core antes do Process Manager.
+- [ ] Integrar requisitos das distribuições Rust, Python e GCC.
+- [ ] Testar estados negativos, conflitos, dependências opcionais e compartilhadas.
+- [ ] Validar cenário AppImage/FUSE em hosts compatíveis.
+
 ## Etapas futuras
 - [ ] Snapshots e restauração.
 - [ ] Ambientes paralelos.
@@ -92,4 +113,4 @@
 
 Uma etapa só poderá ser marcada como concluída quando houver implementação, testes apropriados e evidências documentadas. O user namespace passou no CI Ubuntu, mas ainda requer validação no ambiente-alvo e em mais kernels/políticas. A integração positiva com cgroup v2 delegado também permanece pendente. Abertura de um diretório por descritor não equivale a isolamento de filesystem.
 
-Consulte [Filesystem Manager](../modules/FILESYSTEM_MANAGER.md) para o estado real da preparação do rootfs e [Distribution Manager](../modules/DISTRIBUTION_MANAGER.md) para a proposta de ambientes restauráveis.
+Consulte [Filesystem Manager](../modules/FILESYSTEM_MANAGER.md) para o estado real da preparação do rootfs e [Distribution Manager](../modules/DISTRIBUTION_MANAGER.md) para a proposta de ambientes restauráveis e [Dependency Manager](../modules/DEPENDENCY_MANAGER.md) para o contrato de verificação e resolução de dependências.
