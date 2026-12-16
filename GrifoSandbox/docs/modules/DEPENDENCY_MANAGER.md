@@ -1,6 +1,6 @@
 # Dependency Manager
 
-**Estado:** primeira implementação parcial em C11; catálogo SQLite, registro de requisitos declarados e scanner ELF inicial adicionados. Build C11 estrito e suíte completa passaram no GitHub Actions Ubuntu (run 49840894614). Compatibilidade completa, provedores, autorização de alterações no host e gate do Core ainda não implementados.
+**Estado:** primeira implementação parcial em C11; catálogo SQLite, registro de requisitos declarados e scanner ELF inicial adicionados. Build C11 estrito e suíte completa passaram no GitHub Actions Ubuntu (run 49841204300). Compatibilidade completa, provedores, autorização de alterações no host e gate do Core ainda não implementados.
 
 **Plataforma de referência inicial:** Linux x86_64 (64 bits).
 
