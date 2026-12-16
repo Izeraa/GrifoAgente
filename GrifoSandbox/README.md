@@ -10,7 +10,9 @@ Esta pasta está dentro do repositório Grifo Agent por conveniência inicial, m
 
 ## Modelo de armazenamento
 
-O Sandbox usará diretórios reais para rootfs, sessões, temporários e volumes persistentes. O SQLite guardará metadados, configurações, estado, pilha LIFO e auditoria; não substituirá o filesystem. Os caminhos serão configuráveis e imagens rootfs grandes não devem ser versionadas no Git. O rootfs será preparado explicitamente, sem downloads ou instalações implícitas.
+O Sandbox usa diretórios reais para rootfs, sessões, temporários e volumes persistentes. O SQLite guarda metadados, configurações, estado, pilha LIFO e auditoria; não substitui o filesystem. Os caminhos são configuráveis e imagens rootfs grandes não devem ser versionadas no Git. O rootfs é preparado explicitamente, sem downloads ou instalações implícitas.
+
+O modelo proposto pelo **Distribution Manager** acrescenta distribuições artificiais locais, compostas por arquivos de ferramentas já presentes dentro do Sandbox. Cada distribuição terá um diretório de trabalho e um backup ZIP limpo e independente por versão. O SQLite catalogará os caminhos, versões, plataforma, arquitetura e integridade dos backups. Essa funcionalidade ainda não está implementada; consulte [Distribution Manager](docs/modules/DISTRIBUTION_MANAGER.md).
 
 ## Direção técnica
 
@@ -24,7 +26,7 @@ O Sandbox usará diretórios reais para rootfs, sessões, temporários e volumes
 - Security Manager inicial opt-in: no_new_privs, remoção de capabilities, seccomp denylist ampliado e allowlist mínimo experimental para ELF dinâmico simples.
 - FD Manager inicial: fecha descritores herdados acima de stderr antes de exec, usando close_range com fallback por RLIMIT_NOFILE.
 - Filesystem Manager parcial: validação e resolução por descritores; bind mounts read-only por padrão, read-write explícito e tmpfs limitado com rollback inicial. `gs_process_run_with_filesystem()` integra a preparação dos mounts e cwd no filho antes de exec; `pivot_root` e desmontagem da raiz antiga possuem implementação inicial, ainda sem validação privilegiada abrangente.
-- SQLite próprio planejado para estado e pilha LIFO.
+- SQLite próprio planejado para estado e pilha LIFO; banco específico do Distribution Manager também está apenas em proposta.
 - Compartilhamento de ambiente entre IAs com permissões e auditoria.
 
 ## Estrutura atual
@@ -65,6 +67,8 @@ GrifoSandbox/
     └── roadmap/
 ```
 
+A estrutura de `Distributions/` e o banco `Database/distributions.sqlite` são propostas documentadas, ainda não fazem parte da estrutura implementada acima.
+
 ## Compilar e testar
 
 Requer compilador C11 e Make:
@@ -101,7 +105,8 @@ Ainda não implementado ou validado:
 - Compartilhamento multi-IA e permissões.
 - Teste positivo de cgroup v2 delegado e matriz ampla de kernels/políticas.
 - Validação local no ambiente-alvo do usuário.
+- Distribution Manager, distribuições Rust/Python/GCC, backups ZIP e catálogo SQLite.
 
 A abertura e resolução de diretórios por descritores não equivale a isolamento de filesystem. Não executar código não confiável até que as camadas de isolamento restantes sejam implementadas e testadas.
 
-Consulte [FD Manager](docs/modules/FD_MANAGER.md), [Core](docs/modules/CORE.md), [Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [User Namespace Manager](docs/modules/USER_NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md) e [Roadmap](docs/roadmap/ROADMAP.md).
+Consulte [FD Manager](docs/modules/FD_MANAGER.md), [Core](docs/modules/CORE.md), [Process Manager](docs/modules/PROCESS_MANAGER.md), [Execution Control](docs/modules/EXECUTION_CONTROL.md), [Resource Manager](docs/modules/RESOURCE_MANAGER.md), [Namespace Manager](docs/modules/NAMESPACE_MANAGER.md), [User Namespace Manager](docs/modules/USER_NAMESPACE_MANAGER.md), [Filesystem Manager](docs/modules/FILESYSTEM_MANAGER.md), [Distribution Manager](docs/modules/DISTRIBUTION_MANAGER.md) e [Roadmap](docs/roadmap/ROADMAP.md).
