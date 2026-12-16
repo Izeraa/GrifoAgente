@@ -14,7 +14,7 @@ O Sandbox usa diretórios reais para rootfs, sessões, temporários e volumes pe
 
 O modelo proposto pelo **Distribution Manager** acrescenta distribuições artificiais locais, compostas por arquivos de ferramentas já presentes dentro do Sandbox. Cada distribuição terá um diretório de trabalho e um backup ZIP limpo e independente por versão. O SQLite catalogará os caminhos, versões, plataforma, arquitetura e integridade dos backups. Essa funcionalidade ainda não está implementada; consulte [Distribution Manager](docs/modules/DISTRIBUTION_MANAGER.md).
 
-O **Dependency Manager** terá responsabilidade transversal: combinar dependências declaradas e descobertas, registrar evidências, verificar compatibilidade e coordenar provedores de resolução. A primeira base em C11 já inclui catálogo SQLite, registro de requisitos declarados e scanner inicial de metadados ELF64 x86_64. Um Compatibility Checker inicial verifica a presença de requisitos HOST obrigatórios em caminhos absolutos e diretórios x86_64 convencionais, registrando resultados no SQLite. Ele permanece conservador e nunca retorna READY: a resolução completa do loader/ABI, provedores e gate integrado ao Core ainda não estão implementados. O scanner retorna UNKNOWN deliberadamente enquanto não houver resolução suficiente. Consulte [Dependency Manager](docs/modules/DEPENDENCY_MANAGER.md).
+O **Dependency Manager** terá responsabilidade transversal: combinar dependências declaradas e descobertas, registrar evidências, verificar compatibilidade e coordenar provedores de resolução. A primeira base em C11 já inclui catálogo SQLite, registro de requisitos declarados e scanner inicial de metadados ELF64 x86_64. Um Compatibility Checker inicial verifica a presença de requisitos HOST obrigatórios. Um Library Resolver inicial procura SONAMEs em diretórios x86_64 convencionais e diretórios extras explícitos, validando o formato ELF64 little-endian x86_64 ET_DYN e registrando resultados no SQLite. Essas sondagens não comprovam ABI, versões de símbolos, ordem do loader ou dependências transitivas; por isso, permanecem conservadoras e nunca retornam READY. Provedores e gate integrado ao Core ainda não estão implementados. O scanner retorna UNKNOWN deliberadamente enquanto não houver resolução suficiente. Consulte [Dependency Manager](docs/modules/DEPENDENCY_MANAGER.md).
 
 ## Direção técnica
 
@@ -101,7 +101,7 @@ Implementado:
 - Aplicação inicial de bind mounts e tmpfs em mount namespace privado.
 - Integração inicial do Filesystem Manager ao Process Manager, com gate antes de exec e cwd relativo ao rootfs.
 - FD Manager com teste de não-herança de descritor aberto no host.
-- Dependency Manager inicial: catálogo SQLite versionado por user_version, registro transacional de requisitos declarados, scanner ELF64 little-endian x86_64 para PT_INTERP e DT_NEEDED e sondagem conservadora de presença de requisitos HOST, sem executar ou carregar o artefato. O Compatibility Checker não comprova ABI e nunca retorna READY.
+- Dependency Manager inicial: catálogo SQLite versionado por user_version, registro transacional de requisitos declarados, scanner ELF64 little-endian x86_64 para PT_INTERP e DT_NEEDED, sondagem conservadora de presença de requisitos HOST e resolução direta inicial de SONAMEs para candidatos ELF64 x86_64 ET_DYN, sem executar ou carregar o artefato. O Compatibility Checker não comprova ABI e nunca retorna READY.
 - Testes automatizados e CI Ubuntu.
 
 Ainda não implementado ou validado:
@@ -113,7 +113,7 @@ Ainda não implementado ou validado:
 - Teste positivo de cgroup v2 delegado e matriz ampla de kernels/políticas.
 - Validação local no ambiente-alvo do usuário.
 - Distribution Manager, distribuições Rust/Python/GCC, backups ZIP e catálogo SQLite.
-- Dependency Manager: catálogo SQLite inicial, declarações e scanner ELF64 x86_64 adicionados e validados no CI Ubuntu. Resolução completa do loader, versões de símbolos e ABI, provedores, autorização de alterações do host, gate pré-execução e integração AppImage/FUSE ainda pendentes.
+- Dependency Manager: catálogo SQLite inicial, declarações e scanner ELF64 x86_64 adicionados e validados no CI Ubuntu. Resolução completa do loader, dependências transitivas, versões de símbolos e ABI, provedores, autorização de alterações do host, gate pré-execução e integração AppImage/FUSE ainda pendentes.
 
 A abertura e resolução de diretórios por descritores não equivale a isolamento de filesystem. Não executar código não confiável até que as camadas de isolamento restantes sejam implementadas e testadas.
 
