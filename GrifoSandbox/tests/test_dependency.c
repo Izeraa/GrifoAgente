@@ -52,6 +52,27 @@ int main(int argc, char **argv)
         assert(compatibility.status == GS_DEP_MISSING);
         assert(compatibility.missing_count == 1);
     }
+    {
+        const char *extra_paths[] = {
+            "/lib/x86_64-linux-gnu",
+            "/usr/lib/x86_64-linux-gnu"
+        };
+        gs_dependency_library_resolution_result_t resolution;
+        assert(gs_dependency_add_requirement(&manager, "PROGRAM", "resolver-test",
+                                             "libc.so.6", NULL, "HOST", 1) == 0);
+        assert(gs_dependency_add_requirement(&manager, "PROGRAM", "resolver-test",
+                                             "libgrifo-no-such-library.so.999",
+                                             NULL, "HOST", 1) == 0);
+        assert(gs_dependency_resolve_libraries(&manager, "PROGRAM",
+                                               "resolver-test", argv[0],
+                                               extra_paths, 2,
+                                               &resolution) == 0);
+        assert(resolution.status == GS_DEP_UNKNOWN);
+        assert(resolution.checked_count == 2);
+        assert(resolution.resolved_count >= 1);
+        assert(resolution.unresolved_count >= 1);
+        assert(resolution.incompatible_count == 0);
+    }
     assert(gs_dependency_evidence_count(&manager, &evidence_count) == 0);
     assert(evidence_count >= (int64_t)scan.discovered_count + 2);
 
