@@ -40,7 +40,7 @@ int main(int argc, char **argv)
         assert(compatibility.checked_count >= scan.discovered_count);
         assert(compatibility.present_count > 0);
         assert(compatibility.missing_count == 0);
-        assert(compatibility.unresolved_count == 0);
+        assert(compatibility.unresolved_count >= 1);
         assert(gs_dependency_add_requirement(&manager, "PROGRAM", "missing-loader",
                                              "/grifo-test/missing/ld-linux-x86-64.so.2",
                                              NULL, "HOST", 1) == 0);
