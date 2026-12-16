@@ -1,6 +1,6 @@
 # Dependency Manager
 
-**Estado:** implementação parcial em C11; catálogo SQLite, registro de requisitos declarados, scanner ELF inicial, sondagem de presença no host e resolução direta inicial de bibliotecas adicionados. A resolução ainda não verifica ABI, versões de símbolos, cache/ordem do loader ou dependências transitivas. Provedores, autorização de alterações no host e gate do Core ainda não implementados.
+**Estado:** implementação parcial em C11; catálogo SQLite, scanner ELF, sondagem de presença, resolução direta e construção inicial de árvore transitiva ELF adicionados. A árvore é limitada e não representa ainda a resolução real completa do dynamic loader. ABI, versões de símbolos, cache/ordem do loader, provedores, autorização de alterações no host e gate do Core ainda não implementados.
 
 **Plataforma de referência inicial:** Linux x86_64 (64 bits).
 
@@ -203,6 +203,29 @@ Comportamento atual:
 
 Os diretórios extras são dados de busca explícitos e precisam vir de uma fonte confiável do chamador. Caminhos relativos são recusados para evitar dependência acidental do diretório de trabalho. Esta API não é um gate de execução.
 
+## 8.4 Dependency Tree inicial (implementação parcial)
+
+A API `gs_dependency_build_tree()` percorre recursivamente as entradas `DT_NEEDED` encontradas em um artefato raiz e nos candidatos de bibliotecas compartilhadas resolvidos.
+
+O catálogo recebe três estruturas:
+
+- `dependency_graphs`: execução da análise, consumidor, artefato raiz e estado geral.
+- `dependency_graph_nodes`: raiz e arquivos ELF encontrados, com caminho, SONAME, profundidade e estado da inspeção.
+- `dependency_graph_edges`: relação entre o arquivo que solicita uma dependência e o SONAME solicitado, incluindo estado, destino quando encontrado e detalhe diagnóstico.
+
+Estados de aresta incluem `RESOLVED`, `SHARED`, `CYCLE`, `UNKNOWN`, `INCOMPATIBLE` e `LIMIT_REACHED`. Bibliotecas compartilhadas são representadas por um único nó por caminho dentro de cada grafo. Ciclos na pilha ativa são identificados sem recursão infinita.
+
+Limites de segurança e recursos da primeira versão:
+
+- Linux ELF64 little-endian x86_64; candidatos precisam ser arquivos regulares ET_DYN.
+- Busca nos diretórios x86_64 convencionais e nos diretórios absolutos extras fornecidos pelo chamador.
+- Limite de 4096 nós e profundidade de 64 níveis.
+- A análise lê metadados; não executa nem carrega binários e não altera o host.
+- Cada grafo tem identificador persistente e contagens consultáveis após a construção.
+- Resultados permanecem UNKNOWN mesmo quando todas as arestas diretas são resolvidas.
+
+Limitações: a árvore segue apenas `DT_NEEDED`; nomes contendo barra, expansão de tokens do loader, `ld.so.cache`, RPATH/RUNPATH, `LD_LIBRARY_PATH`, hwcaps, dependências condicionais, `dlopen`, plugins, ABI e versões de símbolos ainda não são resolvidos. A árvore é um mapa de evidências e candidatos, não uma garantia de que o programa carregará corretamente.
+
 ## 9. Contrato com o Core
 
 O Core coordena o fluxo. O Dependency Manager recebe um pedido de verificação e devolve um relatório estruturado. O módulo não executa o programa.
@@ -375,7 +398,7 @@ O scanner atual valida cabeçalho ELF, arquitetura x86_64, tabela de segmentos, 
 
 O banco é criado no caminho informado à API; o diretório pai precisa existir. O diretório padrão previsto pelo projeto é `Database/dependencies.sqlite`. A compilação requer os cabeçalhos de SQLite 3 e a aplicação que utilizar as funções do módulo deve vincular `-lsqlite3`.
 
-A API atual ainda não implementa migrações além do schema inicial, relatórios completos por requisito, provedor de pacotes, provedor de recursos do sistema, validação pós-resolução nem integração com o Core. O teste inicial passou no CI Ubuntu; isso não substitui testes específicos de compatibilidade, execução em rootfs isolado ou validação em outros hosts.
+A API atual ainda não implementa migrações completas para versões futuras do schema, relatórios completos por requisito, provedor de pacotes, provedor de recursos do sistema, validação pós-resolução nem integração com o Core. O teste inicial passou no CI Ubuntu; isso não substitui testes específicos de compatibilidade, execução em rootfs isolado ou validação em outros hosts.
 
 ## 16.2 Compatibility Checker inicial
 
@@ -387,8 +410,12 @@ Arquivos e API:
 
 A função nunca retorna READY: presença de arquivo não comprova compatibilidade de símbolos, libc, ABI ou comportamento do dynamic loader. SONAMEs não encontrados geram UNKNOWN, pois a busca implementada não cobre RPATH/RUNPATH, cache do loader nem todos os diretórios possíveis. Um caminho absoluto obrigatório ausente gera MISSING. Esta implementação é um primeiro diagnóstico, não um gate de execução.
 
-## 16.3 Estado real
+## 16.3 Dependency Tree inicial
 
-Existem as implementações parciais descritas nas seções 16.1 e 16.2. Elas não significam que o Dependency Manager esteja funcionalmente completo nem que o gate de execução esteja ativo. Só marcar uma etapa como concluída após código, testes executados e evidências correspondentes.
+A API `gs_dependency_build_tree()` persiste grafos em `dependency_graphs`, `dependency_graph_nodes` e `dependency_graph_edges`. A travessia segue `DT_NEEDED`, deduplica caminhos compartilhados, registra ciclos na pilha ativa e limita a análise a 4096 nós e 64 níveis. `gs_dependency_tree_get_counts()` consulta os totais persistidos. A análise usa o scanner ELF existente e não executa nem carrega bibliotecas. O estado geral permanece UNKNOWN (ou INCOMPATIBLE quando há candidato de nome correspondente com formato/arquitetura ELF incompatível); encontrar candidatos não comprova ABI nem comportamento do loader.
+
+## 16.4 Estado real
+
+Existem as implementações parciais descritas nas seções 16.1, 16.2 e 16.3. Elas não significam que o Dependency Manager esteja funcionalmente completo nem que o gate de execução esteja ativo. Só marcar uma etapa como concluída após código, testes executados e evidências correspondentes.
 
 Consulte também Core, Process Manager, Filesystem Manager, Distribution Manager e Roadmap.
