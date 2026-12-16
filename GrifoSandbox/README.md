@@ -14,7 +14,7 @@ O Sandbox usa diretórios reais para rootfs, sessões, temporários e volumes pe
 
 O modelo proposto pelo **Distribution Manager** acrescenta distribuições artificiais locais, compostas por arquivos de ferramentas já presentes dentro do Sandbox. Cada distribuição terá um diretório de trabalho e um backup ZIP limpo e independente por versão. O SQLite catalogará os caminhos, versões, plataforma, arquitetura e integridade dos backups. Essa funcionalidade ainda não está implementada; consulte [Distribution Manager](docs/modules/DISTRIBUTION_MANAGER.md).
 
-O **Dependency Manager** terá responsabilidade transversal: combinar dependências declaradas e descobertas, registrar evidências, verificar compatibilidade e coordenar provedores de resolução. Ele distinguirá dependências internas, do host e opcionais. Alterações no sistema hospedeiro exigirão autorização explícita. O contrato está documentado em [Dependency Manager](docs/modules/DEPENDENCY_MANAGER.md); o módulo ainda não está implementado.
+O **Dependency Manager** terá responsabilidade transversal: combinar dependências declaradas e descobertas, registrar evidências, verificar compatibilidade e coordenar provedores de resolução. A primeira base em C11 já inclui catálogo SQLite, registro de requisitos declarados e scanner inicial de metadados ELF64 x86_64. A verificação completa de compatibilidade, os provedores e o gate integrado ao Core ainda não estão implementados. O scanner retorna UNKNOWN deliberadamente enquanto não houver resolução suficiente. Consulte [Dependency Manager](docs/modules/DEPENDENCY_MANAGER.md).
 
 ## Direção técnica
 
@@ -54,7 +54,9 @@ GrifoSandbox/
 │       ├── user_namespace.c
 │       ├── filesystem.c
 │       ├── fd_manager.c
-│       └── security.c
+│       ├── security.c
+│       └── dependency.c
+├── Database/                 # Catálogos SQLite criados em runtime (não versionados)
 ├── tests/
 │   ├── test_core.c
 │   ├── test_process.c
@@ -62,7 +64,8 @@ GrifoSandbox/
 │   ├── test_namespace.c
 │   ├── test_user_namespace.c
 │   ├── test_user_namespace_integration.c
-│   └── test_filesystem.c
+│   ├── test_filesystem.c
+│   └── test_dependency.c
 └── docs/
     ├── architecture/
     ├── modules/
@@ -73,7 +76,7 @@ A estrutura de `Distributions/` e o banco `Database/distributions.sqlite` são p
 
 ## Compilar e testar
 
-Requer compilador C11 e Make:
+Requer compilador C11, Make e cabeçalhos de desenvolvimento do SQLite 3 (por exemplo, libsqlite3-dev no Ubuntu):
 
 ```sh
 make clean all
@@ -97,6 +100,7 @@ Implementado:
 - Aplicação inicial de bind mounts e tmpfs em mount namespace privado.
 - Integração inicial do Filesystem Manager ao Process Manager, com gate antes de exec e cwd relativo ao rootfs.
 - FD Manager com teste de não-herança de descritor aberto no host.
+- Dependency Manager inicial: catálogo SQLite versionado por user_version, registro transacional de requisitos declarados e scanner ELF64 little-endian x86_64 para PT_INTERP e DT_NEEDED, sem executar ou carregar o artefato.
 - Testes automatizados e CI Ubuntu.
 
 Ainda não implementado ou validado:
@@ -108,7 +112,7 @@ Ainda não implementado ou validado:
 - Teste positivo de cgroup v2 delegado e matriz ampla de kernels/políticas.
 - Validação local no ambiente-alvo do usuário.
 - Distribution Manager, distribuições Rust/Python/GCC, backups ZIP e catálogo SQLite.
-- Dependency Manager, scanners, catálogo de dependências, provedores, verificações de compatibilidade e gate pré-execução.
+- Dependency Manager: scanner ELF inicial e catálogo/declaradores adicionados; verificação completa de bibliotecas/ABI, provedores, autorização de alterações do host, gate pré-execução e integração AppImage/FUSE ainda pendentes. Os novos testes foram adicionados, mas ainda precisam ser executados em ambiente de build.
 
 A abertura e resolução de diretórios por descritores não equivale a isolamento de filesystem. Não executar código não confiável até que as camadas de isolamento restantes sejam implementadas e testadas.
 
