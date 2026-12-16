@@ -32,6 +32,23 @@ int main(int argc, char **argv)
                                   "test-binary", &scan) == 0);
     assert(scan.status == GS_DEP_UNKNOWN);
     assert(scan.discovered_count > 0);
+    {
+        gs_dependency_compatibility_result_t compatibility;
+        assert(gs_dependency_check_host(&manager, "PROGRAM", "test-binary",
+                                        argv[0], &compatibility) == 0);
+        assert(compatibility.status == GS_DEP_UNKNOWN);
+        assert(compatibility.checked_count >= scan.discovered_count);
+        assert(compatibility.present_count > 0);
+        assert(compatibility.missing_count == 0);
+        assert(compatibility.unresolved_count == 0);
+        assert(gs_dependency_add_requirement(&manager, "PROGRAM", "missing-loader",
+                                             "/grifo-test/missing/ld-linux-x86-64.so.2",
+                                             NULL, "HOST", 1) == 0);
+        assert(gs_dependency_check_host(&manager, "PROGRAM", "missing-loader",
+                                        "/tmp/missing-loader", &compatibility) == 0);
+        assert(compatibility.status == GS_DEP_MISSING);
+        assert(compatibility.missing_count == 1);
+    }
     assert(gs_dependency_evidence_count(&manager, &evidence_count) == 0);
     assert(evidence_count >= (int64_t)scan.discovered_count + 2);
 
