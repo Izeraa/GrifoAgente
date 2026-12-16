@@ -100,7 +100,27 @@ static const char *gs_dep_schema =
     " ON dependency_requirements(consumer_kind, consumer_id);"
     "CREATE INDEX IF NOT EXISTS idx_dep_evidence_dependency"
     " ON dependency_evidence(dependency_id);"
-    "PRAGMA user_version=1;";
+    "CREATE TABLE IF NOT EXISTS dependency_graphs ("
+    " id INTEGER PRIMARY KEY, consumer_kind TEXT NOT NULL,"
+    " consumer_id TEXT NOT NULL, root_path TEXT NOT NULL,"
+    " status TEXT NOT NULL, created_at TEXT NOT NULL"
+    " DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));"
+    "CREATE TABLE IF NOT EXISTS dependency_graph_nodes ("
+    " id INTEGER PRIMARY KEY, graph_id INTEGER NOT NULL"
+    " REFERENCES dependency_graphs(id) ON DELETE CASCADE,"
+    " path TEXT NOT NULL, soname TEXT, depth INTEGER NOT NULL,"
+    " state TEXT NOT NULL, UNIQUE(graph_id,path));"
+    "CREATE TABLE IF NOT EXISTS dependency_graph_edges ("
+    " id INTEGER PRIMARY KEY, graph_id INTEGER NOT NULL"
+    " REFERENCES dependency_graphs(id) ON DELETE CASCADE,"
+    " parent_node_id INTEGER NOT NULL REFERENCES dependency_graph_nodes(id),"
+    " dependency_name TEXT NOT NULL, child_node_id INTEGER"
+    " REFERENCES dependency_graph_nodes(id), state TEXT NOT NULL, detail TEXT NOT NULL);"
+    "CREATE INDEX IF NOT EXISTS idx_dep_graph_nodes_graph"
+    " ON dependency_graph_nodes(graph_id,depth);"
+    "CREATE INDEX IF NOT EXISTS idx_dep_graph_edges_graph"
+    " ON dependency_graph_edges(graph_id);"
+    "PRAGMA user_version=2;";
 
 static int gs_dep_get_source(sqlite3 *db, const char *key,
                              const char *type, int64_t *source_id)
@@ -1079,6 +1099,461 @@ resolver_fail:
         sqlite3_finalize(item_insert);
     }
     (void)gs_dep_exec_sql(db, "ROLLBACK;");
+    return -1;
+}
+
+
+
+#define GS_DEP_TREE_MAX_NODES 4096U
+#define GS_DEP_TREE_MAX_DEPTH 64U
+
+typedef struct gs_dep_tree_context {
+    sqlite3 *db;
+    int64_t graph_id;
+    char graph_key[32];
+    const char *const *search_paths;
+    size_t search_path_count;
+    gs_dependency_tree_result_t *result;
+} gs_dep_tree_context_t;
+
+static int gs_dep_tree_evidence_cursor(sqlite3 *db, int64_t *cursor)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(db,
+        "SELECT COALESCE(MAX(id),0) FROM dependency_evidence;",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    rc = sqlite3_step(stmt);
+    if (rc == SQLITE_ROW) {
+        *cursor = sqlite3_column_int64(stmt, 0);
+        sqlite3_finalize(stmt);
+        return 0;
+    }
+    sqlite3_finalize(stmt);
+    return -1;
+}
+
+static int gs_dep_tree_find_node(gs_dep_tree_context_t *context,
+                                 const char *path,
+                                 int64_t *node_id)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(context->db,
+        "SELECT id FROM dependency_graph_nodes WHERE graph_id=?1 AND path=?2;",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_int64(stmt, 1, context->graph_id);
+    sqlite3_bind_text(stmt, 2, path, -1, SQLITE_TRANSIENT);
+    rc = sqlite3_step(stmt);
+    if (rc == SQLITE_ROW) {
+        *node_id = sqlite3_column_int64(stmt, 0);
+        sqlite3_finalize(stmt);
+        return 1;
+    }
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+static int gs_dep_tree_add_node(gs_dep_tree_context_t *context,
+                                const char *path,
+                                const char *soname,
+                                size_t depth,
+                                const char *state,
+                                int64_t *node_id,
+                                int *created)
+{
+    sqlite3_stmt *stmt = NULL;
+    int found = gs_dep_tree_find_node(context, path, node_id);
+    int rc;
+
+    if (found < 0) {
+        return -1;
+    }
+    if (found == 1) {
+        *created = 0;
+        return 0;
+    }
+    if (context->result->node_count >= GS_DEP_TREE_MAX_NODES) {
+        return -1;
+    }
+    rc = sqlite3_prepare_v2(context->db,
+        "INSERT INTO dependency_graph_nodes"
+        "(graph_id,path,soname,depth,state) VALUES(?1,?2,?3,?4,?5);",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_int64(stmt, 1, context->graph_id);
+    sqlite3_bind_text(stmt, 2, path, -1, SQLITE_TRANSIENT);
+    if (soname != NULL) {
+        sqlite3_bind_text(stmt, 3, soname, -1, SQLITE_TRANSIENT);
+    } else {
+        sqlite3_bind_null(stmt, 3);
+    }
+    sqlite3_bind_int64(stmt, 4, (sqlite3_int64)depth);
+    sqlite3_bind_text(stmt, 5, state, -1, SQLITE_STATIC);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    if (rc != SQLITE_DONE) {
+        return -1;
+    }
+    *node_id = sqlite3_last_insert_rowid(context->db);
+    *created = 1;
+    context->result->node_count++;
+    if (depth > context->result->max_depth) {
+        context->result->max_depth = depth;
+    }
+    return 0;
+}
+
+static int gs_dep_tree_add_edge(gs_dep_tree_context_t *context,
+                                int64_t parent_node_id,
+                                const char *name,
+                                int64_t child_node_id,
+                                int has_child,
+                                const char *state,
+                                const char *detail)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(context->db,
+        "INSERT INTO dependency_graph_edges"
+        "(graph_id,parent_node_id,dependency_name,child_node_id,state,detail)"
+        " VALUES(?1,?2,?3,?4,?5,?6);",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_int64(stmt, 1, context->graph_id);
+    sqlite3_bind_int64(stmt, 2, parent_node_id);
+    sqlite3_bind_text(stmt, 3, name, -1, SQLITE_TRANSIENT);
+    if (has_child) {
+        sqlite3_bind_int64(stmt, 4, child_node_id);
+    } else {
+        sqlite3_bind_null(stmt, 4);
+    }
+    sqlite3_bind_text(stmt, 5, state, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 6, detail, -1, SQLITE_TRANSIENT);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    if (rc == SQLITE_DONE) {
+        context->result->edge_count++;
+        return 0;
+    }
+    return -1;
+}
+
+static int gs_dep_tree_resolve_name(gs_dep_tree_context_t *context,
+                                    const char *name,
+                                    char *resolved,
+                                    size_t resolved_size,
+                                    int *incompatible)
+{
+    static const char *default_paths[] = {
+        "/lib/x86_64-linux-gnu",
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/local/lib/x86_64-linux-gnu",
+        "/lib64",
+        "/usr/lib64",
+        "/usr/local/lib64",
+        "/lib",
+        "/usr/lib",
+        "/usr/local/lib"
+    };
+    size_t i;
+    *incompatible = 0;
+
+    /* DT_NEEDED values containing a slash require loader token/path semantics. */
+    if (name == NULL || name[0] == '\0' || strchr(name, '/') != NULL) {
+        return 0;
+    }
+    for (i = 0; i < sizeof(default_paths) / sizeof(default_paths[0]); ++i) {
+        int probe = gs_dep_probe_library_directory(default_paths[i], name,
+                                                    resolved, resolved_size);
+        if (probe == 1) {
+            return 1;
+        }
+        if (probe < 0) {
+            *incompatible = 1;
+        }
+    }
+    for (i = 0; i < context->search_path_count; ++i) {
+        int probe = gs_dep_probe_library_directory(context->search_paths[i],
+                                                    name, resolved, resolved_size);
+        if (probe == 1) {
+            return 1;
+        }
+        if (probe < 0) {
+            *incompatible = 1;
+        }
+    }
+    return 0;
+}
+
+static int gs_dep_tree_visit(gs_dep_tree_context_t *context,
+                             const char *path,
+                             const char *soname,
+                             size_t depth,
+                             int64_t node_id,
+                             const char **ancestors,
+                             size_t ancestor_count)
+{
+    sqlite3_stmt *query = NULL;
+    gs_dependency_scan_result_t scan;
+    int64_t evidence_cursor = 0;
+    int rc;
+
+    if (depth > GS_DEP_TREE_MAX_DEPTH ||
+        gs_dep_tree_evidence_cursor(context->db, &evidence_cursor) != 0) {
+        return -1;
+    }
+    if (gs_dependency_scan_elf((gs_dependency_manager_t){context->db},
+                               path, "TREE", context->graph_key, &scan) != 0) {
+        sqlite3_stmt *update = NULL;
+        rc = sqlite3_prepare_v2(context->db,
+            "UPDATE dependency_graph_nodes SET state='SCAN_FAILED' WHERE id=?1;",
+            -1, &update, NULL);
+        if (rc == SQLITE_OK) {
+            sqlite3_bind_int64(update, 1, node_id);
+            (void)sqlite3_step(update);
+        }
+        sqlite3_finalize(update);
+        context->result->unresolved_count++;
+        return 0;
+    }
+
+    rc = sqlite3_prepare_v2(context->db,
+        "SELECT DISTINCT d.name FROM dependency_evidence e"
+        " JOIN dependencies d ON d.id=e.dependency_id"
+        " WHERE e.id>?1 AND e.artifact_path=?2"
+        " AND e.detail='ELF DT_NEEDED entry' ORDER BY d.name;",
+        -1, &query, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_int64(query, 1, evidence_cursor);
+    sqlite3_bind_text(query, 2, path, -1, SQLITE_TRANSIENT);
+
+    while ((rc = sqlite3_step(query)) == SQLITE_ROW) {
+        const unsigned char *raw_name = sqlite3_column_text(query, 0);
+        const char *name = raw_name != NULL ? (const char *)raw_name : "";
+        char resolved[PATH_MAX] = "";
+        int incompatible = 0;
+        int found;
+        size_t i;
+        int64_t child_id = 0;
+        int created = 0;
+
+        found = gs_dep_tree_resolve_name(context, name, resolved,
+                                         sizeof(resolved), &incompatible);
+        if (found == 1) {
+            int cycle = 0;
+            for (i = 0; i < ancestor_count; ++i) {
+                if (strcmp(ancestors[i], resolved) == 0) {
+                    cycle = 1;
+                    break;
+                }
+            }
+            if (gs_dep_tree_find_node(context, resolved, &child_id) < 0) {
+                sqlite3_finalize(query);
+                return -1;
+            }
+            if (cycle) {
+                if (gs_dep_tree_add_edge(context, node_id, name, child_id, 1,
+                                          "CYCLE",
+                                          "Dependency points to an ancestor already on the active traversal path.") != 0) {
+                    sqlite3_finalize(query);
+                    return -1;
+                }
+                context->result->cycle_count++;
+                continue;
+            }
+            if (child_id != 0) {
+                if (gs_dep_tree_add_edge(context, node_id, name, child_id, 1,
+                                          "SHARED",
+                                          "This library node was already visited elsewhere in the graph.") != 0) {
+                    sqlite3_finalize(query);
+                    return -1;
+                }
+                continue;
+            }
+            if (depth >= GS_DEP_TREE_MAX_DEPTH ||
+                context->result->node_count >= GS_DEP_TREE_MAX_NODES) {
+                context->result->unresolved_count++;
+                if (gs_dep_tree_add_edge(context, node_id, name, 0, 0,
+                                          "LIMIT_REACHED",
+                                          "Configured traversal depth or node limit reached.") != 0) {
+                    sqlite3_finalize(query);
+                    return -1;
+                }
+                continue;
+            }
+            if (gs_dep_tree_add_node(context, resolved, name, depth + 1,
+                                     "DISCOVERED", &child_id, &created) != 0 ||
+                gs_dep_tree_add_edge(context, node_id, name, child_id, 1,
+                                     "RESOLVED",
+                                     "ELF64 x86_64 ET_DYN candidate found; ABI remains unverified.") != 0) {
+                sqlite3_finalize(query);
+                return -1;
+            }
+            if (created) {
+                const char *next_ancestors[GS_DEP_TREE_MAX_DEPTH + 1];
+                if (ancestor_count > GS_DEP_TREE_MAX_DEPTH) {
+                    sqlite3_finalize(query);
+                    return -1;
+                }
+                for (i = 0; i < ancestor_count; ++i) {
+                    next_ancestors[i] = ancestors[i];
+                }
+                next_ancestors[ancestor_count] = path;
+                if (gs_dep_tree_visit(context, resolved, name, depth + 1,
+                                      child_id, next_ancestors,
+                                      ancestor_count + 1) != 0) {
+                    sqlite3_finalize(query);
+                    return -1;
+                }
+            }
+        } else if (incompatible) {
+            context->result->incompatible_count++;
+            if (gs_dep_tree_add_edge(context, node_id, name, 0, 0,
+                                      "INCOMPATIBLE",
+                                      "A matching filename exists but is not an ELF64 little-endian x86_64 ET_DYN object.") != 0) {
+                sqlite3_finalize(query);
+                return -1;
+            }
+        } else {
+            context->result->unresolved_count++;
+            if (gs_dep_tree_add_edge(context, node_id, name, 0, 0,
+                                      "UNKNOWN",
+                                      "SONAME was not found in the configured probe paths, or requires loader path semantics not yet implemented.") != 0) {
+                sqlite3_finalize(query);
+                return -1;
+            }
+        }
+    }
+    sqlite3_finalize(query);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+int gs_dependency_build_tree(
+    gs_dependency_manager_t *manager,
+    const char *consumer_kind,
+    const char *consumer_id,
+    const char *root_path,
+    const char *const *search_paths,
+    size_t search_path_count,
+    gs_dependency_tree_result_t *result)
+{
+    sqlite3 *db;
+    sqlite3_stmt *stmt = NULL;
+    gs_dep_tree_context_t context;
+    int64_t root_node_id = 0;
+    int created = 0;
+    int rc;
+    size_t i;
+
+    if (manager == NULL || manager->database == NULL ||
+        consumer_kind == NULL || consumer_kind[0] == '\0' ||
+        consumer_id == NULL || consumer_id[0] == '\0' ||
+        root_path == NULL || root_path[0] == '\0' || result == NULL ||
+        search_path_count > GS_DEP_MAX_EXTRA_SEARCH_PATHS ||
+        (search_path_count > 0 && search_paths == NULL)) {
+        return -1;
+    }
+    for (i = 0; i < search_path_count; ++i) {
+        if (search_paths[i] == NULL || search_paths[i][0] != '/') {
+            return -1;
+        }
+    }
+    memset(result, 0, sizeof(*result));
+    result->status = GS_DEP_UNKNOWN;
+    db = (sqlite3 *)manager->database;
+    memset(&context, 0, sizeof(context));
+    context.db = db;
+    context.search_paths = search_paths;
+    context.search_path_count = search_path_count;
+    context.result = result;
+
+    rc = sqlite3_prepare_v2(db,
+        "INSERT INTO dependency_graphs"
+        "(consumer_kind,consumer_id,root_path,status)"
+        " VALUES(?1,?2,?3,'UNKNOWN');",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_text(stmt, 1, consumer_kind, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, consumer_id, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 3, root_path, -1, SQLITE_TRANSIENT);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    stmt = NULL;
+    if (rc != SQLITE_DONE) {
+        return -1;
+    }
+    context.graph_id = sqlite3_last_insert_rowid(db);
+    result->graph_id = context.graph_id;
+    (void)snprintf(context.graph_key, sizeof(context.graph_key), "%lld",
+                   (long long)context.graph_id);
+
+    if (gs_dep_tree_add_node(&context, root_path, NULL, 0, "ROOT",
+                             &root_node_id, &created) != 0 || !created) {
+        return -1;
+    }
+    {
+        const char *ancestors[1];
+        if (gs_dep_tree_visit(&context, root_path, NULL, 0, root_node_id,
+                              ancestors, 0) != 0) {
+            result->status = GS_DEP_UNKNOWN;
+            return -1;
+        }
+    }
+    result->status = result->incompatible_count > 0 ?
+                     GS_DEP_INCOMPATIBLE : GS_DEP_UNKNOWN;
+    rc = sqlite3_prepare_v2(db,
+        "UPDATE dependency_graphs SET status=?1 WHERE id=?2;",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_text(stmt, 1, gs_dependency_status_string(result->status),
+                      -1, SQLITE_STATIC);
+    sqlite3_bind_int64(stmt, 2, context.graph_id);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+int gs_dependency_tree_get_counts(gs_dependency_manager_t *manager,
+                                  int64_t graph_id,
+                                  int64_t *node_count,
+                                  int64_t *edge_count)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc;
+    if (manager == NULL || manager->database == NULL || graph_id <= 0 ||
+        node_count == NULL || edge_count == NULL) {
+        return -1;
+    }
+    rc = sqlite3_prepare_v2((sqlite3 *)manager->database,
+        "SELECT (SELECT COUNT(*) FROM dependency_graph_nodes WHERE graph_id=?1),"
+        " (SELECT COUNT(*) FROM dependency_graph_edges WHERE graph_id=?1);",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_int64(stmt, 1, graph_id);
+    rc = sqlite3_step(stmt);
+    if (rc == SQLITE_ROW) {
+        *node_count = sqlite3_column_int64(stmt, 0);
+        *edge_count = sqlite3_column_int64(stmt, 1);
+        sqlite3_finalize(stmt);
+        return 0;
+    }
+    sqlite3_finalize(stmt);
     return -1;
 }
 
