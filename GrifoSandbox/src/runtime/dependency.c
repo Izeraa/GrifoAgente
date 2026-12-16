@@ -73,7 +73,7 @@ static const char *gs_dep_schema =
     " id INTEGER PRIMARY KEY, consumer_kind TEXT NOT NULL, consumer_id TEXT NOT NULL,"
     " dependency_id INTEGER NOT NULL REFERENCES dependencies(id),"
     " version_constraint TEXT, required INTEGER NOT NULL CHECK(required IN (0,1)),"
-    " feature TEXT, source_id INTEGER REFERENCES dependency_sources(id),"
+    " feature TEXT NOT NULL DEFAULT '', source_id INTEGER REFERENCES dependency_sources(id),"
     " UNIQUE(consumer_kind, consumer_id, dependency_id, feature));"
     "CREATE TABLE IF NOT EXISTS dependency_evidence ("
     " id INTEGER PRIMARY KEY, dependency_id INTEGER NOT NULL REFERENCES dependencies(id),"
@@ -210,7 +210,7 @@ static int gs_dep_record_requirement(sqlite3 *db, const char *consumer_kind,
     int rc = sqlite3_prepare_v2(db,
         "INSERT OR IGNORE INTO dependency_requirements"
         "(consumer_kind,consumer_id,dependency_id,version_constraint,required,feature,source_id)"
-        " VALUES(?1,?2,?3,NULL,1,NULL,?4);", -1, &stmt, NULL);
+        " VALUES(?1,?2,?3,NULL,1,'',?4);", -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
         return -1;
     }
@@ -316,7 +316,7 @@ int gs_dependency_add_requirement(gs_dependency_manager_t *manager,
     rc = sqlite3_prepare_v2(db,
         "INSERT INTO dependency_requirements"
         "(consumer_kind,consumer_id,dependency_id,version_constraint,required,feature,source_id)"
-        " VALUES(?1,?2,?3,?4,?5,NULL,?6)"
+        " VALUES(?1,?2,?3,?4,?5,'',?6)"
         " ON CONFLICT(consumer_kind,consumer_id,dependency_id,feature)"
         " DO UPDATE SET version_constraint=excluded.version_constraint,"
         " required=excluded.required,source_id=excluded.source_id;",
@@ -430,6 +430,7 @@ int gs_dependency_scan_elf(gs_dependency_manager_t *manager,
     size_t needed_count = 0;
     char interpreter[GS_DEP_MAX_STRING + 1];
     int has_interpreter = 0;
+    int has_dynamic = 0;
     unsigned char *dynamic_data = NULL;
     char *string_table = NULL;
     int status = -1;
@@ -459,6 +460,7 @@ int gs_dependency_scan_elf(gs_dependency_manager_t *manager,
         ehdr.e_ident[EI_DATA] != ELFDATA2LSB ||
         ehdr.e_ident[EI_VERSION] != EV_CURRENT ||
         ehdr.e_machine != EM_X86_64 ||
+        (ehdr.e_type != ET_EXEC && ehdr.e_type != ET_DYN) ||
         ehdr.e_version != EV_CURRENT ||
         ehdr.e_phentsize != sizeof(Elf64_Phdr) ||
         ehdr.e_phnum == 0 || ehdr.e_phnum > GS_DEP_MAX_PHDRS) {
@@ -494,12 +496,13 @@ int gs_dependency_scan_elf(gs_dependency_manager_t *manager,
             }
             has_interpreter = 1;
         } else if (phdrs[i].p_type == PT_DYNAMIC) {
-            if (dynamic_offset != 0 || phdrs[i].p_filesz > GS_DEP_MAX_DYNAMIC_SIZE ||
+            if (has_dynamic || phdrs[i].p_filesz > GS_DEP_MAX_DYNAMIC_SIZE ||
                 phdrs[i].p_filesz % sizeof(Elf64_Dyn) != 0) {
                 goto done;
             }
             dynamic_offset = phdrs[i].p_offset;
             dynamic_size = phdrs[i].p_filesz;
+            has_dynamic = 1;
         }
     }
 
