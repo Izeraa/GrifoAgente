@@ -14,6 +14,7 @@ TEST_USER_NAMESPACE_INTEGRATION := $(BUILD_DIR)/test_user_namespace_integration
 TEST_FILESYSTEM := $(BUILD_DIR)/test_filesystem
 TEST_PID_MANAGER := $(BUILD_DIR)/test_pid_manager
 TEST_DEPENDENCY := $(BUILD_DIR)/test_dependency
+TEST_DEPENDENCY_FIXTURE := $(BUILD_DIR)/libgrifo_dependency_fixture.so
 SOURCES := src/core/runtime.c src/runtime/process.c src/runtime/resource.c src/runtime/namespace.c src/runtime/user_namespace.c src/runtime/filesystem.c src/runtime/fd_manager.c src/runtime/security.c src/runtime/pid_manager.c src/runtime/dependency.c
 OBJECTS := $(BUILD_DIR)/runtime.o $(BUILD_DIR)/process.o $(BUILD_DIR)/resource.o $(BUILD_DIR)/namespace.o $(BUILD_DIR)/user_namespace.o $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/fd_manager.o $(BUILD_DIR)/security.o $(BUILD_DIR)/pid_manager.o $(BUILD_DIR)/dependency.o
 
@@ -84,8 +85,11 @@ $(TEST_FILESYSTEM): tests/test_filesystem.c $(LIB) | $(BUILD_DIR)
 $(TEST_PID_MANAGER): tests/test_pid_manager.c $(LIB) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -o $@
 
-$(TEST_DEPENDENCY): tests/test_dependency.c $(LIB) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) -lsqlite3 -o $@
+$(TEST_DEPENDENCY_FIXTURE): tests/dependency_fixture.c | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared $< -Wl,-soname,libgrifo_dependency_fixture.so -o $@
+
+$(TEST_DEPENDENCY): tests/test_dependency.c $(LIB) $(TEST_DEPENDENCY_FIXTURE) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(TEST_DEPENDENCY_FIXTURE) $(LIB) -Wl,-rpath,'$ORIGIN' -lsqlite3 -o $@
 
 test: $(TEST_CORE) $(TEST_PROCESS) $(TEST_PROCFS_HELPER) $(TEST_RESOURCE) $(TEST_NAMESPACE) $(TEST_USER_NAMESPACE) $(TEST_USER_NAMESPACE_INTEGRATION) $(TEST_FILESYSTEM) $(TEST_PID_MANAGER) $(TEST_DEPENDENCY)
 	./$(TEST_CORE)
