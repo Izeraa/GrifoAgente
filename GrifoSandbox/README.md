@@ -101,7 +101,7 @@ Implementado:
 - Aplicação inicial de bind mounts e tmpfs em mount namespace privado.
 - Integração inicial do Filesystem Manager ao Process Manager, com gate antes de exec e cwd relativo ao rootfs.
 - FD Manager com teste de não-herança de descritor aberto no host.
-- Dependency Manager inicial: catálogo SQLite versionado por user_version, registro transacional de requisitos declarados, scanner ELF64 little-endian x86_64 para PT_INTERP e DT_NEEDED, sondagem conservadora de presença de requisitos HOST e resolução direta inicial de SONAMEs para candidatos ELF64 x86_64 ET_DYN e árvore transitiva inicial persistida em SQLite, sem executar ou carregar os artefatos. O Compatibility Checker não comprova ABI e nunca retorna READY.
+- Dependency Manager inicial: catálogo SQLite versionado por user_version, registro transacional de requisitos declarados, scanner ELF64 little-endian x86_64 para PT_INTERP e DT_NEEDED, sondagem conservadora de presença de requisitos HOST e resolução direta inicial de SONAMEs para candidatos ELF64 x86_64 ET_DYN e árvore transitiva inicial persistida em SQLite, além da extração e persistência inicial de DT_RPATH/DT_RUNPATH e expansão de $ORIGIN, sem executar ou carregar os artefatos. O Compatibility Checker não comprova ABI e nunca retorna READY.
 - Testes automatizados e CI Ubuntu.
 
 Ainda não implementado ou validado:
@@ -113,7 +113,7 @@ Ainda não implementado ou validado:
 - Teste positivo de cgroup v2 delegado e matriz ampla de kernels/políticas.
 - Validação local no ambiente-alvo do usuário.
 - Distribution Manager, distribuições Rust/Python/GCC, backups ZIP e catálogo SQLite.
-- Dependency Manager: catálogo SQLite inicial, declarações e scanner ELF64 x86_64 adicionados e validados no CI Ubuntu. Resolução completa do loader, semântica completa de dependências transitivas, versões de símbolos e ABI, provedores, autorização de alterações do host, gate pré-execução e integração AppImage/FUSE ainda pendentes.
+- Dependency Manager: catálogo SQLite inicial, declarações e scanner ELF64 x86_64 adicionados e validados no CI Ubuntu. Integração dos caminhos RPATH/RUNPATH à busca de SONAMEs, resolução completa do loader, semântica completa de dependências transitivas, versões de símbolos e ABI, provedores, autorização de alterações do host, gate pré-execução e integração AppImage/FUSE ainda pendentes.
 
 A abertura e resolução de diretórios por descritores não equivale a isolamento de filesystem. Não executar código não confiável até que as camadas de isolamento restantes sejam implementadas e testadas.
 
