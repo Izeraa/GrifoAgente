@@ -34,6 +34,9 @@ int main(int argc, char **argv)
     assert(scan.discovered_count > 0);
     {
         gs_dependency_compatibility_result_t compatibility;
+        assert(gs_dependency_add_requirement(&manager, "PROGRAM", "test-binary",
+                                             "libgrifo-definitely-missing.so.999",
+                                             NULL, "HOST", 1) == 0);
         assert(gs_dependency_check_host(&manager, "PROGRAM", "test-binary",
                                         argv[0], &compatibility) == 0);
         assert(compatibility.status == GS_DEP_UNKNOWN);
