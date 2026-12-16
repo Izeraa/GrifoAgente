@@ -166,9 +166,13 @@ O Distribution Manager localiza e prepara os arquivos da distribuição. O Files
 
 Uma distribuição não é, por si só, uma colmeia em execução nem comprova que o isolamento do filesystem está completo.
 
+### Dependency Manager
+
+O Dependency Manager verifica os requisitos declarados e descobertos da distribuição, suas versões e compatibilidade com o ambiente de destino. Ele mantém seu próprio catálogo em Database/dependencies.sqlite e referencia a distribuição por identificador estável; não administra backups, não restaura arquivos e não instala silenciosamente dependências no host. Consulte [Dependency Manager](DEPENDENCY_MANAGER.md).
+
 ### Process Manager
 
-O Process Manager executa os comandos e processos dentro do ambiente preparado, respeitando o contrato de execução e as camadas de isolamento disponíveis.
+O Process Manager executa os comandos e processos dentro do ambiente preparado, respeitando o contrato de execução e as camadas de isolamento disponíveis. A liberação da execução deverá ocorrer após o Core receber um resultado READY do Dependency Manager para os requisitos obrigatórios do escopo solicitado.
 
 ### Core
 
@@ -214,4 +218,4 @@ Sequência sugerida:
 9. [ ] Integrar com Filesystem Manager e Process Manager por contratos explícitos.
 10. [ ] Validar cada distribuição e versão em Linux x86_64.
 
-Consulte também [Filesystem Manager](FILESYSTEM_MANAGER.md), que mantém a responsabilidade pelas operações de filesystem dos ambientes de execução.
+Consulte também [Filesystem Manager](FILESYSTEM_MANAGER.md), que mantém a responsabilidade pelas operações de filesystem dos ambientes de execução, e [Dependency Manager](DEPENDENCY_MANAGER.md), responsável por verificar os requisitos e a compatibilidade das ferramentas.
